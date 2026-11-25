@@ -143,7 +143,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   Snoozing works the same way (the picker, `snooze-dialog.tsx`, snoozes through Focus' own
   `HandledProvider`, so the next opens): snoozed sessions leave the list (`focusList(live, now)`)
   for a collapsed **Snoozed · N** section at its foot (`snoozed-list.tsx`, `snoozedList`, with
-  Resnooze and Wake); DESIGN.md "Snooze".
+  Snooze (again) and Wake); DESIGN.md "Snooze".
   Phone:
   the list full width; a session opens full screen (the pane becomes `fixed inset-0`), its back
   button returns to the list.

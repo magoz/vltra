@@ -656,7 +656,7 @@ describe('snooze', () => {
     )
   })
 
-  it("Resnooze in Snoozed picks a new time; the toast's Undo restores the old one", async () => {
+  it("Snooze in Snoozed picks a new time; the toast's Undo restores the old one", async () => {
     const live = finishedOnly()
     const old = live.rows.get('ses_done_old')
     const until = now + 60 * 60 * 1000
@@ -676,7 +676,7 @@ describe('snooze', () => {
     const snoozed = screen.getByRole('region', { name: 'Snoozed' })
 
     fireEvent.click(within(snoozed).getByRole('button', { name: /Snoozed/ }))
-    fireEvent.click(within(snoozed).getByRole('button', { name: 'Resnooze' }))
+    fireEvent.click(within(snoozed).getByRole('button', { name: 'Snooze' }))
 
     expect(within(dialog()).getByText('Done old')).toBeTruthy()
 

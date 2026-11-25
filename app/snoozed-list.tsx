@@ -11,7 +11,7 @@ import type { BoardRow } from '@/lib/data/vltra/board'
 /**
  * Focus' Snoozed section, at the foot of its list: collapsed to `Snoozed · N` (none: nothing),
  * expanded the sessions out until a day, the soonest first, each with when it comes back,
- * Resnooze (the picker again) and Wake (back now). Clicking one opens it like any row.
+ * Snooze (the picker again) and Wake (back now). Clicking one opens it like any row.
  */
 export function SnoozedList({ items }: { readonly items: ReadonlyArray<BoardRow> }) {
   const { now } = useVltra()

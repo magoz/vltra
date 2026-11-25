@@ -199,7 +199,7 @@ export function ResnoozeButton({
       className={cn('relative z-10', className)}
       onClick={() => pick(sessionID)}
     >
-      Resnooze
+      Snooze
     </Button>
   )
 }
