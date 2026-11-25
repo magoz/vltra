@@ -101,7 +101,8 @@ Priority: blocked > working > finished > handled.
   set on and when it ends. Not a state: like stuck, it is computed with the clock (`isSnoozed`):
   a finished row whose latest run is the snoozed one, before `until`, leaves the needs-me list
   (Focus, the board's Need you, the `need you` count) for Focus' collapsed **Snoozed · N**
-  section (soonest first, `tomorrow 9:00` / `Thu 9:00` / `Dec 3 9:00`, Wake), and Projects says
+  section (soonest first, `tomorrow 9:00` / `Thu 9:00` / `Dec 3 9:00`, Resnooze (the picker again; its Undo
+  restores the earlier snooze), Wake), and Projects says
   `snoozed · Thu 9:00`. It comes back by itself at `until` (no server event: the clock), or
   when a new run ends (another `idle`), like a new run ends Done; blocked and working always
   show. Done and Reopen remove it. The picker (a card's or the toolbar's Snooze, `s`):

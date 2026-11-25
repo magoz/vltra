@@ -143,7 +143,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   Snoozing works the same way (the picker, `snooze-dialog.tsx`, snoozes through Focus' own
   `HandledProvider`, so the next opens): snoozed sessions leave the list (`focusList(live, now)`)
   for a collapsed **Snoozed · N** section at its foot (`snoozed-list.tsx`, `snoozedList`, with
-  Wake); DESIGN.md "Snooze".
+  Resnooze and Wake); DESIGN.md "Snooze".
   Phone:
   the list full width; a session opens full screen (the pane becomes `fixed inset-0`), its back
   button returns to the list.
@@ -266,7 +266,8 @@ Done` (`buildAgentsBoard` in `board.ts`). Need you: blocked (newest wait first, 
   raises a sonner toast with Undo (= reopen, after the handled write). No "handle all", no drag
   and drop. Phone: swipe a finished card left (`use-swipe.ts`); the board's cards keep the `✔ Done`
   button, Focus' list rows do not (swipe only). Snooze / Wake go through the same flow
-  (`snooze`, `unsnooze`: overrides `snoozed` / `awake`, a `Snoozed until …` toast with Undo; no
+  (`snooze`, `unsnooze`: overrides `snoozed` / `awake`, a `Snoozed until …` toast with Undo, which
+  wakes it, or after a resnooze restores the earlier snooze; no
   undo key). `SnoozeProvider` (`snooze-dialog.tsx`, in the shell and again
   in Focus) holds the picker: tomorrow, Monday, in a week (`1`–`3`) at the wake time
   (`use-wake-time.ts`, localStorage, Settings; pure date math in `snooze-time.ts`), or a day

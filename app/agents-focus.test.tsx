@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
 import type { NavCall } from '@/app/testing/dashboard-fixtures'
 import { vltraLive, now, rowIDs } from '@/app/testing/vltra-scenario'
@@ -654,6 +654,62 @@ describe('snooze', () => {
         { action: 'snooze', input: { sessionID: 'ses_done_old', until: earlier.getTime() } }
       ])
     )
+  })
+
+  it("Resnooze in Snoozed picks a new time; the toast's Undo restores the old one", async () => {
+    const live = finishedOnly()
+    const old = live.rows.get('ses_done_old')
+    const until = now + 60 * 60 * 1000
+
+    if (old === undefined) throw new Error('no row ses_done_old')
+
+    // Undo reads the old snooze as still ahead by the wall clock.
+    vi.useFakeTimers({ toFake: ['Date'], now })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+
+    const { calls } = renderFocus({
+      live: { ...live, rows: new Map(live.rows).set(old.id, { ...old, snoozedUntil: until }) }
+    })
+
+    const snoozed = screen.getByRole('region', { name: 'Snoozed' })
+
+    fireEvent.click(within(snoozed).getByRole('button', { name: /Snoozed/ }))
+    fireEvent.click(within(snoozed).getByRole('button', { name: 'Resnooze' }))
+
+    expect(within(dialog()).getByText('Done old')).toBeTruthy()
+
+    fireEvent.click(within(dialog()).getByRole('button', { name: /Tomorrow/ }))
+
+    const tomorrow = new Date(now)
+
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    tomorrow.setHours(9, 0, 0, 0)
+
+    expect(within(snoozed).getByText('tomorrow 9:00')).toBeTruthy()
+
+    const toast = await waitFor(() => {
+      const found = Array.from(document.querySelectorAll('[data-sonner-toast]')).find(
+        item => item.textContent?.includes('Snoozed until') && item.textContent.includes('Done old')
+      )
+
+      if (!(found instanceof HTMLElement)) throw new Error('no toast for Done old')
+
+      return found
+    })
+
+    fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }))
+
+    await waitFor(() =>
+      expect(calls()).toEqual([
+        { action: 'snooze', input: { sessionID: 'ses_done_old', until: tomorrow.getTime() } },
+        { action: 'snooze', input: { sessionID: 'ses_done_old', until } }
+      ])
+    )
+    // Still snoozed, back at the old time.
+    expect(within(snoozed).getByText('Done old')).toBeTruthy()
+    expect(within(snoozed).queryByText('tomorrow 9:00')).toBeNull()
   })
 
   it('a blocked session cannot be snoozed', () => {

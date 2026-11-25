@@ -182,6 +182,28 @@ export function SnoozeButton({
   )
 }
 
+/** Opens the picker again for a snoozed session (its Undo returns to the snooze it replaces). */
+export function ResnoozeButton({
+  sessionID,
+  className
+}: {
+  readonly sessionID: string
+  readonly className?: string
+}) {
+  const { pick } = useSnoozePicker()
+
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className={cn('relative z-10', className)}
+      onClick={() => pick(sessionID)}
+    >
+      Resnooze
+    </Button>
+  )
+}
+
 /** Brings a snoozed session back now. */
 export function UnsnoozeButton({
   sessionID,

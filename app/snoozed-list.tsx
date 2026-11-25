@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { RowLink } from '@/app/session-row'
-import { UnsnoozeButton } from '@/app/snooze-dialog'
+import { ResnoozeButton, UnsnoozeButton } from '@/app/snooze-dialog'
 import { wakeText } from '@/app/snooze-time'
 import { sessionTitle } from '@/app/vltra-format'
 import { useVltra } from '@/app/vltra-context'
@@ -10,8 +10,8 @@ import type { BoardRow } from '@/lib/data/vltra/board'
 
 /**
  * Focus' Snoozed section, at the foot of its list: collapsed to `Snoozed · N` (none: nothing),
- * expanded the sessions out until a day, the soonest first, each with when it comes back and Wake
- * (back now). Clicking one opens it like any row.
+ * expanded the sessions out until a day, the soonest first, each with when it comes back,
+ * Resnooze (the picker again) and Wake (back now). Clicking one opens it like any row.
  */
 export function SnoozedList({ items }: { readonly items: ReadonlyArray<BoardRow> }) {
   const { now } = useVltra()
@@ -49,6 +49,7 @@ export function SnoozedList({ items }: { readonly items: ReadonlyArray<BoardRow>
               <span className="text-muted-foreground shrink-0 text-xs">
                 {row.snoozedUntil === undefined ? null : wakeText(row.snoozedUntil, now)}
               </span>
+              <ResnoozeButton sessionID={row.id} />
               <UnsnoozeButton sessionID={row.id} />
             </li>
           ))}

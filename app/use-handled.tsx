@@ -9,6 +9,7 @@ import { VltraActionResult } from '@/app/vltra-action-result'
 import { settled } from '@/app/vltra-actions'
 import type { VltraActions } from '@/app/vltra-actions'
 import type { RowChange, RowOverride } from '@/lib/data/vltra/board'
+import { isSnoozed } from '@/lib/data/vltra/state'
 import type { VltraRow } from '@/lib/data/vltra/types'
 
 /** How long the Done and Snoozed toasts (and their Undo) stay up. */
@@ -200,17 +201,34 @@ export function useHandledFlow(
     [actions, write, reopenAfterHandled]
   )
 
+  /** Undo of a resnooze: back to the snooze it replaced (`until`), not awake. */
+  const resnoozeAfterSnooze = useCallback(
+    (until: number) => (sessionID: string, failure: string) =>
+      undoAfterWrite(
+        sessionID,
+        { target: 'snoozed', until },
+        () => actions.snooze({ sessionID, until }),
+        failure
+      ),
+    [actions, undoAfterWrite]
+  )
+
   const snooze = useCallback(
-    (sessionID: string, until: number) =>
+    (sessionID: string, until: number) => {
+      const now = Date.now()
+      const row = rowsRef.current.get(sessionID)
+      const previous = row !== undefined && isSnoozed(row, now) ? row.snoozedUntil : undefined
+
       write({
         sessionID,
         change: { target: 'snoozed', until },
         call: () => actions.snooze({ sessionID, until }),
-        title: `Snoozed until ${wakeText(until, Date.now())}`,
-        undoing: wakeAfterSnooze,
+        title: `Snoozed until ${wakeText(until, now)}`,
+        undoing: previous === undefined ? wakeAfterSnooze : resnoozeAfterSnooze(previous),
         failure: 'Could not snooze'
-      }),
-    [actions, write, wakeAfterSnooze]
+      })
+    },
+    [actions, write, wakeAfterSnooze, resnoozeAfterSnooze]
   )
 
   const reopen = useCallback(
