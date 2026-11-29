@@ -118,8 +118,8 @@ function Separator() {
 
 /**
  * The count line: `4 need you · 17 working (5 waiting, 7 subagents) · 2 stuck` (needs me =
- * blocked + finished; waiting: working rows whose agent only waits; subagents: running now; stuck:
- * each shown only when any).
+ * blocked + finished; waiting: working rows whose agent only waits; subagents: running now). Each
+ * part shows only when any, so with nothing going on the line is empty.
  */
 export function CountLine({ counts }: { readonly counts: VltraCounts }) {
   const needMe = counts.blocked + counts.finished
@@ -131,29 +131,33 @@ export function CountLine({ counts }: { readonly counts: VltraCounts }) {
       : undefined
   ].filter(part => part !== undefined)
 
-  return (
-    <p aria-label="Session counts">
-      <span
-        className={cn(
-          'whitespace-nowrap',
-          needMe > 0 ? 'text-attention font-semibold' : 'text-muted-foreground'
-        )}
-      >
+  const parts = [
+    needMe > 0 ? (
+      <span key="need-me" className="text-attention font-semibold whitespace-nowrap">
         {needMe} {needMe === 1 ? 'needs you' : 'need you'}
       </span>
-      <Separator />
-      <span className={cn('whitespace-nowrap', counts.working === 0 && 'text-muted-foreground')}>
+    ) : undefined,
+    // A blocked row's running subagents count too, so the bracket can show at 0 working.
+    counts.working > 0 || workingDetail.length > 0 ? (
+      <span key="working" className="whitespace-nowrap">
         {counts.working} working
         {workingDetail.length > 0 ? (
           <span className="text-muted-foreground"> ({workingDetail.join(', ')})</span>
         ) : null}
       </span>
-      {counts.stuck > 0 ? (
-        <>
-          <Separator />
-          <span className="text-destructive whitespace-nowrap">{counts.stuck} stuck</span>
-        </>
-      ) : null}
+    ) : undefined,
+    counts.stuck > 0 ? (
+      <span key="stuck" className="text-destructive whitespace-nowrap">
+        {counts.stuck} stuck
+      </span>
+    ) : undefined
+  ].filter(part => part !== undefined)
+
+  return (
+    <p aria-label="Session counts">
+      {parts.flatMap((part, index) =>
+        index === 0 ? [part] : [<Separator key={`separator-${part.key}`} />, part]
+      )}
     </p>
   )
 }

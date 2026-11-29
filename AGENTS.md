@@ -106,7 +106,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   URL) around `VltraShell` (`vltra-shell.tsx`): the tabs `Focus | Agents | Projects | Stats | Settings`
   (`vltra-header.tsx`; on the phone Settings is a `⚙`), in
   the desktop header (the `vltra` wordmark first, `components/brand/logo.tsx`, as the title, in
-  ink; then the tabs; the count line `N need you · N working (N waiting, N subagents) · N stuck`, centred, `waiting`, `subagents` (running now, any depth) and `stuck` only when any; on the right the usage
+  ink; then the tabs; the count line `N need you · N working (N waiting, N subagents) · N stuck`, centred, every part only when any (empty with nothing going on; `subagents`: running now, any depth); on the right the usage
   line, New, `?` and the connection) or the phone's bottom tab bar (`BottomTabs`, with `+`; no header there, only
   `ConnectionLine`: a slim `reconnecting…` line on top once a reconnect lasts 3s, the wait starting
   over when the page shows again), and each tab shows the open session itself (Focus' pane,

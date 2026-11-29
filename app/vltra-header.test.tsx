@@ -201,23 +201,39 @@ describe('count line', () => {
     )
   })
 
-  it('keeps need you and working at zero, and leaves stuck out at zero', () => {
-    render(
-      <CountLine
-        counts={{
-          blocked: 1,
-          finished: 0,
-          working: 0,
-          stuck: 0,
-          waiting: 0,
-          subagents: 0,
-          snoozed: 0,
-          handled: 3
-        }}
-      />
-    )
+  it('leaves every part out at zero, so nothing going on is an empty line', () => {
+    const quiet: VltraCounts = {
+      blocked: 0,
+      finished: 0,
+      working: 0,
+      stuck: 0,
+      waiting: 0,
+      subagents: 0,
+      snoozed: 0,
+      handled: 3
+    }
 
-    expect(screen.getByLabelText('Session counts').textContent).toBe('1 needs you · 0 working')
+    render(<CountLine counts={{ ...quiet, blocked: 1 }} />)
+
+    expect(screen.getByLabelText('Session counts').textContent).toBe('1 needs you')
+
+    cleanup()
+    render(<CountLine counts={{ ...quiet, working: 2, stuck: 1 }} />)
+
+    expect(screen.getByLabelText('Session counts').textContent).toBe('2 working · 1 stuck')
+
+    cleanup()
+    render(<CountLine counts={quiet} />)
+
+    expect(screen.getByLabelText('Session counts').textContent).toBe('')
+  })
+
+  it("shows a blocked row's running subagents even with nothing working", () => {
+    render(<CountLine counts={{ ...counts, working: 0, stuck: 0, subagents: 2 }} />)
+
+    expect(screen.getByLabelText('Session counts').textContent).toBe(
+      '6 need you · 0 working (2 subagents)'
+    )
   })
 })
 

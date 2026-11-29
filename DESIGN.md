@@ -198,7 +198,7 @@ events; on any disconnect, repeat. Pin OpenCode 2.0.20 and test against a real
 `/projects` redirects), **Stats** (`?view=stats`) and **Settings** (`?view=settings`), `1`–`5`. One page on purpose: tabs switch in place, instantly,
 and Next's Cache Components never keeps a hidden copy of another page alive. Desktop: the tabs sit
 in the header, which also carries the count line (`6 need you · 17 working (5 waiting, 7 subagents) · 2 stuck`;
-the bracket's parts and stuck only when any, subagents counting those running now) and a
+every part only when any, so absence says zero; subagents counting those running now) and a
 condensed usage line from the optional [`usage`](https://github.com/magoz/usage) dashboard (`Claude 45% · Codex 96% · Go 34% left`: each
 subscription's % left of its longest window (weekly, Go's monthly), red at 10% or less, details on hover). Phone: no
 header; a bottom tab bar `Focus | Agents | Projects | Stats | ⚙ | +` (⚙ is Settings), plus a slim `reconnecting…` line on top
