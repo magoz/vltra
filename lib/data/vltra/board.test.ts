@@ -267,6 +267,7 @@ describe('counts', () => {
       working: 1,
       stuck: 0,
       waiting: 0,
+      subagents: 0,
       handled: 4
     })
   })

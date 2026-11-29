@@ -22,6 +22,7 @@ const counts: VltraCounts = {
   working: 17,
   stuck: 2,
   waiting: 0,
+  subagents: 0,
   handled: 12
 }
 
@@ -185,7 +186,22 @@ describe('count line', () => {
     )
   })
 
-  it('keeps every count, even at zero', () => {
+  it('says how many subagents run, when any, beside the waiting ones', () => {
+    render(<CountLine counts={{ ...counts, subagents: 1 }} />)
+
+    expect(screen.getByLabelText('Session counts').textContent).toBe(
+      '6 need you · 17 working (1 subagent) · 2 stuck'
+    )
+
+    cleanup()
+    render(<CountLine counts={{ ...counts, waiting: 5, subagents: 7 }} />)
+
+    expect(screen.getByLabelText('Session counts').textContent).toBe(
+      '6 need you · 17 working (5 waiting, 7 subagents) · 2 stuck'
+    )
+  })
+
+  it('keeps need you and working at zero, and leaves stuck out at zero', () => {
     render(
       <CountLine
         counts={{
@@ -194,15 +210,14 @@ describe('count line', () => {
           working: 0,
           stuck: 0,
           waiting: 0,
+          subagents: 0,
           snoozed: 0,
           handled: 3
         }}
       />
     )
 
-    expect(screen.getByLabelText('Session counts').textContent).toBe(
-      '1 needs you · 0 working · 0 stuck'
-    )
+    expect(screen.getByLabelText('Session counts').textContent).toBe('1 needs you · 0 working')
   })
 })
 

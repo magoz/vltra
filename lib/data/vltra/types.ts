@@ -368,6 +368,7 @@ export type VltraProject = typeof VltraProject.Type
  * Root rows by rolled-up state (needs me = blocked + finished). `finished` leaves out the snoozed
  * ones, which `snoozed` counts. `stuck` counts working rows that are retrying, quiet or wait on an
  * overdue watch; `waiting` those that only wait (scripts, `until` watches); both overlap `working`.
+ * `subagents` counts descendant sessions (any depth) running now, not root rows.
  */
 export const VltraCounts = Schema.Struct({
   blocked: Schema.Number,
@@ -376,6 +377,7 @@ export const VltraCounts = Schema.Struct({
   working: Schema.Number,
   stuck: Schema.Number,
   waiting: Schema.Number,
+  subagents: Schema.Number,
   handled: Schema.Number
 })
 

@@ -117,11 +117,19 @@ function Separator() {
 }
 
 /**
- * The count line: `4 need you · 17 working (5 waiting) · 2 stuck` (needs me = blocked +
- * finished; waiting: working rows whose agent only waits, shown when any).
+ * The count line: `4 need you · 17 working (5 waiting, 7 subagents) · 2 stuck` (needs me =
+ * blocked + finished; waiting: working rows whose agent only waits; subagents: running now; stuck:
+ * each shown only when any).
  */
 export function CountLine({ counts }: { readonly counts: VltraCounts }) {
   const needMe = counts.blocked + counts.finished
+
+  const workingDetail = [
+    counts.waiting > 0 ? `${counts.waiting} waiting` : undefined,
+    counts.subagents > 0
+      ? `${counts.subagents} ${counts.subagents === 1 ? 'subagent' : 'subagents'}`
+      : undefined
+  ].filter(part => part !== undefined)
 
   return (
     <p aria-label="Session counts">
@@ -136,19 +144,16 @@ export function CountLine({ counts }: { readonly counts: VltraCounts }) {
       <Separator />
       <span className={cn('whitespace-nowrap', counts.working === 0 && 'text-muted-foreground')}>
         {counts.working} working
-        {counts.waiting > 0 ? (
-          <span className="text-muted-foreground"> ({counts.waiting} waiting)</span>
+        {workingDetail.length > 0 ? (
+          <span className="text-muted-foreground"> ({workingDetail.join(', ')})</span>
         ) : null}
       </span>
-      <Separator />
-      <span
-        className={cn(
-          'whitespace-nowrap',
-          counts.stuck > 0 ? 'text-destructive' : 'text-muted-foreground'
-        )}
-      >
-        {counts.stuck} stuck
-      </span>
+      {counts.stuck > 0 ? (
+        <>
+          <Separator />
+          <span className="text-destructive whitespace-nowrap">{counts.stuck} stuck</span>
+        </>
+      ) : null}
     </p>
   )
 }

@@ -139,6 +139,7 @@ describe('grouping and ordering', () => {
       working: 1,
       stuck: 0,
       waiting: 0,
+      subagents: 0,
       handled: 2
     })
   })

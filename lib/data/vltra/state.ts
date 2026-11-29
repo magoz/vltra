@@ -174,7 +174,7 @@ export const isSnoozed = (row: VltraRow, now: number): boolean =>
 
 /**
  * Root rows by rolled-up state, finished ones split into needing me and snoozed, plus the stuck
- * and the waiting working ones.
+ * and the waiting working ones, and the subagents (all depths) running now.
  */
 export const countRows = (rows: ReadonlyArray<VltraRow>, now: number): VltraCounts => {
   const counts = {
@@ -184,6 +184,7 @@ export const countRows = (rows: ReadonlyArray<VltraRow>, now: number): VltraCoun
     working: 0,
     stuck: 0,
     waiting: 0,
+    subagents: 0,
     handled: 0
   }
 
@@ -194,6 +195,8 @@ export const countRows = (rows: ReadonlyArray<VltraRow>, now: number): VltraCoun
     if (isStuck(row, now)) counts.stuck += 1
 
     if (isWaiting(row)) counts.waiting += 1
+
+    for (const child of row.children) if (child.running) counts.subagents += 1
   }
 
   return counts

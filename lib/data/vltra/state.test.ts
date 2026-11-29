@@ -383,7 +383,22 @@ describe('stuck (retrying or quiet working rows)', () => {
       working: 2,
       stuck: 1,
       waiting: 0,
+      subagents: 0,
       handled: 1
     })
+  })
+
+  it('counts running subagents at any depth, not the idle ones', () => {
+    const grandchild = sessionRecord('ses_grand', { parentID: 'ses_child' })
+    const idle = sessionRecord('ses_idle', { parentID: 'ses_root', idle: baseTime })
+
+    const row = rowOf([
+      trackedSession(root, { running: true, activityAt: now }),
+      trackedSession(child, { running: true, activityAt: now }),
+      trackedSession(grandchild, { running: true, activityAt: now }),
+      trackedSession(idle)
+    ])
+
+    expect(countRows([row], now)).toMatchObject({ working: 1, subagents: 2 })
   })
 })
