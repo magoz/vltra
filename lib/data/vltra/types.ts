@@ -765,7 +765,7 @@ export type PushSettings = typeof PushSettings.Type
 
 /**
  * The user's own settings, one set for every device (`settings.json`): the shortcuts that differ
- * from the defaults (`keymap.ts`; action → `event.key` for plain keys, `event.code` for `⌘`
+ * from the defaults (`keymap.ts`; action → `event.key` for keys after the leader, `event.code` for `⌘`
  * chords) and when snoozed sessions come back (`HH:MM`, unset = 09:00).
  */
 export const VltraSettings = Schema.Struct({

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VltraScreen } from '@/app/vltra-href'
+import { pressKey } from '@/app/testing/keys'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
 import type { FakeValues, NavCall } from '@/app/testing/dashboard-fixtures'
 import {
@@ -90,7 +91,7 @@ const filter = () => within(palette()).getByRole('textbox', { name: /filter/i })
 const loaded = () => waitFor(() => expect(options().length).toBeGreaterThan(1))
 
 const openPalette = async () => {
-  press('n')
+  pressKey('n')
   await loaded()
 }
 

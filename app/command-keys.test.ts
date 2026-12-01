@@ -16,13 +16,13 @@ const chord = (
 })
 
 describe('Vltra’s ⌘ chords', () => {
-  it('⌘; (Ctrl+; off the Mac) is the leader', () => {
-    expect(isLeaderKey(chord('Semicolon', ';'), defaultKeymap)).toBe(true)
-    expect(isLeaderKey(chord('Semicolon', ';', { meta: false, ctrl: true }), defaultKeymap)).toBe(
-      true
-    )
-    expect(isLeaderKey(chord('Semicolon', ';', { alt: true }), defaultKeymap)).toBe(false)
-    expect(isLeaderKey(chord('Semicolon', ';', { meta: false }), defaultKeymap)).toBe(false)
+  it('⌘G and ⌃G (Ctrl+G off the Mac) are the leader', () => {
+    expect(isLeaderKey(chord('KeyG', 'g'), defaultKeymap)).toBe(true)
+    expect(isLeaderKey(chord('KeyG', 'g', { meta: false, ctrl: true }), defaultKeymap)).toBe(true)
+    expect(isLeaderKey(chord('KeyG', 'g', { alt: true }), defaultKeymap)).toBe(false)
+    expect(isLeaderKey(chord('KeyG', 'g', { meta: false }), defaultKeymap)).toBe(false)
+    // ⌘⇧G stays the browser's (find previous).
+    expect(isLeaderKey(chord('KeyG', 'G', { shift: true }), defaultKeymap)).toBe(false)
   })
 
   it('⌘K / Ctrl+K and ⌘/ by default, by physical key or by the character it types', () => {
@@ -54,7 +54,7 @@ describe('Vltra’s ⌘ chords', () => {
     const moved = resolveKeymap({ leader: 'Quote', launcher: 'KeyO' })
 
     expect(isLeaderKey(chord('Quote', "'"), moved)).toBe(true)
-    expect(isLeaderKey(chord('Semicolon', ';'), moved)).toBe(false)
+    expect(isLeaderKey(chord('KeyG', 'g'), moved)).toBe(false)
     expect(isLauncherKey(chord('KeyO', 'o'), moved)).toBe(true)
     expect(isLauncherKey(chord('KeyK', 'k'), moved)).toBe(false)
   })

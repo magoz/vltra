@@ -3,25 +3,22 @@
 import { useEffect, useRef } from 'react'
 import { inDialog, isLeaderKey } from '@/app/command-keys'
 import { useKeymap } from '@/app/use-settings'
-import { actionForGoKey } from '@/lib/data/vltra/keymap'
-import type { GoAction } from '@/lib/data/vltra/keymap'
 
-// The keys that wait for another (Spacemacs' two leaders, Gmail's "go to"): after the leader
-// chord (`⌘;`, `Ctrl+;`), the next key acts as if you were not typing, wherever you are (the
-// chat, a field); after `g`, the next key picks a tab. Both wait `pendingTimeout` (OpenCode's and
-// GitHub's 1.5 s); Escape cancels; a key that means nothing there is swallowed, never typed. One
-// page, one keyboard: the pending key is module state, read by `useKeys` and `forwardChatKeys`.
+// The leader (`⌘G` / `⌃G`, `Ctrl+G` off the Mac): the next key is Vltra's, wherever you are (the
+// chat, a field). It waits `pendingTimeout` (OpenCode's and GitHub's 1.5 s); Escape cancels; a key
+// that means nothing is swallowed, never typed. One page, one keyboard: the pending key is module
+// state, read by `useKeys` and `forwardChatKeys`.
 
 export const pendingTimeout = 1500
 
-type PendingKind = 'leader' | 'go'
+type PendingKind = 'leader'
 
 let pending: { readonly kind: PendingKind; readonly until: number } | undefined
 
 /** The key the leader handed to Vltra, on its way through `useKeys`. */
 let claimed: Event | undefined
 
-/** The next key belongs to Vltra: as if not typing (`leader`), or a tab key (`go`). */
+/** The next key belongs to Vltra (`useKeys` runs it). */
 export const awaitNextKey = (kind: PendingKind) => {
   pending = { kind, until: Date.now() + pendingTimeout }
 }
@@ -30,7 +27,7 @@ export const awaitNextKey = (kind: PendingKind) => {
 export const awaitedKey = (): PendingKind | undefined =>
   pending !== undefined && Date.now() < pending.until ? pending.kind : undefined
 
-/** The leader claimed `event`: `useKeys` takes it even while typing. */
+/** The leader claimed `event`: `useKeys` runs its action, typing or not. */
 export const isClaimed = (event: Event): boolean => event === claimed
 
 export const clearAwaitedKey = () => {
@@ -46,16 +43,16 @@ const swallow = (event: KeyboardEvent) => {
 }
 
 /**
- * The shell's half of the pending keys: the leader chord, the key after it (claimed, then
- * swallowed once `useKeys` had its say), and the tab key after `g` (`onGo`). Keys from the chat
- * arrive here replayed by `forwardChatKeys`, which hands them over while a key is awaited.
+ * The shell's half of the leader: the chord, then the key after it (claimed, then swallowed once
+ * `useKeys` had its say). Keys from the chat arrive here replayed by `forwardChatKeys`, which hands
+ * them over while a key is awaited.
  */
-export function useLeaderKeys(onGo: (action: GoAction) => void) {
+export function useLeaderKeys() {
   const keymap = useKeymap()
-  const latest = useRef({ keymap, onGo })
+  const latest = useRef({ keymap })
 
   useEffect(() => {
-    latest.current = { keymap, onGo }
+    latest.current = { keymap }
   })
 
   useEffect(() => {
@@ -69,23 +66,16 @@ export function useLeaderKeys(onGo: (action: GoAction) => void) {
         return
       }
 
-      const awaited = awaitedKey()
+      if (awaitedKey() === undefined || modifierKeys.includes(event.key)) return
 
-      if (awaited === undefined || modifierKeys.includes(event.key)) return
-
-      if (event.key === 'Escape' || awaited === 'go') {
-        const action =
-          awaited === 'go' ? actionForGoKey(latest.current.keymap, event.key) : undefined
-
+      if (event.key === 'Escape') {
         clearAwaitedKey()
         swallow(event)
-
-        if (action !== undefined) latest.current.onGo(action)
 
         return
       }
 
-      // The leader's key: `useKeys` runs it as if not typing; the window swallows it after.
+      // The leader's key: `useKeys` runs it; the window swallows it after.
       pending = undefined
       claimed = event
     }

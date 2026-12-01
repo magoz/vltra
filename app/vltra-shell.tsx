@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { isHelpKey, isLauncherKey } from '@/app/command-keys'
-import { awaitNextKey, useLeaderKeys } from '@/app/leader-keys'
+import { useLeaderKeys } from '@/app/leader-keys'
 import { useVltraActions } from '@/app/vltra-actions'
 import { VltraProvider } from '@/app/vltra-context'
 import type { VltraNav, SessionSelection } from '@/app/vltra-context'
@@ -14,7 +14,6 @@ import type { Launcher, LauncherRequest } from '@/app/launcher-context'
 import { LauncherDialog } from '@/app/launcher-dialog'
 import { ShortcutsDialog } from '@/app/shortcuts-dialog'
 import type { StreamStatus } from '@/app/use-vltra-live'
-import type { VltraScreen } from '@/app/vltra-href'
 import { HandledProvider, useHandledFlow } from '@/app/use-handled'
 import { SnoozeProvider } from '@/app/snooze-dialog'
 import { useKeys } from '@/app/use-keys'
@@ -24,7 +23,6 @@ import { useOpenFromNotification, usePushRefresh } from '@/app/use-push'
 import { useUsage } from '@/app/use-usage'
 import { needsYouList, withOverrides } from '@/lib/data/vltra/board'
 import type { LiveVltra } from '@/lib/data/vltra/board'
-import type { GoAction } from '@/lib/data/vltra/keymap'
 import { countRows } from '@/lib/data/vltra/state'
 import type { Launch } from '@/lib/data/vltra/types'
 
@@ -120,23 +118,14 @@ function useShellShortcuts(launcher: () => void, help: () => void) {
   }, [])
 }
 
-/** Where `g` then a tab key goes. */
-const goScreens: Readonly<Record<GoAction, VltraScreen>> = {
-  goAgents: 'agents',
-  goProjects: 'projects',
-  goStats: 'stats',
-  goSettings: 'settings'
-}
-
 /**
  * Around the tab showing (DESIGN.md "Clients" → Web): the tabs (Agents | Projects | Stats | Settings;
  * in the desktop header with the count line, key hint and connection, or the phone's bottom tab
  * bar, whose only other chrome is a reconnecting line when the link is down) and Handled / Undo /
  * Reopen. Each tab shows the open session (`?session=`) itself: Agents' pane, the split of
- * Projects and Stats (`SessionSplit`). Keys: `g` then a tab, `1`–`9` the Nth session, the leader
- * (`useLeaderKeys`), `Escape` closes the
- * session, `n` / `⌘K` open the launcher (its palette, its list for the Projects cards, and the
- * auto-open of a launch started here).
+ * Projects and Stats (`SessionSplit`). Keys: the leader (`useLeaderKeys`), then a tab key, `1`–`9`
+ * the Nth session or `n` the launcher (also `⌘K`: its palette, its list for the Projects cards,
+ * and the auto-open of a launch started here); `Escape` closes the session.
  */
 export function VltraShell({
   live,
@@ -187,12 +176,15 @@ export function VltraShell({
   useOpenFromNotification()
   useShellShortcuts(openLauncher, () => setShortcutsOpen(true))
 
-  useLeaderKeys(action => nav.show(goScreens[action]))
+  useLeaderKeys()
 
   useKeys({
     new: () => openLauncher(),
     help: () => setShortcutsOpen(true),
-    go: () => awaitNextKey('go'),
+    goAgents: screen === 'agents' ? undefined : () => nav.show('agents'),
+    goProjects: screen === 'projects' ? undefined : () => nav.show('projects'),
+    goStats: screen === 'stats' ? undefined : () => nav.show('stats'),
+    goSettings: screen === 'settings' ? undefined : () => nav.show('settings'),
     session: index => {
       // Agents' list as it shows: filtered there; from another tab, Agents opens unfiltered.
       const item = needsYouList(view, now, screen === 'agents' ? nav.project : undefined)[index]

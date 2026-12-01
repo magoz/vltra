@@ -20,7 +20,7 @@ import { useWakeTime } from '@/app/use-wake-time'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { shortcutLabel } from '@/lib/data/vltra/keymap'
+import { pressLabel } from '@/lib/data/vltra/keymap'
 import { cn } from '@/lib/utils'
 
 /** Opens the snooze picker for a session. */
@@ -177,7 +177,7 @@ export function SnoozeButton({
       variant="outline"
       size={size}
       className={className}
-      title={`Snooze (${shortcutLabel(keymap, 'snooze')})`}
+      title={`Snooze (${pressLabel(keymap, 'snooze')})`}
       onClick={() => pick(sessionID)}
     >
       Snooze

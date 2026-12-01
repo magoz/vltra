@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   actionForChord,
-  actionForGoKey,
   actionForKey,
   chordProblem,
   defaultKeymap,
@@ -9,6 +8,8 @@ import {
   Rebind,
   rebind,
   resetShortcut,
+  leaderLabel,
+  pressLabel,
   resolveKeymap,
   shortcutLabel
 } from '@/lib/data/vltra/keymap'
@@ -34,28 +35,32 @@ const rebound = (result: Rebind) =>
   })
 
 describe('keymap', () => {
-  it('starts on the defaults: plain keys by character, chords by physical key', () => {
+  it('starts on the defaults: keys after the leader by character, chords by physical key', () => {
     expect(actionForKey(defaultKeymap, 'j')).toBe('down')
     expect(actionForKey(defaultKeymap, '?')).toBe('help')
     expect(actionForKey(defaultKeymap, 'x')).toBeUndefined()
     expect(actionForChord(defaultKeymap, chord('KeyK', 'k'))).toBe('launcher')
-    expect(actionForChord(defaultKeymap, chord('Semicolon', ';'))).toBe('leader')
+    expect(actionForChord(defaultKeymap, chord('KeyG', 'g'))).toBe('leader')
     // ⌘D stays the browser's (bookmark), ⌘1 too (its tabs).
     expect(actionForChord(defaultKeymap, chord('KeyD', 'd'))).toBeUndefined()
     expect(actionForChord(defaultKeymap, chord('Digit1', '1'))).toBeUndefined()
-    expect(actionForGoKey(defaultKeymap, 'a')).toBe('goAgents')
-    expect(actionForGoKey(defaultKeymap, ',')).toBe('goSettings')
+    expect(actionForKey(defaultKeymap, 'a')).toBe('goAgents')
+    expect(actionForKey(defaultKeymap, 't')).toBe('goStats')
+    expect(actionForKey(defaultKeymap, ',')).toBe('goSettings')
     expect(shortcutLabel(defaultKeymap, 'launcher')).toBe('⌘K')
-    expect(shortcutLabel(defaultKeymap, 'leader')).toBe('⌘;')
     expect(shortcutLabel(defaultKeymap, 'snooze')).toBe('s')
-    expect(shortcutLabel(defaultKeymap, 'goProjects')).toBe('g p')
+    expect(leaderLabel(defaultKeymap)).toBe('⌘G')
+    expect(pressLabel(defaultKeymap, 'done')).toBe('⌘G h')
+    expect(pressLabel(defaultKeymap, 'launcher')).toBe('⌘K')
   })
 
-  it('takes Ctrl for the chords off the Mac, never with ⌘ or ⌥', () => {
+  it('takes ⌘ or Ctrl (⌃ on the Mac) for the chords, never both or with ⌥', () => {
     const ctrl = { metaKey: false, ctrlKey: true }
 
     expect(actionForChord(defaultKeymap, chord('KeyK', 'k', ctrl))).toBe('launcher')
-    expect(actionForChord(defaultKeymap, chord('Semicolon', ';', ctrl))).toBe('leader')
+    expect(actionForChord(defaultKeymap, chord('KeyG', 'g', ctrl))).toBe('leader')
+    expect(actionForChord(defaultKeymap, chord('KeyG', 'g', { ctrlKey: true }))).toBeUndefined()
+    expect(actionForChord(defaultKeymap, chord('KeyG', 'G', { shiftKey: true }))).toBeUndefined()
     expect(actionForChord(defaultKeymap, chord('KeyK', 'k', { ctrlKey: true }))).toBeUndefined()
     expect(actionForChord(defaultKeymap, chord('KeyK', 'k', { altKey: true }))).toBeUndefined()
     expect(actionForChord(defaultKeymap, chord('KeyK', 'K', { shiftKey: true }))).toBeUndefined()
@@ -68,16 +73,16 @@ describe('keymap', () => {
       snooze: '3',
       launcher: 'KeyC',
       leader: 'Quote',
-      goStats: 't'
+      goStats: 'y'
     })
 
     expect(actionForKey(keymap, 'n')).toBe('down')
     expect(actionForKey(keymap, 'h')).toBe('done')
-    // 1–9 open sessions: never a plain key's.
+    // 1–9 open sessions: never an action's.
     expect(actionForKey(keymap, 's')).toBe('snooze')
     expect(shortcutLabel(keymap, 'launcher')).toBe('⌘K')
     expect(actionForChord(keymap, chord('Quote', "'"))).toBe('leader')
-    expect(actionForGoKey(keymap, 't')).toBe('goStats')
+    expect(pressLabel(keymap, 'goStats')).toBe("⌘' y")
   })
 
   it('says why a binding cannot be used', () => {
@@ -117,17 +122,16 @@ describe('rebind', () => {
     const { overrides, swapped } = rebound(rebind({}, 'leader', 'KeyK'))
 
     expect(swapped).toBe('launcher')
-    expect(overrides).toEqual({ leader: 'KeyK', launcher: 'Semicolon' })
-    // A plain `k` is a different binding: `up` keeps it.
+    expect(overrides).toEqual({ leader: 'KeyK', launcher: 'KeyG' })
+    // `k` after the leader is a different binding: `up` keeps it.
     expect(actionForKey(resolveKeymap(overrides), 'k')).toBe('up')
   })
 
-  it('swaps tab keys with tab keys only: `s` after `g` is not snooze', () => {
-    const { overrides, swapped } = rebound(rebind({}, 'goAgents', 's'))
+  it('swaps a tab key with the action on its key', () => {
+    const { overrides, swapped } = rebound(rebind({}, 'goStats', 's'))
 
-    expect(swapped).toBe('goStats')
-    expect(overrides).toEqual({ goAgents: 's', goStats: 'a' })
-    expect(actionForKey(resolveKeymap(overrides), 's')).toBe('snooze')
+    expect(swapped).toBe('snooze')
+    expect(overrides).toEqual({ goStats: 's', snooze: 't' })
   })
 
   it('refuses what cannot be bound, changing nothing', () => {

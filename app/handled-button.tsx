@@ -3,7 +3,7 @@
 import { useHandled } from '@/app/use-handled'
 import { useKeymap } from '@/app/use-settings'
 import { Button } from '@/components/ui/button'
-import { shortcutLabel } from '@/lib/data/vltra/keymap'
+import { pressLabel } from '@/lib/data/vltra/keymap'
 import { cn } from '@/lib/utils'
 
 /**
@@ -29,7 +29,7 @@ export function HandledButton({
       variant={variant}
       size={size}
       className={className}
-      title={`Mark done (${shortcutLabel(keymap, 'done')})`}
+      title={`Mark done (${pressLabel(keymap, 'done')})`}
       onClick={() => markHandled(sessionID)}
     >
       <span aria-hidden="true">✔</span>

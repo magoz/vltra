@@ -127,15 +127,15 @@ describe('forwardChatKeys', () => {
     expect(chatFrame.chat).toEqual(['/', 'p'])
   })
 
-  it('gives Vltra the leader (⌘;) even while typing', () => {
+  it('gives Vltra the leader (⌘G) even while typing', () => {
     const textarea = chatFrame.frameDocument.querySelector('textarea')
 
     if (textarea === null) throw new Error('missing fixture')
 
     // Replayed on Vltra's document, where the shell's `useLeaderKeys` takes it.
-    chatFrame.press(';', textarea, { code: 'Semicolon', metaKey: true })
+    chatFrame.press('g', textarea, { code: 'KeyG', metaKey: true })
 
-    expect(chatFrame.vltra).toEqual([';'])
+    expect(chatFrame.vltra).toEqual(['g'])
   })
 
   it("hands Vltra the key after the leader, ahead of OpenCode's own keys, while typing", () => {

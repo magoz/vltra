@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { pressKey } from '@/app/testing/keys'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
 import type { NavCall } from '@/app/testing/dashboard-fixtures'
 import { vltraLive, now, rowIDs } from '@/app/testing/vltra-scenario'
@@ -34,7 +35,7 @@ const cursorCard = () =>
 const cursorRow = () =>
   document.querySelector('main li[data-cursor="true"]')?.getAttribute('data-session')
 
-const press = (key: string) => fireEvent.keyDown(document.body, { key })
+const press = (key: string) => pressKey(key)
 
 const pane = () => screen.queryByRole('region', { name: 'Session' })
 

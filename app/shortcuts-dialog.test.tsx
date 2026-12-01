@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { pressLeader } from '@/app/testing/keys'
 import { fakeActions, TestDashboard } from '@/app/testing/dashboard-fixtures'
 import { vltraLive, now } from '@/app/testing/vltra-scenario'
 import type { VltraScreen } from '@/app/vltra-href'
@@ -9,8 +10,8 @@ const renderDashboard = (current: VltraScreen) =>
     <TestDashboard live={vltraLive()} now={now} actions={fakeActions().actions} screen={current} />
   )
 
-const keys = (dialog: HTMLElement) =>
-  Array.from(within(dialog).getByLabelText('Keyboard shortcuts').querySelectorAll('div'), row =>
+const keys = (dialog: HTMLElement, list: 'After the leader' | 'On their own') =>
+  Array.from(within(dialog).getByLabelText(list).querySelectorAll('div'), row =>
     Array.from(row.children, cell => cell.textContent).join(' ')
   )
 
@@ -27,27 +28,33 @@ afterEach(() => {
 })
 
 describe('shortcuts', () => {
-  it("? opens the tab's keys; Escape closes them", async () => {
+  it("the leader then ? opens the tab's keys; Escape closes them", async () => {
     renderDashboard('agents')
 
+    pressLeader()
     fireEvent.keyDown(document.body, { key: '?', shiftKey: true })
 
     const dialog = await screen.findByRole('dialog', { name: 'Keys · Agents' })
 
-    expect(keys(dialog)).toEqual([
+    expect(within(dialog).getByRole('heading', { name: 'After ⌘G, typing or not' })).toBeTruthy()
+    expect(keys(dialog, 'After the leader')).toEqual([
       'j k move',
-      '↵ open, or fold a section',
       'h done',
       's snooze',
-      'n ⌘K new',
       '/ filter',
-      '1–9 Nth session (Agents)',
-      'g a g p g s g , tabs',
       'i type in the chat',
+      'n new session',
+      '1–9 Nth session (Agents)',
+      'a p t , tabs',
+      '? shortcuts'
+    ])
+    expect(keys(dialog, 'On their own')).toEqual([
+      '↵ open, or fold a section',
+      '↓ ↑ move',
       'esc close the session',
-      "⌘P OpenCode's palette (in the chat)",
-      '⌘; then a key, while typing',
-      '? ⌘/ shortcuts'
+      '⌘K new session',
+      '⌘/ shortcuts',
+      "⌘P OpenCode's palette (in the chat)"
     ])
 
     fireEvent.keyDown(dialog, { key: 'Escape' })
@@ -74,6 +81,6 @@ describe('shortcuts', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Keys · Projects' })
 
-    expect(keys(dialog)[0]).toBe('← → ↑ ↓ card')
+    expect(keys(dialog, 'On their own')[0]).toBe('← → ↑ ↓ card')
   })
 })

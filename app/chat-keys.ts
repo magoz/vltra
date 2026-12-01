@@ -29,7 +29,7 @@ const scrollKeys: ReadonlyArray<string> = [
 ]
 
 /**
- * Vltra's chords, which win even while typing in the chat: the leader (`⌘;` by default, then any
+ * Vltra's chords, which win even while typing in the chat: the leader (`⌘G` by default, then any
  * Vltra key), the launcher's (`⌘K`; OpenCode's palette stays on `⌘P` / `⌘⇧P`) and the shortcuts'
  * (`⌘/`).
  */
@@ -47,7 +47,7 @@ export const chatOwnsKey = (
   active: Element | null,
   keymap: Keymap
 ): boolean => {
-  // The key after the leader (or after `g`) is Vltra's, typing or not.
+  // The key after the leader is Vltra's, typing or not.
   if (isVltraChord(event, keymap) || awaitedKey() !== undefined) return false
 
   if (event.isComposing || event.key === 'Escape' || scrollKeys.includes(event.key)) return true

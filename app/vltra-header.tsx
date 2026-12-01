@@ -17,7 +17,7 @@ import type {
   UsageSummary,
   UsageWindow
 } from '@/lib/data/vltra/types'
-import { shortcutLabel } from '@/lib/data/vltra/keymap'
+import { pressLabel } from '@/lib/data/vltra/keymap'
 import { cn } from '@/lib/utils'
 
 type LinkStatus = { readonly label: string; readonly detail: string; readonly healthy: boolean }
@@ -448,7 +448,7 @@ export function VltraHeader({
             variant="outline"
             size="sm"
             onClick={onNew}
-            title={`New: open a repo or start a worktree (${shortcutLabel(keymap, 'new')}, ${shortcutLabel(keymap, 'launcher')})`}
+            title={`New: open a repo or start a worktree (${pressLabel(keymap, 'launcher')}, ${pressLabel(keymap, 'new')})`}
           >
             New
           </Button>

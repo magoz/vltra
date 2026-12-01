@@ -44,7 +44,7 @@ function useMarkViewed(sessionID: string, row: BoardRow['row'] | undefined) {
 /**
  * `h` (the user's `done`) marks the open session done when it is finished (or only waits on
  * background scripts), like its `✔ Done`, on Projects and Stats; Agents binds its own (the cursor's
- * session first, then the next opens). In the chat, the leader then `h` (`leader-keys.ts`).
+ * session first, then the next opens). After the leader, like every action (`leader-keys.ts`).
  */
 function useDoneKey(row: BoardRow['row'] | undefined) {
   const { markHandled } = useHandled()
@@ -57,8 +57,8 @@ function useDoneKey(row: BoardRow['row'] | undefined) {
 }
 
 /**
- * `i` (the user's `insert`) puts the caret in the chat's composer (back after `Escape`); from a
- * Vltra field, the leader then `i`. Not in dialogs.
+ * The leader then `i` (the user's `insert`) puts the caret in the chat's composer (back after
+ * `Escape`). Not in dialogs.
  */
 function useInsertKeys(frame: RefObject<HTMLIFrameElement | null>) {
   useKeys({

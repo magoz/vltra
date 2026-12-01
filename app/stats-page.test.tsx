@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bucketTitle } from '@/app/stats-format'
 import { skeletonCards } from '@/app/stats-skeleton'
+import { pressKey } from '@/app/testing/keys'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
 import type { NavCall } from '@/app/testing/dashboard-fixtures'
 import { vltraLive, now } from '@/app/testing/vltra-scenario'
@@ -207,7 +208,7 @@ describe('stats tab', () => {
     expect(testLocation()).toBe('/?view=stats&range=30d')
     await waitFor(() => expect(statsUrls(fetch).at(-1)).toContain('range=30d'))
 
-    fireEvent.keyDown(document.body, { key: ']' })
+    pressKey(']')
     expect(testLocation()).toBe('/?view=stats&range=90d')
 
     fireEvent.click(screen.getByRole('button', { name: 'Custom' }))
@@ -217,8 +218,7 @@ describe('stats tab', () => {
     expect(testLocation()).toMatch(/^\/\?view=stats&from=2026-09-01&to=\d{4}-\d{2}-\d{2}$/)
 
     // Back to another tab drops the range.
-    fireEvent.keyDown(document.body, { key: 'g' })
-    fireEvent.keyDown(document.body, { key: 'a' })
+    pressKey('a')
     expect(testLocation()).toBe('/')
   })
 

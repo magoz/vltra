@@ -8,9 +8,9 @@ import {
   bindingOf,
   chordActions,
   defaultKeymap,
-  goActions,
   isChordAction,
   keyActions,
+  leaderLabel,
   rebind,
   resetShortcut,
   shortcutLabel,
@@ -43,7 +43,7 @@ const recorded = (action: ShortcutAction, event: KeyboardEvent): Recorded => {
   }
 
   return event.metaKey || event.ctrlKey || event.altKey
-    ? Recorded.Refused({ reason: 'A plain key, without ⌘, Ctrl or ⌥' })
+    ? Recorded.Refused({ reason: 'A single key, without ⌘, Ctrl or ⌥' })
     : Recorded.Binding({ binding: event.key })
 }
 
@@ -97,9 +97,8 @@ function ShortcutRow({
 /**
  * Settings → Keyboard shortcuts: every action's key, the same on every device (the settings
  * file). Click a key and press the new one (Escape cancels); an action already on it takes the
- * old key instead, and a note says so. Plain keys, the tab keys after `g`, and `⌘` chords (the
- * leader among them); Enter, Escape, the arrows and
- * `1`–`9` stay fixed; `⌘1`–`⌘9` are the browser's tabs.
+ * old key instead, and a note says so. The keys after the leader, then the `⌘` chords (the leader
+ * among them); Enter, Escape, the arrows and `1`–`9` stay fixed; `⌘1`–`⌘9` are the browser's tabs.
  */
 export function ShortcutSettings() {
   const { settings, keymap, save } = useSettings()
@@ -192,19 +191,15 @@ export function ShortcutSettings() {
             ? 'Click a key, then press the new one. The same on every device.'
             : 'Press the new key; Escape cancels.')}
       </p>
-      <h4 className="text-muted-foreground border-t px-3 pt-2 pb-1 text-xs">Keys</h4>
-      <ul aria-label="Keys">{keyActions.map(row)}</ul>
       <h4 className="text-muted-foreground border-t px-3 pt-2 pb-1 text-xs">
-        Go to: {shortcutLabel(keymap, 'go')} then
+        After the leader ({leaderLabel(keymap)})
       </h4>
-      <ul aria-label="Go to">{goActions.map(row)}</ul>
-      <h4 className="text-muted-foreground border-t px-3 pt-2 pb-1 text-xs">
-        With ⌘ (Ctrl), also while typing
-      </h4>
+      <ul aria-label="After the leader">{keyActions.map(row)}</ul>
+      <h4 className="text-muted-foreground border-t px-3 pt-2 pb-1 text-xs">With ⌘ (or Ctrl)</h4>
       <ul aria-label="With ⌘">{chordActions.map(row)}</ul>
       <p className="text-muted-foreground border-t px-3 py-2 text-xs">
-        Fixed: ↵ open, esc close, arrows move, 1–9 the Nth session. While typing, the leader then
-        any key above acts as if you were not. ⌘1–9 stay the browser&apos;s tabs.
+        Fixed: ↵ open, esc close, arrows move, the leader then 1–9 the Nth session. ⌘1–9 stay the
+        browser&apos;s tabs.
       </p>
     </section>
   )

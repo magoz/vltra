@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { pressKey, pressLeader } from '@/app/testing/keys'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
 import type { NavCall } from '@/app/testing/dashboard-fixtures'
 import { vltraLive, now, rowIDs } from '@/app/testing/vltra-scenario'
@@ -113,7 +114,10 @@ const anyCursorID = () =>
 
 const projectPicker = () => screen.getByRole('combobox', { name: 'Project filter' })
 
-const press = (key: string, target: Element = document.body) => fireEvent.keyDown(target, { key })
+const press = pressKey
+
+/** A key on its own, no leader: typed, or (Enter, Escape, the arrows) Vltra's. */
+const plain = (key: string, target: Element = document.body) => fireEvent.keyDown(target, { key })
 
 /** The desktop header's tab `name`. */
 const headerTab = (name: string) => within(screen.getByRole('banner')).getByRole('link', { name })
@@ -201,7 +205,7 @@ describe('agents', () => {
 
     const button = screen.getByRole('button', { name: /New session/ })
 
-    expect(button.textContent).toBe('New sessionn')
+    expect(button.textContent).toBe('New session⌘K')
     fireEvent.click(button)
 
     expect(screen.getByRole('dialog')).toBeTruthy()
@@ -452,7 +456,7 @@ describe('project filter', () => {
 
     await waitFor(() => expect(document.activeElement).toBe(search))
     // Typing in the search leaves the list's keys alone, and narrows the projects.
-    press('j', search)
+    plain('j', search)
     expect(cursorID()).toBeUndefined()
     fireEvent.change(search, { target: { value: 'oth' } })
     expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Other'])
@@ -498,7 +502,6 @@ describe('tabs', () => {
   it('the logo opens Agents in place, keeping the open session', () => {
     const { navigations } = renderAgents({ session: 'ses_done_old' })
 
-    press('g')
     press('p')
 
     const logo = headerTab('Vltra')
@@ -513,10 +516,14 @@ describe('tabs', () => {
     expect(navigations.at(-1)).toEqual({ kind: 'show', screen: 'agents' })
   })
 
-  it('switches with g then a tab key, all on the one page', () => {
+  it('switches with the leader (⌘G, ⌃G) then a tab key, all on the one page', () => {
     const { navigations } = renderAgents({ project: 'prj_vltra' })
 
-    press('g')
+    // A key on its own does nothing.
+    expect(plain('p')).toBe(true)
+    expect(testLocation()).toBe('/?project=prj_vltra')
+
+    expect(pressLeader()).toBe(false)
     press('p')
 
     expect(testLocation()).toBe('/?view=projects')
@@ -524,16 +531,16 @@ describe('tabs', () => {
     // From Projects, Agents starts unfiltered.
     expect(headerTab('Agents').getAttribute('href')).toBe('/')
 
-    // A key that is no tab is swallowed; Escape cancels.
-    press('g')
+    // A key that means nothing is swallowed; Escape cancels.
     expect(press('x')).toBe(false)
-    press('g')
-    press('Escape')
-    press('a')
+    pressLeader()
+    plain('Escape')
+    plain('a')
     expect(testLocation()).toBe('/?view=projects')
 
-    press('g')
-    press('a')
+    // ⌃G on the Mac, Ctrl+G elsewhere.
+    pressLeader(document.body, { ctrlKey: true })
+    plain('a')
 
     expect(rowIDs(list())).toEqual(['ses_wait_new', 'ses_wait_old', 'ses_done_new', 'ses_done_old'])
     expect(testLocation()).toBe('/')
@@ -543,14 +550,17 @@ describe('tabs', () => {
     ])
   })
 
-  it('1–9 open the Nth session of the list, from any tab', () => {
+  it('the leader then 1–9 opens the Nth session of the list, from any tab', () => {
     renderAgents()
+
+    // On its own a digit does nothing.
+    plain('3')
+    expect(testLocation()).toBe('/')
 
     press('3')
 
     expect(testLocation()).toBe('/?session=ses_done_new')
 
-    press('g')
     press('p')
 
     expect(testLocation()).toBe('/?view=projects&session=ses_done_new')
@@ -586,7 +596,7 @@ describe('tabs', () => {
     expect(testLocation()).toBe('/')
   })
 
-  it('1–9 count the list as it shows, filtered', () => {
+  it('the digits count the list as it shows, filtered', () => {
     renderAgents({ project: 'prj_box' })
 
     press('1')
@@ -594,46 +604,38 @@ describe('tabs', () => {
     expect(testLocation()).toBe('/?project=prj_box')
   })
 
-  it('while typing, the leader (⌘;, Ctrl+;) makes the next key act as if not typing', async () => {
+  it('the leader works while typing, and its key is never typed', async () => {
     const { live, calls } = renderAgents({ session: 'ses_done_new' })
     const field = document.createElement('textarea')
 
     document.body.append(field)
     onTestFinished(() => field.remove())
 
-    const leader = (init: KeyboardEventInit = { metaKey: true }) =>
-      fireEvent.keyDown(field, { key: ';', code: 'Semicolon', ...init })
-
-    // Typing: plain keys are the field's.
-    expect(press('h', field)).toBe(true)
+    // Typing: keys are the field's.
+    expect(plain('h', field)).toBe(true)
     expect(calls()).toEqual([])
 
     // The leader, then `h`: done, and the next opens; the `h` is never typed.
-    expect(leader()).toBe(false)
-    expect(press('h', field)).toBe(false)
+    expect(pressLeader(field)).toBe(false)
+    expect(plain('h', field)).toBe(false)
     await waitFor(() =>
       expect(calls()).toEqual([{ action: 'markHandled', input: { sessionID: 'ses_done_new' } }])
     )
     expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_done_old'))
 
     // Only the one key: the next is typed again.
-    expect(press('3', field)).toBe(true)
+    expect(plain('3', field)).toBe(true)
 
-    // Ctrl+; off the Mac; the leader then a digit, then the leader then `g` `p`.
-    leader({ ctrlKey: true })
     press('1', field)
     expect(testLocation()).toBe('/?session=ses_wait_new')
 
-    leader()
-    press('g', field)
     press('p', field)
     expect(testLocation()).toBe('/?view=projects&session=ses_wait_new')
 
     // Escape after the leader cancels; a key it does not know is swallowed, not typed.
-    leader()
-    expect(press('Escape', field)).toBe(false)
-    expect(press('x', field)).toBe(true)
-    leader()
+    pressLeader(field)
+    expect(plain('Escape', field)).toBe(false)
+    expect(plain('x', field)).toBe(true)
     expect(press('x', field)).toBe(false)
   })
 
@@ -649,10 +651,10 @@ describe('tabs', () => {
     document.body.append(field)
     onTestFinished(() => field.remove())
 
-    fireEvent.keyDown(field, { key: ';', code: 'Semicolon', metaKey: true })
+    pressLeader(field)
     vi.setSystemTime(now + 1600)
 
-    expect(press('h', field)).toBe(true)
+    expect(plain('h', field)).toBe(true)
     expect(calls()).toEqual([])
   })
 
@@ -702,15 +704,17 @@ describe('keyboard', () => {
     expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_retry'))
   })
 
-  it('ignores the keys while typing and with modifiers', () => {
-    const { calls } = renderAgents()
+  it('ignores keys without the leader, and with modifiers', () => {
+    const { calls } = renderAgents({ session: 'ses_done_new' })
     const input = document.createElement('textarea')
 
     document.body.append(input)
 
     try {
-      press('j', input)
-      press('h', input)
+      plain('j', input)
+      plain('h', input)
+      plain('j')
+      plain('h')
       fireEvent.keyDown(document.body, { key: 'j', metaKey: true })
 
       expect(anyCursorID()).toBeUndefined()
@@ -790,7 +794,7 @@ describe('keyboard', () => {
     expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_done_new'))
   })
 
-  it('leaves ⌘D to the browser (its bookmark): h is done', () => {
+  it('leaves ⌘D to the browser (its bookmark)', () => {
     const { calls } = renderAgents({ session: 'ses_done_new' })
 
     expect(fireEvent.keyDown(document.body, { key: 'd', code: 'KeyD', metaKey: true })).toBe(true)

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { pressKey } from '@/app/testing/keys'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
 import { vltraLive, now } from '@/app/testing/vltra-scenario'
 import { defaultSettings } from '@/lib/data/vltra/types'
@@ -23,14 +24,15 @@ const renderSettings = (settings: VltraSettings = defaultSettings) => {
 
 const section = () => screen.getByRole('region', { name: 'Keyboard shortcuts' })
 
-/** A plain key's button ("New session" and "Shortcuts" are chords too, in the ⌘ list). */
+/** A key's button, after the leader ("New session" and "Shortcuts" are chords too, in the ⌘ list). */
 const keyButton = (label: string) =>
-  within(within(section()).getByRole('list', { name: 'Keys' })).getByRole('button', {
+  within(within(section()).getByRole('list', { name: 'After the leader' })).getByRole('button', {
     name: new RegExp(`^${label}: .*\\. Change$`)
   })
 
 const note = () => within(section()).getByRole('status').textContent
 
+/** A key on its own, as the recorder takes it. */
 const press = (key: string, init: KeyboardEventInit = {}) =>
   fireEvent.keyDown(document.body, { key, ...init })
 
@@ -48,11 +50,13 @@ afterEach(() => {
 })
 
 describe('keyboard shortcuts (Settings)', () => {
-  it('lists every action with its key, plain keys and ⌘ chords', () => {
+  it('lists every action with its key: after the leader, then the ⌘ chords', () => {
     renderSettings()
 
+    expect(within(section()).getByRole('heading', { name: 'After the leader (⌘G)' })).toBeTruthy()
     expect(keyButton('Move down').textContent).toBe('j')
     expect(keyButton('Shortcuts').textContent).toBe('?')
+    expect(keyButton('Stats tab').textContent).toBe('t')
 
     const chords = within(section()).getByRole('list', { name: 'With ⌘' })
 
@@ -60,29 +64,21 @@ describe('keyboard shortcuts (Settings)', () => {
       within(chords)
         .getAllByRole('button')
         .map(button => button.textContent)
-    ).toEqual(['⌘;', '⌘K', '⌘/'])
-
-    const tabs = within(section()).getByRole('list', { name: 'Go to' })
-
-    expect(
-      within(tabs)
-        .getAllByRole('button')
-        .map(button => button.textContent)
-    ).toEqual(['g a', 'g p', 'g s', 'g ,'])
+    ).toEqual(['⌘G', '⌘K', '⌘/'])
   })
 
-  it('moves a tab key within the g keys only, and refuses 1–9 for a plain key', async () => {
+  it('swaps a tab key with the action on its key, and refuses 1–9', async () => {
     const saves = renderSettings()
-    const tabs = within(section()).getByRole('list', { name: 'Go to' })
 
-    fireEvent.click(within(tabs).getByRole('button', { name: /^Stats: g s\. Change$/ }))
-    press('t')
+    fireEvent.click(keyButton('Stats tab'))
+    press('s')
 
-    expect(within(tabs).getByRole('button', { name: /^Stats: g t\. Change$/ })).toBeTruthy()
-    // `s` stays snooze: tab keys only clash with tab keys.
-    expect(keyButton('Snooze').textContent).toBe('s')
+    expect(keyButton('Stats tab').textContent).toBe('s')
+    expect(keyButton('Snooze').textContent).toBe('t')
     await waitFor(() =>
-      expect(saves()).toEqual([{ action: 'saveSettings', input: { keymap: { goStats: 't' } } }])
+      expect(saves()).toEqual([
+        { action: 'saveSettings', input: { keymap: { goStats: 's', snooze: 't' } } }
+      ])
     )
 
     fireEvent.click(keyButton('Snooze'))
@@ -112,14 +108,13 @@ describe('keyboard shortcuts (Settings)', () => {
     )
 
     // On Agents, `n` moves now and `j` opens the launcher.
-    press('g')
-    press('a')
+    pressKey('a')
     expect(testLocation()).toBe('/')
-    press('n')
+    pressKey('n')
     expect(
       document.querySelector('main li[data-cursor="true"]')?.getAttribute('data-session')
     ).toBe('ses_wait_new')
-    press('j')
+    pressKey('j')
     expect(await screen.findByRole('dialog')).toBeTruthy()
   })
 
@@ -178,18 +173,26 @@ describe('keyboard shortcuts (Settings)', () => {
   })
 
   it("the shortcuts list shows the user's keys", async () => {
-    renderSettings({ keymap: { help: 'm', down: 'n', new: 'j', go: 'o', leader: 'Quote' } })
+    renderSettings({ keymap: { help: 'm', down: 'n', new: 'j', goAgents: 'o', leader: 'Quote' } })
 
+    const leader = () => press("'", { code: 'Quote', metaKey: true })
+
+    // ⌘G is no longer the leader.
+    pressKey('o')
+    expect(testLocation()).toBe('/?view=settings')
+
+    leader()
     press('o')
-    press('a')
+    expect(testLocation()).toBe('/')
+    leader()
     press('m')
 
     const dialog = await screen.findByRole('dialog', { name: 'Keys · Agents' })
 
-    expect(within(dialog).getByText('n k')).toBeTruthy()
-    expect(within(dialog).getByText('j ⌘K')).toBeTruthy()
-    expect(within(dialog).getByText('m ⌘/')).toBeTruthy()
-    expect(within(dialog).getByText('o a o p o s o ,')).toBeTruthy()
     expect(within(dialog).getByText("⌘'")).toBeTruthy()
+    expect(within(dialog).getByText('n k')).toBeTruthy()
+    expect(within(dialog).getByText('j')).toBeTruthy()
+    expect(within(dialog).getByText('m')).toBeTruthy()
+    expect(within(dialog).getByText('o p t ,')).toBeTruthy()
   })
 })

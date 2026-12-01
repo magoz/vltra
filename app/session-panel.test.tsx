@@ -1,9 +1,18 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useLeaderKeys } from '@/app/leader-keys'
 import { SessionPanel } from '@/app/session-panel'
+import { pressKey } from '@/app/testing/keys'
 import { fakeActions, itemFor, rowFrom, WithVltra } from '@/app/testing/dashboard-fixtures'
 import { baseTime, sessionRecord } from '@/lib/data/vltra/testing/fixtures'
 import type { VltraRow, SessionRecord } from '@/lib/data/vltra/types'
+
+/** The shell's half of the leader, which the panel's keys come after. */
+function Leader() {
+  useLeaderKeys()
+
+  return null
+}
 
 const renderPanel = (row: VltraRow | undefined, actions = fakeActions()) => {
   const onClose = vi.fn<() => void>()
@@ -14,6 +23,7 @@ const renderPanel = (row: VltraRow | undefined, actions = fakeActions()) => {
       rows={row === undefined ? undefined : new Map([[row.id, row]])}
       now={baseTime}
     >
+      <Leader />
       <SessionPanel
         sessionID="ses_1"
         item={row === undefined ? undefined : itemFor(row)}
@@ -91,7 +101,7 @@ describe('session panel', () => {
     expect(screen.getByText('vltra')).toBeTruthy()
   })
 
-  it("i puts the caret in the chat's composer", () => {
+  it("the leader then i puts the caret in the chat's composer", () => {
     // A phone pointer: no auto-focus on load, only the keys.
     vi.stubGlobal('matchMedia', () => ({ matches: false }))
     renderPanel(workingRow())
@@ -111,14 +121,18 @@ describe('session panel', () => {
 
     if (editor === null) throw new Error('no editor')
 
+    // On its own, `i` does nothing.
     fireEvent.keyDown(document.body, { key: 'i' })
+    expect(frameDocument.activeElement).not.toBe(editor)
+
+    pressKey('i')
 
     expect(frameDocument.activeElement).toBe(editor)
 
     editor.blur()
     expect(frameDocument.activeElement).not.toBe(editor)
 
-    // ⌘I stays the browser's (from a field, the leader then `i`: `agents-tab.test`).
+    // ⌘I stays the browser's.
     expect(fireEvent.keyDown(document.body, { key: 'i', code: 'KeyI', metaKey: true })).toBe(true)
     expect(frameDocument.activeElement).not.toBe(editor)
   })

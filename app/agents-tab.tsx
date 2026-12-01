@@ -19,7 +19,7 @@ import { useKeymap } from '@/app/use-settings'
 import { useVltra } from '@/app/vltra-context'
 import { Button } from '@/components/ui/button'
 import { boardRow, buildAgentsList, nextNeedsMe, pendingLaunches } from '@/lib/data/vltra/board'
-import { shortcutLabel } from '@/lib/data/vltra/keymap'
+import { leaderLabel, pressLabel, shortcutLabel } from '@/lib/data/vltra/keymap'
 import type { AgentsList, AgentsSection, BoardRow } from '@/lib/data/vltra/board'
 import { canMarkDone } from '@/lib/data/vltra/state'
 import { cn } from '@/lib/utils'
@@ -66,7 +66,7 @@ function EmptyPane({ empty }: { readonly empty: boolean }) {
       </p>
       <p className="text-xs">
         <kbd className="text-foreground">
-          {shortcutLabel(keymap, 'down')} {shortcutLabel(keymap, 'up')}
+          {leaderLabel(keymap)} {shortcutLabel(keymap, 'down')} {shortcutLabel(keymap, 'up')}
         </kbd>{' '}
         move · <kbd className="text-foreground">↵</kbd> open
       </p>
@@ -88,13 +88,13 @@ function TopRow({ filterRef }: { readonly filterRef: Ref<ProjectFilterHandle> })
       <Button
         variant="outline"
         onClick={() => launcher.open()}
-        title={`New session: in a repo, or a new worktree (${shortcutLabel(keymap, 'new')}, ${shortcutLabel(keymap, 'launcher')})`}
+        title={`New session: in a repo, or a new worktree (${pressLabel(keymap, 'launcher')}, ${pressLabel(keymap, 'new')})`}
         className="shrink-0 max-lg:hidden"
       >
         <PlusIcon aria-hidden="true" />
         New session
         <kbd aria-hidden="true" className="text-muted-foreground font-mono">
-          {shortcutLabel(keymap, 'new')}
+          {pressLabel(keymap, 'launcher')}
         </kbd>
       </Button>
     </div>
@@ -263,8 +263,8 @@ function Agents() {
  * Working, Snoozed and Done (`agents-sections.tsx`), one open at a time. Handling the open session
  * opens the next one that needs me. The list marks the open session only; `j` / `k` add a cursor
  * (through the rows, the docked headers and the open section's rows) until another session opens.
- * Phone: the list; a session opens full screen. Keys: `j`/`k` (`↓`/`↑`) move, `Enter` opens (on a
- * header: folds it), `h` done (the cursor's finished session, else the open one; the next opens),
+ * Phone: the list; a session opens full screen. Keys (after the leader, but `↓`/`↑` and `Enter`):
+ * `j`/`k` (`↓`/`↑`) move, `Enter` opens (on a header: folds it), `h` done (the cursor's finished session, else the open one; the next opens),
  * `s` snooze (the same session: the picker, then the next opens), `/` the filter (the shell adds
  * the tabs and `Escape` closes).
  */
