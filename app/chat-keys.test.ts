@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { forwardChatKeys } from '@/app/chat-keys'
+import { defaultKeymap } from '@/lib/data/vltra/keymap'
 
 /** A same-origin chat frame, and the keys that reached Vltra's document and the chat's own. */
 const setup = () => {
@@ -27,7 +28,7 @@ const setup = () => {
   document.addEventListener('keydown', onVltraKey)
   frameDocument.addEventListener('keydown', event => chat.push(event.key))
 
-  const detach = forwardChatKeys(frame)
+  const detach = forwardChatKeys(frame, () => defaultKeymap)
 
   /** Presses `key` on `on` (focused first), else with nothing focused in the chat. */
   const press = (key: string, on?: HTMLElement, init: KeyboardEventInit = {}) => {

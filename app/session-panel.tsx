@@ -17,6 +17,7 @@ import { SnoozeButton } from '@/app/snooze-dialog'
 import { StateMarker } from '@/app/state-marker'
 import { useHandled } from '@/app/use-handled'
 import { useKeys } from '@/app/use-keys'
+import { useKeymap } from '@/app/use-settings'
 import { PrBadge } from '@/app/worktree-badges'
 import { Button } from '@/components/ui/button'
 import { boardRow } from '@/lib/data/vltra/board'
@@ -50,16 +51,17 @@ function useMarkViewed(sessionID: string, row: BoardRow['row'] | undefined) {
  */
 function useDoneKey(row: BoardRow['row'] | undefined) {
   const { markHandled } = useHandled()
+  const keymap = useKeymap()
   const done = row !== undefined && canMarkDone(row) ? row.id : undefined
-  const latest = useRef({ done, markHandled })
+  const latest = useRef({ done, markHandled, keymap })
 
   useEffect(() => {
-    latest.current = { done, markHandled }
+    latest.current = { done, markHandled, keymap }
   })
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const chord = commandKey(event)
+      const chord = commandKey(event, latest.current.keymap)
 
       if (chord === undefined || !CommandKey.$is('Done')(chord) || inDialog(event)) return
 
@@ -83,11 +85,18 @@ function useInsertKeys(frame: RefObject<HTMLIFrameElement | null>) {
     if (frame.current !== null) focusComposer(frame.current)
   }
 
-  useKeys({ i: insert })
+  useKeys({ insert })
+
+  const keymap = useKeymap()
+  const latestKeymap = useRef(keymap)
+
+  useEffect(() => {
+    latestKeymap.current = keymap
+  })
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const chord = commandKey(event)
+      const chord = commandKey(event, latestKeymap.current)
 
       if (chord === undefined || !CommandKey.$is('Insert')(chord) || inDialog(event)) return
 

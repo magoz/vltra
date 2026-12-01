@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { CommandKey, commandKey } from '@/app/command-keys'
+import {
+  CommandKey,
+  commandKey as commandKeyIn,
+  isHelpKey,
+  isLauncherKey
+} from '@/app/command-keys'
+import { defaultKeymap, resolveKeymap } from '@/lib/data/vltra/keymap'
+import type { ChordEvent } from '@/lib/data/vltra/keymap'
+
+const commandKey = (event: ChordEvent) => commandKeyIn(event, defaultKeymap)
 
 const chord = (code: string, mods: { shift?: boolean; ctrl?: boolean; alt?: boolean } = {}) => ({
+  key: '',
   code,
   metaKey: true,
   shiftKey: mods.shift ?? false,
@@ -59,5 +69,36 @@ describe('commandKey', () => {
     expect(commandKey(chord('Digit1', { shift: true }))).toBeUndefined()
     expect(commandKey(chord('Digit0'))).toBeUndefined()
     expect(commandKey(chord('KeyK'))).toBeUndefined()
+  })
+
+  it('⌘D and ⌘I follow the keymap: once moved, the old chord does nothing', () => {
+    const moved = resolveKeymap({ doneChord: 'KeyE', insertChord: 'Semicolon' })
+
+    expect(commandKeyIn(chord('KeyE'), moved)).toEqual(CommandKey.Done())
+    expect(commandKeyIn(chord('KeyD'), moved)).toBeUndefined()
+    expect(commandKeyIn(chord('Semicolon'), moved)).toEqual(CommandKey.Insert())
+    expect(commandKeyIn(chord('KeyI'), moved)).toBeUndefined()
+  })
+})
+
+describe('launcher and shortcuts chords', () => {
+  it('⌘K / Ctrl+K and ⌘/ by default, by physical key or by the character it types', () => {
+    expect(isLauncherKey({ ...chord('KeyK'), key: 'k' }, defaultKeymap)).toBe(true)
+    expect(isLauncherKey({ ...chord('KeyK'), metaKey: false, ctrlKey: true }, defaultKeymap)).toBe(
+      true
+    )
+    expect(isLauncherKey({ ...chord('KeyK', { shift: true }), key: 'K' }, defaultKeymap)).toBe(
+      false
+    )
+    expect(isHelpKey({ ...chord('Slash'), key: '/' }, defaultKeymap)).toBe(true)
+    // Spanish: ⇧7 types `/`.
+    expect(isHelpKey({ ...chord('Digit7', { shift: true }), key: '/' }, defaultKeymap)).toBe(true)
+  })
+
+  it('follow the keymap', () => {
+    const moved = resolveKeymap({ launcher: 'KeyO' })
+
+    expect(isLauncherKey({ ...chord('KeyO'), key: 'o' }, moved)).toBe(true)
+    expect(isLauncherKey({ ...chord('KeyK'), key: 'k' }, moved)).toBe(false)
   })
 })

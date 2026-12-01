@@ -14,6 +14,7 @@ import { removePushDeviceAction } from '@/app/remove-push-device-action'
 import { reopenAction } from '@/app/reopen-action'
 import { retireWorktreeAction } from '@/app/retire-worktree-action'
 import { savePushDeviceAction } from '@/app/save-push-device-action'
+import { saveSettingsAction } from '@/app/save-settings-action'
 import { snoozeAction, unsnoozeAction } from '@/app/snooze-action'
 import { suggestBranchAction } from '@/app/suggest-branch-action'
 import { testPushAction } from '@/app/test-push-action'
@@ -22,8 +23,9 @@ import { useVltraNav } from '@/app/use-vltra-nav'
 import { useNow } from '@/app/use-now'
 import { useReloadOnDeploy } from '@/app/use-reload-on-deploy'
 import { useSelectedSession } from '@/app/use-selected-session'
+import { SettingsProvider } from '@/app/use-settings'
 import { Toaster } from '@/components/ui/sonner'
-import type { VltraSnapshot } from '@/lib/data/vltra/types'
+import type { VltraSettings, VltraSnapshot } from '@/lib/data/vltra/types'
 
 const serverActions: VltraActions = {
   markHandled: markHandledAction,
@@ -39,7 +41,8 @@ const serverActions: VltraActions = {
   suggestBranch: suggestBranchAction,
   savePushDevice: savePushDeviceAction,
   removePushDevice: removePushDeviceAction,
-  testPush: testPushAction
+  testPush: testPushAction,
+  saveSettings: saveSettingsAction
 }
 
 /**
@@ -50,10 +53,13 @@ const serverActions: VltraActions = {
  */
 export function VltraDashboard({
   initial,
+  settings,
   build,
   children
 }: {
   readonly initial: VltraSnapshot
+  /** The user's settings as the server had them (`use-settings.tsx` keeps them fresh). */
+  readonly settings: VltraSettings
   /** The server build that rendered this page (`useReloadOnDeploy`). */
   readonly build: string
   readonly children: ReactNode
@@ -67,9 +73,11 @@ export function VltraDashboard({
 
   return (
     <VltraActionsProvider actions={serverActions}>
-      <VltraShell live={live} stream={stream} now={now} selection={selection} nav={nav}>
-        {children}
-      </VltraShell>
+      <SettingsProvider initial={settings}>
+        <VltraShell live={live} stream={stream} now={now} selection={selection} nav={nav}>
+          {children}
+        </VltraShell>
+      </SettingsProvider>
       {/* Top right below the desktop header; phones (under 600px) get them across the top. */}
       <Toaster
         position="top-right"

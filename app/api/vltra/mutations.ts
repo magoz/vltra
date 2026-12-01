@@ -59,6 +59,7 @@ export const failureStatus = (error: VltraActionError): number =>
       PushDeviceNotFoundError: () => 404,
       PushSendError: () => 502,
       PushStoreError: () => 503,
+      SettingsStoreError: () => 503,
       WatcherRefusedError: () => 400,
       WatcherUnavailableError: () => 503
     })

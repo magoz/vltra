@@ -763,6 +763,20 @@ export const PushSettings = Schema.Struct({
 
 export type PushSettings = typeof PushSettings.Type
 
+/**
+ * The user's own settings, one set for every device (`settings.json`): the shortcuts that differ
+ * from the defaults (`keymap.ts`; action → `event.key` for plain keys, `event.code` for `⌘`
+ * chords) and when snoozed sessions come back (`HH:MM`, unset = 09:00).
+ */
+export const VltraSettings = Schema.Struct({
+  keymap: Schema.Record(Schema.String, Schema.String.check(Schema.isMaxLength(40))),
+  wakeTime: Schema.optional(Schema.String.check(Schema.isPattern(/^\d{2}:\d{2}$/)))
+})
+
+export type VltraSettings = typeof VltraSettings.Type
+
+export const defaultSettings: VltraSettings = { keymap: {} }
+
 /** Tokens as OpenCode records them per assistant step (cache reads dwarf the rest). */
 export const TokenCounts = Schema.Struct({
   input: Schema.Number,

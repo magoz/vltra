@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { relativeTime } from '@/app/vltra-format'
 import type { VltraScreen } from '@/app/vltra-href'
 import { NavLink } from '@/app/nav-link'
+import { useKeymap } from '@/app/use-settings'
 import type { StreamStatus } from '@/app/use-vltra-live'
 import { Logo } from '@/components/brand/logo'
 import { Button } from '@/components/ui/button'
@@ -16,6 +17,7 @@ import type {
   UsageSummary,
   UsageWindow
 } from '@/lib/data/vltra/types'
+import { shortcutLabel } from '@/lib/data/vltra/keymap'
 import { cn } from '@/lib/utils'
 
 type LinkStatus = { readonly label: string; readonly detail: string; readonly healthy: boolean }
@@ -419,6 +421,8 @@ export function VltraHeader({
   /** Opens the keys (`?`). */
   readonly onShortcuts?: () => void
 }) {
+  const keymap = useKeymap()
+
   const link = linkStatus(stream, connection)
 
   return (
@@ -444,7 +448,7 @@ export function VltraHeader({
             variant="outline"
             size="sm"
             onClick={onNew}
-            title="New: open a repo or start a worktree (n, ⌘K)"
+            title={`New: open a repo or start a worktree (${shortcutLabel(keymap, 'new')}, ${shortcutLabel(keymap, 'launcher')})`}
           >
             New
           </Button>

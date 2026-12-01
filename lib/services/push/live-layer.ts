@@ -1,8 +1,6 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import path from 'node:path'
-import { Clock, Config, Effect, Layer, Option, Ref, Schema, Semaphore } from 'effect'
+import { readFile, rename } from 'node:fs/promises'
+import { Clock, Effect, Layer, Option, Ref, Schema, Semaphore } from 'effect'
 import { generateVAPIDKeys, sendNotification } from 'web-push'
 import { openCodeWebUrl } from '@/lib/data/vltra/store'
 import type { PushDevice } from '@/lib/data/vltra/types'
@@ -14,6 +12,7 @@ import {
   PushStoreError
 } from '@/lib/services/push/service'
 import type { PushMessage } from '@/lib/services/push/service'
+import { stateFilePath, writeStateFile } from '@/lib/services/state-files'
 
 // Vltra's one file (DESIGN.md "Notifications"): the VAPID key pair and the subscribed browsers,
 // read once when the runtime starts and rewritten whole (temp file, then rename) on every change.
@@ -42,22 +41,7 @@ const decodeFile = Schema.decodeUnknownEffect(Schema.fromJsonString(PushFile))
  * The push file: `VLTRA_PUSH_FILE`, else `$XDG_STATE_HOME/vltra/push.json` (`push.dev.json` under
  * `next dev`, whose throwaway sessions must not reach the real devices).
  */
-export const pushFilePath = Config.all({
-  file: Config.option(Config.string('VLTRA_PUSH_FILE')),
-  stateHome: Config.option(Config.string('XDG_STATE_HOME')),
-  home: Config.string('HOME').pipe(Config.withDefault(homedir())),
-  mode: Config.string('NODE_ENV').pipe(Config.withDefault('production'))
-}).pipe(
-  Config.map(({ file, stateHome, home, mode }) =>
-    Option.getOrElse(file, () =>
-      path.join(
-        Option.getOrElse(stateHome, () => path.join(home, '.local', 'state')),
-        'vltra',
-        mode === 'development' ? 'push.dev.json' : 'push.json'
-      )
-    )
-  )
-)
+export const pushFilePath = stateFilePath('VLTRA_PUSH_FILE', 'push')
 
 /** A device's id: its endpoint (a capability URL, kept on the server) hashed. */
 export const deviceID = (endpoint: string): string =>
@@ -169,16 +153,10 @@ const readPushFile = (file: string): Effect.Effect<Option.Option<PushFile>> =>
     })
   )
 
+// The private key lives here: only Vltra's user reads it (`writeStateFile`'s mode).
 const writePushFile = (file: string, contents: PushFile) =>
   Effect.tryPromise({
-    try: async () => {
-      const temporary = `${file}.${process.pid}.tmp`
-
-      await mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
-      // The private key lives here: only Vltra's user reads it.
-      await writeFile(temporary, `${JSON.stringify(contents, null, 2)}\n`, { mode: 0o600 })
-      await rename(temporary, file)
-    },
+    try: () => writeStateFile(file, contents),
     catch: cause => new PushStoreError({ message: failureOf(cause).message ?? 'write failed' })
   })
 

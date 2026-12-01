@@ -1,63 +1,31 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import { useKeymap } from '@/app/use-settings'
+import { actionForKey } from '@/lib/data/vltra/keymap'
+import type { KeyAction } from '@/lib/data/vltra/keymap'
 
 /**
- * The dashboard's keys (desktop). Each page binds its own; the shell binds the tabs' `1`–`4`,
- * and `n`, `?`, `Escape` (`⌘K` and `⌘/` are the shell's own listeners). Keys pressed in the
- * OpenCode chat that it does not own reach here too (`forwardChatKeys`).
+ * The dashboard's keys (desktop). Each page binds its own actions; the shell binds the tabs, `new`,
+ * `help` and `Escape` (`⌘K` and `⌘/` are the shell's own listeners). An action's key is the user's
+ * (`useKeymap`, Settings); Enter, Escape and the arrows are fixed. Keys pressed in the OpenCode
+ * chat that it does not own reach here too (`forwardChatKeys`).
  */
-export type VltraKey =
-  | 'i'
-  | 'n'
-  | 'j'
-  | 'k'
-  | 'h'
-  | 's'
-  | '1'
-  | '2'
-  | '3'
-  | '4'
-  | '5'
-  | '['
-  | ']'
-  | '/'
-  | '?'
-  | 'Enter'
-  | 'Escape'
-  | 'ArrowDown'
-  | 'ArrowUp'
-  | 'ArrowLeft'
-  | 'ArrowRight'
-
-/** A key's action; undefined leaves the key alone (no `preventDefault`). */
-export type KeyBindings = { readonly [Key in VltraKey]?: (() => void) | undefined }
-
-const vltraKeys: ReadonlyArray<string> = [
-  'i',
-  'n',
-  'j',
-  'k',
-  'h',
-  's',
-  '1',
-  '2',
-  '3',
-  '4',
-  '5',
-  '[',
-  ']',
-  '/',
-  '?',
+export const fixedKeys = [
   'Enter',
   'Escape',
   'ArrowDown',
   'ArrowUp',
   'ArrowLeft',
   'ArrowRight'
-]
+] as const
 
-const isVltraKey = (key: string): key is VltraKey => vltraKeys.includes(key)
+export type FixedKey = (typeof fixedKeys)[number]
+
+/** An action's or fixed key's handler; undefined leaves the key alone (no `preventDefault`). */
+export type KeyBindings = { readonly [Name in KeyAction | FixedKey]?: (() => void) | undefined }
+
+const fixedKey = (key: string): FixedKey | undefined => fixedKeys.find(fixed => fixed === key)
 
 const closest = (target: EventTarget | null, selector: string) =>
   target instanceof Element && target.closest(selector) !== null
@@ -80,19 +48,21 @@ const inDialog = (target: EventTarget | null) =>
  * while typing (except `Escape`); `Enter` on a link or button is left to it.
  */
 export function useKeys(bindings: KeyBindings) {
-  const latest = useRef(bindings)
+  const keymap = useKeymap()
+  const latest = useRef({ bindings, keymap })
 
   useEffect(() => {
-    latest.current = bindings
+    latest.current = { bindings, keymap }
   })
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
 
-      if (!isVltraKey(event.key) || inDialog(event.target)) return
+      if (inDialog(event.target)) return
 
-      const run = latest.current[event.key]
+      const name = fixedKey(event.key) ?? actionForKey(latest.current.keymap, event.key)
+      const run = name === undefined ? undefined : latest.current.bindings[name]
 
       if (run === undefined) return
 

@@ -23,6 +23,8 @@ import type { Processes } from '@/lib/services/processes/service'
 import { PushLive } from '@/lib/services/push/live-layer'
 import type { Push } from '@/lib/services/push/service'
 import { ReposLive } from '@/lib/services/repos/live-layer'
+import { SettingsLive } from '@/lib/services/settings/live-layer'
+import type { Settings } from '@/lib/services/settings/service'
 import type { Repos } from '@/lib/services/repos/service'
 import { UsageLive } from '@/lib/services/usage/live-layer'
 import type { Usage } from '@/lib/services/usage/service'
@@ -40,11 +42,12 @@ export type VltraServices =
   | Usage
   | GitHub
   | Push
+  | Settings
 
 /**
  * Store + OpenCode client + session folder and shell port checks + finished-run summary and stats caches (GitHub's
  * merged pull requests too) + the launcher's repositories and launch registry + the subscription
- * quotas + Web Push, with the watcher, the notifier (and any running launch) forked for the
+ * quotas + Web Push + the user's settings, with the watcher, the notifier (and any running launch) forked for the
  * lifetime of the runtime.
  */
 export const VltraLayer = Layer.mergeAll(
@@ -58,6 +61,7 @@ export const VltraLayer = Layer.mergeAll(
 ).pipe(
   Layer.provideMerge(VltraStoreLive),
   Layer.provideMerge(PushLive),
+  Layer.provideMerge(SettingsLive),
   Layer.provideMerge(OpenCodeLive),
   Layer.provideMerge(DirectoriesLive),
   Layer.provideMerge(ProcessesLive),

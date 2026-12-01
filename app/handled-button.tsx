@@ -1,7 +1,9 @@
 'use client'
 
 import { useHandled } from '@/app/use-handled'
+import { useKeymap } from '@/app/use-settings'
 import { Button } from '@/components/ui/button'
+import { shortcutLabel } from '@/lib/data/vltra/keymap'
 import { cn } from '@/lib/utils'
 
 /**
@@ -20,13 +22,14 @@ export function HandledButton({
   readonly className?: string
 }) {
   const { markHandled } = useHandled()
+  const keymap = useKeymap()
 
   return (
     <Button
       variant={variant}
       size={size}
       className={className}
-      title="Mark done (h, ⌘D)"
+      title={`Mark done (${shortcutLabel(keymap, 'done')}, ${shortcutLabel(keymap, 'doneChord')})`}
       onClick={() => markHandled(sessionID)}
     >
       <span aria-hidden="true">✔</span>

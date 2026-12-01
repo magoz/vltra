@@ -263,8 +263,8 @@ export function ProjectsGrid() {
     ArrowLeft: () => toCard(cardIndex - 1),
     ArrowDown: () => toCard(cardIndex + gridColumns(grid.current)),
     ArrowUp: () => toCard(cardIndex - gridColumns(grid.current)),
-    j: () => toRow(1),
-    k: () => toRow(-1),
+    down: () => toRow(1),
+    up: () => toRow(-1),
     Enter: () => {
       if (rowCursor !== undefined) selection.select(rowCursor)
       else if (current !== undefined) nav.show('agents', current.id)

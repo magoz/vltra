@@ -4,6 +4,7 @@ import { useVltra } from '@/app/vltra-context'
 import { relativeTime } from '@/app/vltra-format'
 import { PushState, usePush } from '@/app/use-push'
 import type { Push } from '@/app/use-push'
+import { ShortcutSettings } from '@/app/shortcut-settings'
 import { TimeField } from '@/app/time-field'
 import { useWakeTime } from '@/app/use-wake-time'
 import { Button } from '@/components/ui/button'
@@ -115,7 +116,7 @@ function Devices({ push, now }: { readonly push: Push; readonly now: number }) {
   )
 }
 
-/** When snoozed sessions come back on their day (kept in this browser, 09:00 unless changed). */
+/** When snoozed sessions come back on their day (the same on every device, 09:00 unless changed). */
 function SnoozeTime() {
   const [time, save] = useWakeTime()
 
@@ -131,7 +132,8 @@ function SnoozeTime() {
         </div>
         <p className="text-muted-foreground text-xs">
           A snoozed session comes back to Agents at this time on the day you pick, in this
-          browser&apos;s time zone (or sooner, when its agent ends a new run). Kept in this browser.
+          browser&apos;s time zone (or sooner, when its agent ends a new run). The same on every
+          device.
         </p>
       </div>
     </section>
@@ -140,8 +142,8 @@ function SnoozeTime() {
 
 /**
  * Settings (`?view=settings`): Vltra's notifications (DESIGN.md "Notifications"), each browser
- * turning them on for itself, the list showing every device the server pushes to; and when
- * snoozed sessions come back.
+ * turning them on for itself, the list showing every device the server pushes to; when snoozed
+ * sessions come back; and the keyboard shortcuts (`shortcut-settings.tsx`).
  */
 export function SettingsPage() {
   const { now } = useVltra()
@@ -168,6 +170,7 @@ export function SettingsPage() {
           </div>
         </section>
         <SnoozeTime />
+        <ShortcutSettings />
       </div>
     </div>
   )

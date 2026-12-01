@@ -1,58 +1,73 @@
 'use client'
 
+import { useKeymap } from '@/app/use-settings'
 import type { VltraScreen } from '@/app/vltra-href'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { shortcutLabel } from '@/lib/data/vltra/keymap'
+import type { Keymap, ShortcutAction } from '@/lib/data/vltra/keymap'
 
 type KeyHint = { readonly keys: string; readonly label: string }
 
 /**
  * Each tab's keys (`agents-tab.tsx`, `projects-grid.tsx`, `stats-page.tsx`), plus the shell's:
- * `n` (the launcher, also `⌘K`), `1`–`4` and `⌘⌥1`–`⌘⌥4` (the tabs), `⌘1`–`⌘9` / `⌃1`–`⌃9`
- * (Agents' Nth session), `Escape` (close the session) and `?` / `⌘/` (this list), plus OpenCode's
- * own palette in the chat (`⌘P`).
+ * `new` (the launcher, also its chord), the tabs (and `⌘⌥1`–`⌘⌥4`), `⌘1`–`⌘9` / `⌃1`–`⌃9`
+ * (Agents' Nth session), `Escape` (close the session) and `help` (this list), plus OpenCode's own
+ * palette in the chat (`⌘P`). The user's keys (`keymap`); Enter, Escape, the arrows and the digit
+ * chords are fixed.
  */
-export const keyHints: Readonly<Record<VltraScreen, ReadonlyArray<KeyHint>>> = {
-  agents: [
-    { keys: 'j k', label: 'move' },
-    { keys: '↵', label: 'open, or fold a section' },
-    { keys: 'h ⌘D', label: 'done' },
-    { keys: 's', label: 'snooze' },
-    { keys: 'n ⌘K', label: 'new' },
-    { keys: '/', label: 'filter' },
-    { keys: '⌘1–9 ⌃1–9', label: 'Nth session (Agents)' },
-    { keys: '1 2 3 4 ⌘⌥1–4', label: 'tabs' },
-    { keys: 'i ⌘I', label: 'type in the chat' },
+export const keyHints = (screen: VltraScreen, keymap: Keymap): ReadonlyArray<KeyHint> => {
+  const key = (...actions: ReadonlyArray<ShortcutAction>) =>
+    actions.map(action => shortcutLabel(keymap, action)).join(' ')
+
+  const tabs = `${key('tabAgents', 'tabProjects', 'tabStats', 'tabSettings')} ⌘⌥1–4`
+  const nth = { keys: '⌘1–9 ⌃1–9', label: 'Nth session (Agents)' }
+  const create = { keys: key('new', 'launcher'), label: 'new' }
+  const help = { keys: key('help', 'helpChord'), label: 'shortcuts' }
+
+  const chat = [
+    { keys: key('insert', 'insertChord'), label: 'type in the chat' },
     { keys: 'esc', label: 'close the session' },
-    { keys: '⌘P', label: "OpenCode's palette (in the chat)" },
-    { keys: '? ⌘/', label: 'shortcuts' }
-  ],
-  projects: [
-    { keys: '← → ↑ ↓', label: 'card' },
-    { keys: 'j k', label: 'session' },
-    { keys: '↵', label: 'open' },
-    { keys: 'n ⌘K', label: 'new' },
-    { keys: '⌘1–9 ⌃1–9', label: 'Nth session (Agents)' },
-    { keys: '1 2 3 4 ⌘⌥1–4', label: 'tabs' },
-    { keys: 'i ⌘I', label: 'type in the chat' },
-    { keys: 'esc', label: 'close the session' },
-    { keys: '⌘P', label: "OpenCode's palette (in the chat)" },
-    { keys: '? ⌘/', label: 'shortcuts' }
-  ],
-  stats: [
-    { keys: '[ ]', label: 'shorter / longer range' },
-    { keys: '/', label: 'filter' },
-    { keys: 'n ⌘K', label: 'new' },
-    { keys: '⌘1–9 ⌃1–9', label: 'Nth session (Agents)' },
-    { keys: '1 2 3 4 ⌘⌥1–4', label: 'tabs' },
-    { keys: 'esc', label: 'close the session' },
-    { keys: '? ⌘/', label: 'shortcuts' }
-  ],
-  settings: [
-    { keys: 'n ⌘K', label: 'new' },
-    { keys: '⌘1–9 ⌃1–9', label: 'Nth session (Agents)' },
-    { keys: '1 2 3 4 ⌘⌥1–4', label: 'tabs' },
-    { keys: '? ⌘/', label: 'shortcuts' }
+    { keys: '⌘P', label: "OpenCode's palette (in the chat)" }
   ]
+
+  switch (screen) {
+    case 'agents':
+      return [
+        { keys: key('down', 'up'), label: 'move' },
+        { keys: '↵', label: 'open, or fold a section' },
+        { keys: key('done', 'doneChord'), label: 'done' },
+        { keys: key('snooze'), label: 'snooze' },
+        create,
+        { keys: key('filter'), label: 'filter' },
+        nth,
+        { keys: tabs, label: 'tabs' },
+        ...chat,
+        help
+      ]
+    case 'projects':
+      return [
+        { keys: '← → ↑ ↓', label: 'card' },
+        { keys: key('down', 'up'), label: 'session' },
+        { keys: '↵', label: 'open' },
+        create,
+        nth,
+        { keys: tabs, label: 'tabs' },
+        ...chat,
+        help
+      ]
+    case 'stats':
+      return [
+        { keys: key('shorterRange', 'longerRange'), label: 'shorter / longer range' },
+        { keys: key('filter'), label: 'filter' },
+        create,
+        nth,
+        { keys: tabs, label: 'tabs' },
+        { keys: 'esc', label: 'close the session' },
+        help
+      ]
+    case 'settings':
+      return [create, nth, { keys: tabs, label: 'tabs' }, help]
+  }
 }
 
 const tabNames: Readonly<Record<VltraScreen, string>> = {
@@ -72,6 +87,8 @@ export function ShortcutsDialog({
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
 }) {
+  const keymap = useKeymap()
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="top-[12vh] left-1/2 w-[22rem] -translate-x-1/2 gap-3 p-4">
@@ -80,7 +97,7 @@ export function ShortcutsDialog({
           aria-label="Keyboard shortcuts"
           className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-xs"
         >
-          {keyHints[screen].map(hint => (
+          {keyHints(screen, keymap).map(hint => (
             <div key={hint.keys} className="contents">
               <dt>
                 <kbd className="font-mono">{hint.keys}</kbd>

@@ -16,8 +16,9 @@ Vltra is one view of every OpenCode session on one host, built around attention:
 (blocked on a permission/form, or finished and not yet handled), which are working (and which of
 those look stuck), grouped project → worktree. It is an OpenCode **API client** (never a server
 plugin), stateless (OpenCode owns all state; Vltra's only state is its handled marker,
-`metadata.vltra.handled`, stored on the OpenCode session, plus its Web Push file: keys and
-subscribed devices, never session state), private and single-user (no auth, no database: a
+`metadata.vltra.handled`, stored on the OpenCode session, plus two files of its own: Web Push
+keys and subscribed devices, and the user's settings (shortcuts, snooze wake time); never
+session state), private and single-user (no auth, no database: a
 private network is the boundary). `DESIGN.md` is the settled spec. Stack: Next.js 16 App
 Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 
@@ -53,6 +54,8 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Notifications (what, when)       | `lib/data/vltra/notify.ts`, `notifier.ts`                        | Pure snapshot diff + grace recheck; forked in runtime      |
 | Web Push (keys, devices, send)   | `lib/services/push/`, `lib/data/vltra/push.ts`                   | `push.json` (0600), `web-push`; fake in `testing/`         |
 | Settings tab, service worker     | `app/settings-page.tsx`, `use-push.ts`, `public/sw.js`           | Turn on/off, test, devices; DESIGN.md "Notifications"      |
+| Settings file (every device)     | `lib/services/settings/`, `app/use-settings.tsx`                 | `settings.json` (0600): shortcuts, wake time               |
+| Shortcuts (keymap)               | `lib/data/vltra/keymap.ts`, `app/shortcut-settings.tsx`          | Actions, defaults, rebind + swap; `use-keys.ts` reads it   |
 | Launcher list / open / retire    | `lib/data/vltra/launcher.ts`, `checkouts.ts`                     | Pure projection + guards; `GET /api/vltra/launcher`        |
 | Launches (worktree + session)    | `lib/data/vltra/launches.ts`, `lib/services/watcher/`            | Registry in store; Watcher runs them (backend), see below  |
 | Branch names / palette rows      | `lib/data/vltra/branch.ts`, `palette.ts`                         | `--` encoding, suggestion check, fallback, fuzzy           |
@@ -262,12 +265,12 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   wakes it, or after a resnooze restores the earlier snooze; no
   undo key). `SnoozeProvider` (`snooze-dialog.tsx`, in the shell and again
   in Agents) holds the picker: tomorrow, Monday, in a week (`1`–`3`) at the wake time
-  (`use-wake-time.ts`, localStorage, Settings; pure date math in `snooze-time.ts`), or a day
+  (`use-wake-time.ts`, the settings file, Settings; pure date math in `snooze-time.ts`), or a day
   of the calendar (`components/ui/calendar.tsx`, react-day-picker) at a typed time
   (`time-field.tsx`, also Settings'; no native date or time pickers). Snooze shows
   for finished rows only (rows beside `✔ Done`, the phone's toolbar, `s` in Agents).
-- Keys (`use-keys.ts`, desktop; ignored while typing (except `Escape`), with modifiers and in
-  dialogs; in the chat, `chat-keys.ts` hands Vltra the keys the chat does not own, see the
+- Keys (`use-keys.ts`, desktop; the defaults below, each changeable in Settings (`keymap.ts`);
+  ignored while typing (except `Escape`), with modifiers and in dialogs; in the chat, `chat-keys.ts` hands Vltra the keys the chat does not own, see the
   session panel): shell `1`–`4` the tabs, `n` the launcher (and `⌘K` / `Ctrl+K`,
   `isLauncherKey`, its own listener, also while typing),
   `?` / `⌘/` (`isHelpKey`, also while typing) the tab's keys (`shortcuts-dialog.tsx`,
@@ -347,7 +350,21 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   the favicon (`app/icon.svg`) at 42% on transparent, ink following the light/dark scheme; static
   (no status dot).
 - **Settings** (`?view=settings`, `settings-page.tsx`): notifications (DESIGN.md "Notifications"),
-  then Snooze's wake time (`useWakeTime`, this browser only).
+  then Snooze's wake time (`useWakeTime`) and the keyboard shortcuts (`shortcut-settings.tsx`),
+  both the same on every device (DESIGN.md "Settings"). They come from the settings file
+  (`lib/services/settings/`, `Settings` service; `stateFilePath` / `writeStateFile` in
+  `lib/services/state-files.ts`, shared with push): `vltra-live.tsx` seeds them with the
+  snapshot, `SettingsProvider` (`use-settings.tsx`, around the shell) re-reads
+  `GET /api/vltra/settings` when the page comes to the front and saves the whole set through
+  `saveSettings` (`save-settings-action.ts`), optimistic, put back with a toast on failure; it
+  moves a browser's old localStorage wake time to the server once. The keymap (`keymap.ts`,
+  pure): actions with defaults, single keys by `event.key`, `⌘` chords by `event.code`
+  (Ctrl too for the launcher's and the shortcuts'), only overrides stored, `rebind` swaps with
+  the action already on a key, reserved browser chords refused. `useKeys` binds actions
+  (`down`, `done`, `tabAgents`…) plus the fixed Enter / Escape / arrows; `commandKey`,
+  `isLauncherKey`, `isHelpKey` and `forwardChatKeys` take the keymap; `keyHints` and the
+  buttons' hints show it. Recording a key takes every key on the window (capture) until done or
+  `Escape`.
   `use-push.ts` owns this browser's side: the service worker (`public/sw.js` at `/sw.js`, push and
   click only, never a `fetch` handler), its subscription and permission (`PushState`: on, off,
   denied, unsupported or iPhone-Safari-needs-the-Home-Screen-app). Turn on asks from the click
@@ -406,15 +423,16 @@ working tree at build time is what goes live.
 
 ## CONFIGURATION
 
-| Variable                            | Default                                 | Purpose                                                                         |
-| ----------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------- |
-| `OPENCODE_URL`, `OPENCODE_PASSWORD` | unset → `Service.discover`              | Explicit endpoint (tests, dev)                                                  |
-| `OPENCODE_SERVICE_FILE`             | `$XDG_STATE_HOME/opencode/service.json` | Registration file for discovery                                                 |
-| `VLTRA_OPENCODE_WEB_URL`            | `https://vltra.localhost`               | Vltra's own public origin: OpenCode web UI base for deep links (`proxy.ts`)     |
-| `VLTRA_SESSION_LIMIT`               | unset → every session                   | Optional cap on sessions loaded                                                 |
-| `VLTRA_LAUNCHER_ROOTS`              | `~/dev/repos`                           | Launcher roots (`:` list, `~` ok): a repo, a folder of repos, or a plain folder |
-| `VLTRA_BRANCH_MODEL`                | `opencode-go/qwen3.8-flash#none`        | Launcher branch suggestions (`generate.text` model, `#variant` ok)              |
-| `VLTRA_USAGE_URL`                   | `http://127.0.0.1:8320`                 | The optional `usage` dashboard (magoz/usage); unreachable → no usage line       |
-| `VLTRA_PUSH_FILE`                   | `$XDG_STATE_HOME/vltra/push.json`       | Web Push keys + devices (`push.dev.json` under `next dev`)                      |
-| `VLTRA_LAUNCHER`                    | `opencode`                              | Where launches run: in-process, or `watcher` (a Watcher daemon)                 |
-| `VLTRA_WATCHER_SOCKET`              | `$XDG_RUNTIME_DIR/watcher.sock`         | Watcher's API socket                                                            |
+| Variable                            | Default                                 | Purpose                                                                           |
+| ----------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------- |
+| `OPENCODE_URL`, `OPENCODE_PASSWORD` | unset → `Service.discover`              | Explicit endpoint (tests, dev)                                                    |
+| `OPENCODE_SERVICE_FILE`             | `$XDG_STATE_HOME/opencode/service.json` | Registration file for discovery                                                   |
+| `VLTRA_OPENCODE_WEB_URL`            | `https://vltra.localhost`               | Vltra's own public origin: OpenCode web UI base for deep links (`proxy.ts`)       |
+| `VLTRA_SESSION_LIMIT`               | unset → every session                   | Optional cap on sessions loaded                                                   |
+| `VLTRA_LAUNCHER_ROOTS`              | `~/dev/repos`                           | Launcher roots (`:` list, `~` ok): a repo, a folder of repos, or a plain folder   |
+| `VLTRA_BRANCH_MODEL`                | `opencode-go/qwen3.8-flash#none`        | Launcher branch suggestions (`generate.text` model, `#variant` ok)                |
+| `VLTRA_USAGE_URL`                   | `http://127.0.0.1:8320`                 | The optional `usage` dashboard (magoz/usage); unreachable → no usage line         |
+| `VLTRA_PUSH_FILE`                   | `$XDG_STATE_HOME/vltra/push.json`       | Web Push keys + devices (`push.dev.json` under `next dev`)                        |
+| `VLTRA_SETTINGS_FILE`               | `$XDG_STATE_HOME/vltra/settings.json`   | Shortcuts + snooze wake time, every device (`settings.dev.json` under `next dev`) |
+| `VLTRA_LAUNCHER`                    | `opencode`                              | Where launches run: in-process, or `watcher` (a Watcher daemon)                   |
+| `VLTRA_WATCHER_SOCKET`              | `$XDG_RUNTIME_DIR/watcher.sock`         | Watcher's API socket                                                              |

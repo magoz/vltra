@@ -1,9 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { autoFocusComposer } from '@/app/chat-composer'
 import { commandKey, isHelpKey, isLauncherKey } from '@/app/command-keys'
+import { useKeymap } from '@/app/use-settings'
+import type { Keymap } from '@/lib/data/vltra/keymap'
 
 /** Typing in a field of the chat (OpenCode's composer, a search box). */
 const typingSelector = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
@@ -26,13 +28,15 @@ const scrollKeys: ReadonlyArray<string> = [
 ]
 
 /**
- * Vltra's chords, which win even while typing in the chat: `⌘K` (the launcher, `isLauncherKey`;
- * OpenCode's palette stays on `⌘P` / `⌘⇧P`), `⌘/` (Vltra's keys, `isHelpKey`) and
- * `commandKey`'s (OpenCode's own `⌘1`–`⌘9` pick its tab strip's tabs, which Vltra's one-session
- * chat has no use for).
+ * Vltra's chords, which win even while typing in the chat: the launcher's (`⌘K` by default,
+ * `isLauncherKey`; OpenCode's palette stays on `⌘P` / `⌘⇧P`), the shortcuts' (`⌘/`, `isHelpKey`)
+ * and `commandKey`'s (OpenCode's own `⌘1`–`⌘9` pick its tab strip's tabs, which Vltra's
+ * one-session chat has no use for).
  */
-const isVltraChord = (event: KeyboardEvent) =>
-  isLauncherKey(event) || isHelpKey(event) || commandKey(event) !== undefined
+const isVltraChord = (event: KeyboardEvent, keymap: Keymap) =>
+  isLauncherKey(event, keymap) ||
+  isHelpKey(event, keymap) ||
+  commandKey(event, keymap) !== undefined
 
 /**
  * Whether a key pressed in the chat stays with it: while typing or in one of its overlays, the
@@ -40,8 +44,12 @@ const isVltraChord = (event: KeyboardEvent) =>
  * unused, it leaves the chat). Elements come from the frame's realm, so `instanceof` would fail
  * here: selectors only.
  */
-export const chatOwnsKey = (event: KeyboardEvent, active: Element | null): boolean => {
-  if (isVltraChord(event)) return false
+export const chatOwnsKey = (
+  event: KeyboardEvent,
+  active: Element | null,
+  keymap: Keymap
+): boolean => {
+  if (isVltraChord(event, keymap)) return false
 
   if (event.isComposing || event.key === 'Escape' || scrollKeys.includes(event.key)) return true
 
@@ -62,16 +70,21 @@ export const chatOwnsKey = (event: KeyboardEvent, active: Element | null): boole
  * keybinds). An `Escape` the chat leaves unused (back on the window, not `defaultPrevented`)
  * moves focus out of the frame to Vltra, where the next `Escape` closes the session. A
  * cross-origin frame (no `contentDocument`) is left alone. Returns the cleanup; a new document in
- * the frame needs a new call.
+ * the frame needs a new call. `keymap` reads the user's shortcuts as they are at each key.
  */
-export function forwardChatKeys(frame: HTMLIFrameElement): (() => void) | undefined {
+export function forwardChatKeys(
+  frame: HTMLIFrameElement,
+  keymap: () => Keymap
+): (() => void) | undefined {
   const frameWindow = frame.contentWindow
   const frameDocument = frame.contentDocument
 
   if (frameWindow === null || frameDocument === null) return undefined
 
   const onKey = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || chatOwnsKey(event, frameDocument.activeElement)) return
+    if (event.defaultPrevented || chatOwnsKey(event, frameDocument.activeElement, keymap())) {
+      return
+    }
 
     const replay = new KeyboardEvent('keydown', {
       key: event.key,
@@ -131,6 +144,12 @@ const hasLoaded = (frame: HTMLIFrameElement) => {
  */
 export function useChatFrame(frame: RefObject<HTMLIFrameElement | null>): boolean {
   const [loaded, setLoaded] = useState(false)
+  const keymap = useKeymap()
+  const latestKeymap = useRef(keymap)
+
+  useEffect(() => {
+    latestKeymap.current = keymap
+  })
 
   useEffect(() => {
     const element = frame.current
@@ -143,7 +162,7 @@ export function useChatFrame(frame: RefObject<HTMLIFrameElement | null>): boolea
     const attach = () => {
       setLoaded(true)
       detach?.()
-      detach = forwardChatKeys(element)
+      detach = forwardChatKeys(element, () => latestKeymap.current)
       stopFocus ??= autoFocusComposer(element)
     }
 

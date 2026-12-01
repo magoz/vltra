@@ -15,10 +15,12 @@ import { TimeField } from '@/app/time-field'
 import { sessionTitle } from '@/app/vltra-format'
 import { useVltra } from '@/app/vltra-context'
 import { useHandled } from '@/app/use-handled'
+import { useKeymap } from '@/app/use-settings'
 import { useWakeTime } from '@/app/use-wake-time'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { shortcutLabel } from '@/lib/data/vltra/keymap'
 import { cn } from '@/lib/utils'
 
 /** Opens the snooze picker for a session. */
@@ -168,13 +170,14 @@ export function SnoozeButton({
   readonly className?: string
 }) {
   const { pick } = useSnoozePicker()
+  const keymap = useKeymap()
 
   return (
     <Button
       variant="outline"
       size={size}
       className={className}
-      title="Snooze (s)"
+      title={`Snooze (${shortcutLabel(keymap, 'snooze')})`}
       onClick={() => pick(sessionID)}
     >
       Snooze

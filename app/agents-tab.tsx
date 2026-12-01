@@ -15,9 +15,11 @@ import { HandledProvider, useHandled } from '@/app/use-handled'
 import type { HandledFlow } from '@/app/use-handled'
 import { useKeys } from '@/app/use-keys'
 import { useOpenSection } from '@/app/use-open-section'
+import { useKeymap } from '@/app/use-settings'
 import { useVltra } from '@/app/vltra-context'
 import { Button } from '@/components/ui/button'
 import { boardRow, buildAgentsList, nextNeedsMe, pendingLaunches } from '@/lib/data/vltra/board'
+import { shortcutLabel } from '@/lib/data/vltra/keymap'
 import type { AgentsList, AgentsSection, BoardRow } from '@/lib/data/vltra/board'
 import { canMarkDone } from '@/lib/data/vltra/state'
 import { cn } from '@/lib/utils'
@@ -55,14 +57,18 @@ const resolve = (entries: ReadonlyArray<Entry>, cursor: Cursor | undefined): num
 
 /** The right side with nothing open: a quiet line, desktop only. */
 function EmptyPane({ empty }: { readonly empty: boolean }) {
+  const keymap = useKeymap()
+
   return (
     <div className="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-1 p-8 text-center">
       <p className="text-foreground">
         {empty ? 'Nothing needs you' : 'Pick a session on the left'}
       </p>
       <p className="text-xs">
-        <kbd className="text-foreground">j k</kbd> move · <kbd className="text-foreground">↵</kbd>{' '}
-        open
+        <kbd className="text-foreground">
+          {shortcutLabel(keymap, 'down')} {shortcutLabel(keymap, 'up')}
+        </kbd>{' '}
+        move · <kbd className="text-foreground">↵</kbd> open
       </p>
     </div>
   )
@@ -74,6 +80,7 @@ function EmptyPane({ empty }: { readonly empty: boolean }) {
  */
 function TopRow({ filterRef }: { readonly filterRef: Ref<ProjectFilterHandle> }) {
   const launcher = useLauncher()
+  const keymap = useKeymap()
 
   return (
     <div className="flex items-center gap-2 px-3 pt-3 pb-2">
@@ -81,13 +88,13 @@ function TopRow({ filterRef }: { readonly filterRef: Ref<ProjectFilterHandle> })
       <Button
         variant="outline"
         onClick={() => launcher.open()}
-        title="New session: in a repo, or a new worktree (n, ⌘K)"
+        title={`New session: in a repo, or a new worktree (${shortcutLabel(keymap, 'new')}, ${shortcutLabel(keymap, 'launcher')})`}
         className="shrink-0 max-lg:hidden"
       >
         <PlusIcon aria-hidden="true" />
         New session
         <kbd aria-hidden="true" className="text-muted-foreground font-mono">
-          n
+          {shortcutLabel(keymap, 'new')}
         </kbd>
       </Button>
     </div>
@@ -99,7 +106,7 @@ function SnoozeKey({ rows }: { readonly rows: ReadonlyArray<BoardRow['row'] | un
   const { pick } = useSnoozePicker()
   const target = rows.find(row => row?.state === 'finished')
 
-  useKeys({ s: target === undefined ? undefined : () => pick(target.id) })
+  useKeys({ snooze: target === undefined ? undefined : () => pick(target.id) })
 
   return null
 }
@@ -176,16 +183,16 @@ function Agents() {
   }
 
   useKeys({
-    j: () => move(1),
+    down: () => move(1),
     ArrowDown: () => move(1),
-    k: () => move(-1),
+    up: () => move(-1),
     ArrowUp: () => move(-1),
     Enter: () => {
       if (focused?.kind === 'row') selection.select(focused.item.row.id)
       else if (focused?.kind === 'section') toggle(focused.section)
     },
-    h: handledKey,
-    '/': () => filterRef.current?.open()
+    done: handledKey,
+    filter: () => filterRef.current?.open()
   })
 
   return (

@@ -107,7 +107,7 @@ Priority: blocked > working > finished > handled.
   when a new run ends (another `idle`), like a new run ends Done; blocked and working always
   show. Done and Reopen remove it. The picker (a card's or the toolbar's Snooze, `s`):
   tomorrow, next Monday, in a week (`1`–`3`) at the wake time set in Settings (09:00 by
-  default; kept in the browser, which sends a plain instant), or a day on the calendar
+  default; the same on every device, the settings file; the browser sends a plain instant), or a day on the calendar
   (shadcn's, in Vltra's look) at a typed time (`HH:MM`, the wake time unless changed; today
   too, for a time ahead; until a day is clicked, the next day the time comes), capped at a year. No
   push when a snooze ends.
@@ -247,7 +247,25 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   it), `h` handled (the next needs-me session opens), `s` snooze, `/` the project filter, `Esc`
   closes the session. Projects: arrows move between cards, `j`/`k`
   within a card, `Enter` on a card opens Agents filtered to it. No key answers asks: that happens in
-  the chat.
+  the chat. Every single key and the four `⌘` chords (`⌘K`, `⌘/`, `⌘D`, `⌘I`) can be changed in
+  Settings; Enter, Esc, the arrows, `⌘1`–`⌘9` and `⌘⌥1`–`⌘⌥4` are fixed.
+
+**Settings (web, `?view=settings`):** notifications (per device, "Notifications"), then the
+user's settings, one set for every device since I use several computers: snooze's wake time and
+the keyboard shortcuts. They live in `$XDG_STATE_HOME/vltra/settings.json`
+(`VLTRA_SETTINGS_FILE`; `settings.dev.json` under `next dev`; mode 0600): only the shortcuts
+that differ from the defaults (action → the character for single keys, the physical key for
+`⌘` chords) and `wakeTime` (`HH:MM`). Missing means the defaults; an unreadable file is kept
+aside (`.broken`) and the defaults start over. The page gets them with the snapshot (so the first
+keys are already mine) and reads them again whenever it comes back to the front (another device
+may have changed them); a change saves the whole set at once (put back, with a toast, if the save
+fails). A wake time a browser kept before moved to the server on its next open.
+- **Keyboard shortcuts**: a list of actions with their keys, single keys then `⌘` chords. Click a
+  key, press the new one (Esc cancels); a key another action has swaps the two, and a note says
+  which moved where. A chord needs ⌘ (or Ctrl) and a letter or punctuation key; the browser's
+  (`⌘A C F L N P Q R T V W X Z`, `⌘P` being OpenCode's palette) are refused. Reset per action
+  and Reset all. The `?` list, the buttons' hints (`Mark done (h, ⌘D)`) and `+ New session n`
+  show the current keys.
 
 Tap a session for its panel (next to the tab: Agents' pane, a split on Projects and Stats; full
 screen on the phone): the session's chat, nothing else (no Summary tab; messages, changes, the
@@ -358,7 +376,7 @@ OpenCode's state as Vltra already projects it; no notification state of its own.
 - **No record of what was sent**: the notifier diffs snapshot pairs in memory (`notifier.ts`);
   the first snapshot after a start is the baseline, so a restart can miss a few seconds, never
   repeat. The push's tag dedupes on the device.
-- **Vltra's one file**: `$XDG_STATE_HOME/vltra/push.json` (`VLTRA_PUSH_FILE`; `push.dev.json`
+- **Vltra's push file**: `$XDG_STATE_HOME/vltra/push.json` (`VLTRA_PUSH_FILE`; `push.dev.json`
   under `next dev`), mode 0600: the VAPID key pair (made on first start) and the devices
   (endpoint, keys, label, when added). A device whose push service answers 404/410 is dropped;
   each app open re-sends the browser's subscription (a renewed one keeps working). Losing the
@@ -384,7 +402,8 @@ the vendored anti-slop rules) + oxfmt, Vitest + `@effect/vitest`, pnpm 11, Node 
 On purpose:
 - **No auth** (private network, single user).
 - **No database**: all state comes from OpenCode (including "seen"); vltra is stateless (its
-  one file holds the Web Push keys and devices, "Notifications").
+  two files hold the Web Push keys and devices, "Notifications", and the user's settings,
+  "Settings"; never session state).
 - **Effect pinned to `4.0.0-rc.112`**, the exact version `@opencode/client@2.0.20` depends on,
   so there is one Effect runtime and no overrides.
 - **Long-lived watcher inside Next**: `instrumentation.ts` `register()` (Node runtime) starts

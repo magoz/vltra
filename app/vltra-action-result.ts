@@ -21,6 +21,7 @@ import type {
   PushSendError,
   PushStoreError
 } from '@/lib/services/push/service'
+import type { SettingsStoreError } from '@/lib/services/settings/service'
 import type { WatcherRefusedError, WatcherUnavailableError } from '@/lib/services/watcher/service'
 
 // Not a validation boundary. Construct the owner case, then project to a plain, tag-first object
@@ -83,6 +84,7 @@ export type VltraActionError =
   | PushStoreError
   | PushDeviceNotFoundError
   | PushSendError
+  | SettingsStoreError
   | WatcherUnavailableError
   | WatcherRefusedError
 
@@ -125,6 +127,7 @@ export const failureMessage = (error: VltraActionError): string =>
       PushStoreError: () => 'Vltra could not save the notification settings',
       PushDeviceNotFoundError: () => 'This device no longer gets notifications',
       PushSendError: failed => `The push service refused: ${failed.message}`,
+      SettingsStoreError: () => 'Vltra could not save the settings',
       WatcherUnavailableError: () => 'Watcher is not running, so nothing can be launched',
       // Watcher's own words, e.g. an invalid branch.
       WatcherRefusedError: refused => refused.message

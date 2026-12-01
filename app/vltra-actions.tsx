@@ -21,7 +21,8 @@ import type {
   SuggestBranchInput
 } from '@/lib/data/vltra/launcher'
 import type { PushDeviceInput, SavePushDeviceInput } from '@/lib/data/vltra/push'
-import type { BranchSuggestion, PushDevice } from '@/lib/data/vltra/types'
+import type { SaveSettingsInput } from '@/lib/data/vltra/settings'
+import type { BranchSuggestion, PushDevice, VltraSettings } from '@/lib/data/vltra/types'
 
 /** The mutations the dashboard can run; the server actions in production, fakes in tests. */
 export type VltraActions = {
@@ -43,6 +44,8 @@ export type VltraActions = {
   readonly savePushDevice: (input: SavePushDeviceInput) => Promise<VltraActionValue<PushDevice>>
   readonly removePushDevice: (input: PushDeviceInput) => Promise<VltraActionResult>
   readonly testPush: (input: PushDeviceInput) => Promise<VltraActionResult>
+  /** Save the settings for every device (shortcuts, snooze wake time). */
+  readonly saveSettings: (input: SaveSettingsInput) => Promise<VltraActionValue<VltraSettings>>
 }
 
 /** The action's result; a rejected call (Vltra unreachable) becomes an Error result. */

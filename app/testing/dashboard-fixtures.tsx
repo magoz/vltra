@@ -11,6 +11,7 @@ import type { VltraNav, SessionSelection } from '@/app/vltra-context'
 import { vltraHref, moveTo } from '@/app/vltra-href'
 import type { VltraPlace, VltraScreen } from '@/app/vltra-href'
 import { VltraShell } from '@/app/vltra-shell'
+import { SettingsProvider } from '@/app/use-settings'
 import { SnoozeProvider } from '@/app/snooze-dialog'
 import { HandledProvider, useHandledFlow } from '@/app/use-handled'
 import { Toaster } from '@/components/ui/sonner'
@@ -21,7 +22,8 @@ import { applyEvent, fromSnapshot } from '@/lib/data/vltra/model'
 import type { VltraModel, OpenCodeSnapshot, TrackedSession } from '@/lib/data/vltra/model'
 import { buildRows, buildSnapshot } from '@/lib/data/vltra/snapshot'
 import { baseTime, webUrl } from '@/lib/data/vltra/testing/fixtures'
-import type { RunningWatch, VltraRow } from '@/lib/data/vltra/types'
+import { defaultSettings } from '@/lib/data/vltra/types'
+import type { RunningWatch, VltraRow, VltraSettings } from '@/lib/data/vltra/types'
 import { defaultStatsPeriod } from '@/lib/data/vltra/stats-period'
 import type { StatsPeriod } from '@/lib/data/vltra/stats-period'
 import { emptySnapshot } from '@/lib/services/opencode/testing/fake-opencode'
@@ -113,6 +115,7 @@ export type ActionCall =
   | { readonly action: 'savePushDevice'; readonly input: Input<'savePushDevice'> }
   | { readonly action: 'removePushDevice'; readonly input: Input<'removePushDevice'> }
   | { readonly action: 'testPush'; readonly input: Input<'testPush'> }
+  | { readonly action: 'saveSettings'; readonly input: Input<'saveSettings'> }
 
 /** What the fake value actions answer (a suggestion per task, else the fallback-like default). */
 export type FakeValues = {
@@ -180,7 +183,8 @@ export const fakeActions = (failWith?: string, values: Partial<FakeValues> = {})
         { id: 'device-1', label: input.label, createdAt: 0 }
       ),
     removePushDevice: input => record({ action: 'removePushDevice', input }),
-    testPush: input => record({ action: 'testPush', input })
+    testPush: input => record({ action: 'testPush', input }),
+    saveSettings: input => recordValue({ action: 'saveSettings', input }, input)
   }
 
   return { actions, calls }
@@ -303,6 +307,7 @@ export function TestDashboard({
   screen: initialScreen = 'agents',
   project: initialProject,
   session,
+  settings = defaultSettings,
   navigations = []
 }: {
   readonly live: LiveVltra
@@ -311,6 +316,8 @@ export function TestDashboard({
   readonly screen?: VltraScreen
   readonly project?: string
   readonly session?: string
+  /** The user's settings as the server has them (shortcuts, wake time). */
+  readonly settings?: VltraSettings
   readonly navigations?: Array<NavCall>
 }) {
   const [selected, setSelected] = useState<string | undefined>(session)
@@ -364,9 +371,11 @@ export function TestDashboard({
 
   return (
     <VltraActionsProvider actions={actions}>
-      <VltraShell live={live} stream="live" now={now} selection={selection} nav={nav}>
-        <CurrentTab />
-      </VltraShell>
+      <SettingsProvider initial={settings}>
+        <VltraShell live={live} stream="live" now={now} selection={selection} nav={nav}>
+          <CurrentTab />
+        </VltraShell>
+      </SettingsProvider>
       <Toaster theme="light" />
       <output
         hidden

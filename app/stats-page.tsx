@@ -829,9 +829,10 @@ export function StatsPage() {
   const report = shownValue(state)
 
   useKeys({
-    '/': () => filterRef.current?.open(),
-    '[': () => nav.setPeriod(StatsPeriod.Preset({ preset: steppedPreset(nav.period, -1) })),
-    ']': () => nav.setPeriod(StatsPeriod.Preset({ preset: steppedPreset(nav.period, 1) }))
+    filter: () => filterRef.current?.open(),
+    shorterRange: () =>
+      nav.setPeriod(StatsPeriod.Preset({ preset: steppedPreset(nav.period, -1) })),
+    longerRange: () => nav.setPeriod(StatsPeriod.Preset({ preset: steppedPreset(nav.period, 1) }))
   })
 
   return (

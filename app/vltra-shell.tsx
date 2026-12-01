@@ -16,6 +16,7 @@ import type { StreamStatus } from '@/app/use-vltra-live'
 import { HandledProvider, useHandledFlow } from '@/app/use-handled'
 import { SnoozeProvider } from '@/app/snooze-dialog'
 import { useKeys } from '@/app/use-keys'
+import { useKeymap } from '@/app/use-settings'
 import { useLauncherList } from '@/app/use-launcher-list'
 import { useOpenFromNotification, usePushRefresh } from '@/app/use-push'
 import { useUsage } from '@/app/use-usage'
@@ -85,21 +86,22 @@ function useLaunchAutoOpen(
 }
 
 /**
- * `⌘K` opens the launcher (`isLauncherKey`) and `⌘/` the tab's keys (`isHelpKey`), from anywhere
- * (in the OpenCode chat too: `forwardChatKeys`).
+ * `⌘K` opens the launcher (`isLauncherKey`) and `⌘/` the tab's keys (`isHelpKey`), or the chords
+ * the user picked, from anywhere (in the OpenCode chat too: `forwardChatKeys`).
  */
 function useShellShortcuts(launcher: () => void, help: () => void) {
-  const latest = useRef({ launcher, help })
+  const keymap = useKeymap()
+  const latest = useRef({ launcher, help, keymap })
 
   useEffect(() => {
-    latest.current = { launcher, help }
+    latest.current = { launcher, help, keymap }
   })
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const run = isLauncherKey(event)
+      const run = isLauncherKey(event, latest.current.keymap)
         ? latest.current.launcher
-        : isHelpKey(event)
+        : isHelpKey(event, latest.current.keymap)
           ? latest.current.help
           : undefined
 
@@ -122,20 +124,21 @@ function useShellShortcuts(launcher: () => void, help: () => void) {
  * chat's (`useInsertKeys`).
  */
 function useCommandKeys(run: (chord: CommandKey) => void) {
-  const latest = useRef(run)
+  const keymap = useKeymap()
+  const latest = useRef({ run, keymap })
 
   useEffect(() => {
-    latest.current = run
+    latest.current = { run, keymap }
   })
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const chord = commandKey(event)
+      const chord = commandKey(event, latest.current.keymap)
 
       if (chord === undefined || inDialog(event)) return
 
       event.preventDefault()
-      latest.current(chord)
+      latest.current.run(chord)
     }
 
     document.addEventListener('keydown', onKey)
@@ -223,12 +226,12 @@ export function VltraShell({
   )
 
   useKeys({
-    n: () => openLauncher(),
-    '?': () => setShortcutsOpen(true),
-    '1': screen === 'agents' ? undefined : () => nav.show('agents'),
-    '2': screen === 'projects' ? undefined : () => nav.show('projects'),
-    '3': screen === 'stats' ? undefined : () => nav.show('stats'),
-    '4': screen === 'settings' ? undefined : () => nav.show('settings'),
+    new: () => openLauncher(),
+    help: () => setShortcutsOpen(true),
+    tabAgents: screen === 'agents' ? undefined : () => nav.show('agents'),
+    tabProjects: screen === 'projects' ? undefined : () => nav.show('projects'),
+    tabStats: screen === 'stats' ? undefined : () => nav.show('stats'),
+    tabSettings: screen === 'settings' ? undefined : () => nav.show('settings'),
     Escape: selected === undefined ? undefined : selection.close
   })
 
