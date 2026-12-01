@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { Predicate } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useLeaderKeys } from '@/app/leader-keys'
 import { SessionPanel } from '@/app/session-panel'
@@ -143,6 +144,41 @@ describe('session panel', () => {
     // ⌘I stays the browser's.
     expect(fireEvent.keyDown(document.body, { key: 'i', code: 'KeyI', metaKey: true })).toBe(true)
     expect(frameDocument.activeElement).not.toBe(editor)
+  })
+
+  it("u / d scroll the chat's conversation half a page, as the user's own scroll", () => {
+    renderPanel(workingRow())
+
+    const frameDocument = document.querySelector('iframe')?.contentDocument
+
+    if (frameDocument === null || frameDocument === undefined) throw new Error('no frame document')
+
+    // jsdom loads no remote document: write OpenCode's timeline in by hand.
+    frameDocument.open()
+    frameDocument.write(
+      '<!doctype html><body><div data-slot="session-timeline-scroll"><div class="scroll-view__viewport"></div></div></body>'
+    )
+    frameDocument.close()
+
+    const viewport = frameDocument.querySelector<HTMLElement>('.scroll-view__viewport')
+
+    if (viewport === null) throw new Error('no viewport')
+
+    const scrolls: Array<number | undefined> = []
+    const wheels: Array<number> = []
+
+    Object.defineProperty(viewport, 'clientHeight', { value: 600 })
+    viewport.scrollBy = (options?: ScrollToOptions | number) => {
+      scrolls.push(Predicate.isNumber(options) ? undefined : options?.top)
+    }
+
+    viewport.addEventListener('wheel', event => wheels.push(Math.sign(event.deltaY)))
+
+    fireEvent.keyDown(document.body, { key: 'u' })
+    fireEvent.keyDown(document.body, { key: 'd' })
+
+    expect(scrolls).toEqual([-300, 300])
+    expect(wheels).toEqual([-1, 1])
   })
 
   it('offers Done (phone only; desktop has the card), not Reopen, for a finished run', async () => {

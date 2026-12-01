@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { autoFocusComposer, focusComposer } from '@/app/chat-composer'
 import { useChatFrame } from '@/app/chat-keys'
+import { scrollChat } from '@/app/chat-scroll'
 import { holdFocusFromKeyboard } from '@/app/keyboard-focus'
 import { ChatMove, chatMove, showInChat } from '@/app/chat-navigation'
 import { useCloseDoneTabs } from '@/app/chat-tabs'
@@ -58,14 +59,21 @@ function useDoneKey(row: BoardRow['row'] | undefined) {
 }
 
 /**
- * The leader then `i` (the user's `insert`) puts the caret in the chat's composer (back after
- * `Escape`). Not in dialogs.
+ * `i` (the user's `insert`) puts the caret in the chat's composer (back after `Escape`); `u` / `d`
+ * scroll its conversation half a page (`scrollChat`). While typing, after the leader. Not in
+ * dialogs.
  */
-function useInsertKeys(frame: RefObject<HTMLIFrameElement | null>) {
+function useChatKeys(frame: RefObject<HTMLIFrameElement | null>) {
+  const scroll = (direction: 1 | -1) => {
+    if (frame.current !== null) scrollChat(frame.current, direction)
+  }
+
   useKeys({
     insert: () => {
       if (frame.current !== null) focusComposer(frame.current)
-    }
+    },
+    scrollUp: () => scroll(-1),
+    scrollDown: () => scroll(1)
   })
 }
 
@@ -188,7 +196,7 @@ function OpenCodeChat({
   const loaded = useChatFrame(frame)
   const [src] = useState(url)
 
-  useInsertKeys(frame)
+  useChatKeys(frame)
   const shown = useChatSession(frame, sessionID, url)
   useFollowChat(frame, shown, onClose)
   useCloseDoneTabs(frame, loaded, sessionID, url)

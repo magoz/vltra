@@ -294,7 +294,10 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   binds it), from another tab the Nth session that needs you (unfiltered, opened in Agents), `n` the launcher (also `⌘K` /
   `Ctrl+K`, `isLauncherKey`, its own listener), `?` the tab's keys (also `⌘/`, `isHelpKey`;
   `shortcuts-dialog.tsx`, `keyHints`: the keys, then the others; also the header's
-  `?`; no hints line), `i` puts the caret in the chat's composer (`useInsertKeys`;
+  `?`; no hints line), `u` / `d` scroll the open chat's conversation half a page (vim's
+  `⌃U` / `⌃D`; `chat-scroll.ts`, `scrollChat`: OpenCode's `session-timeline-scroll` viewport, a
+  wheel event first so OpenCode takes it for the user's and stops following a streaming reply),
+  `i` puts the caret in the chat's composer (`useChatKeys`;
   `chat-composer.ts`, which also focuses it once when a chat loads, on a fine pointer, unless a
   Vltra field or dialog has focus), `e` on Projects and Stats marks the open finished session
   done (`useDoneKey` in `session-panel.tsx`; Agents binds its own), `Escape` closes

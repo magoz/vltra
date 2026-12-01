@@ -249,7 +249,8 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   focuses it too, and Vltra takes the focus back after a key). The keys: `1`–`9` jump to the Nth entry of Agents' sidebar as
   it shows (the headers and an open section's rows count, as `j`/`k` step; from another tab, the
   Nth session that needs you); `a` / `p` / `t` / `,` the tabs; `e` done (undo: the toast's button, no
-  key), `s` snooze, `i` puts the caret in the chat's composer, `n` new, `/` the project filter,
+  key), `s` snooze, `u` / `d` scroll the open chat half a page (vim's `⌃U` / `⌃D`; in its
+  composer, OpenCode's own PageUp / PageDown page it too), `i` puts the caret in the chat's composer, `n` new, `/` the project filter,
   `?` the keys. Agents: `j`/`k` open the next or previous session through the list, then the
   docked headers and the open section's rows; `e` the open one, and the next needs-me opens.
   Projects: `j`/`k` within a card. Esc after the leader cancels, a key that means nothing is

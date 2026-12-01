@@ -40,6 +40,7 @@ export const keyHints = (screen: VltraScreen, keymap: Keymap): KeyHints => {
 
   const close = { keys: 'esc', label: 'close the session' }
   const insert = { keys: key('insert'), label: 'type in the chat' }
+  const scroll = { keys: key('scrollUp', 'scrollDown'), label: 'scroll the chat' }
   const palette = { keys: '⌘P', label: "OpenCode's palette (in the chat)" }
 
   switch (screen) {
@@ -51,6 +52,7 @@ export const keyHints = (screen: VltraScreen, keymap: Keymap): KeyHints => {
           { keys: key('snooze'), label: 'snooze' },
           { keys: key('filter'), label: 'filter' },
           insert,
+          scroll,
           ...shell
         ],
         also: [
@@ -63,7 +65,7 @@ export const keyHints = (screen: VltraScreen, keymap: Keymap): KeyHints => {
       }
     case 'projects':
       return {
-        keys: [{ keys: key('down', 'up'), label: 'session' }, insert, ...shell],
+        keys: [{ keys: key('down', 'up'), label: 'session' }, insert, scroll, ...shell],
         also: [
           { keys: '← → ↑ ↓', label: 'card' },
           { keys: '↵', label: 'open' },
