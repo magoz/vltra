@@ -37,6 +37,16 @@ const isVltraChord = (event: KeyboardEvent, keymap: Keymap) =>
   isLeaderKey(event, keymap) || isLauncherKey(event, keymap) || isHelpKey(event, keymap)
 
 /**
+ * `⌘1`–`⌘9` / `Ctrl+1`–`Ctrl+9`: the browser's tabs. OpenCode binds them to its own tab strip,
+ * which would move Vltra's one-session chat to another session: kept from it, left to the browser.
+ */
+const isBrowserTabKey = (event: KeyboardEvent) =>
+  (event.metaKey || event.ctrlKey) &&
+  !event.altKey &&
+  !event.shiftKey &&
+  /^Digit[1-9]$/.test(event.code)
+
+/**
  * Whether a key pressed in the chat stays with it: while typing or in one of its overlays, the
  * scroll keys (they scroll the timeline), `Enter` on a control, and `Escape` (the chat's first;
  * unused, it leaves the chat). Elements come from the frame's realm, so `instanceof` would fail
@@ -66,7 +76,7 @@ export const chatOwnsKey = (
  * is replayed on Vltra's document, where `useKeys` and the launcher's listener see it, and when
  * Vltra takes it (`preventDefault`) the chat never does. Listens on the frame's window in the
  * capture phase, ahead of OpenCode's own document listeners (its type-to-focus composer, its
- * keybinds). An `Escape` the chat leaves unused (back on the window, not `defaultPrevented`)
+ * keybinds), which never see the browser's tab keys (`isBrowserTabKey`). An `Escape` the chat leaves unused (back on the window, not `defaultPrevented`)
  * moves focus out of the frame to Vltra, where the next `Escape` closes the session. A
  * cross-origin frame (no `contentDocument`) is left alone. Returns the cleanup; a new document in
  * the frame needs a new call. `keymap` reads the user's shortcuts as they are at each key.
@@ -81,6 +91,12 @@ export function forwardChatKeys(
   if (frameWindow === null || frameDocument === null) return undefined
 
   const onKey = (event: KeyboardEvent) => {
+    if (isBrowserTabKey(event)) {
+      event.stopImmediatePropagation()
+
+      return
+    }
+
     if (event.defaultPrevented || chatOwnsKey(event, frameDocument.activeElement, keymap())) {
       return
     }

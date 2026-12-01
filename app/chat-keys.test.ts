@@ -127,6 +127,33 @@ describe('forwardChatKeys', () => {
     expect(chatFrame.chat).toEqual(['/', 'p'])
   })
 
+  it("keeps the browser's tab keys (⌘1–9, Ctrl+1–9) from OpenCode's tab strip", () => {
+    const textarea = chatFrame.frameDocument.querySelector('textarea')
+
+    if (textarea === null) throw new Error('missing fixture')
+
+    const opencode: Array<string> = []
+
+    // OpenCode's keybinds listen on its document in the capture phase (`command.tsx`).
+    chatFrame.frameDocument.addEventListener('keydown', event => opencode.push(event.code), {
+      capture: true
+    })
+
+    for (const modifier of [{ metaKey: true }, { ctrlKey: true }]) {
+      const event = chatFrame.press('2', textarea, { code: 'Digit2', ...modifier })
+
+      // The browser still switches its tab.
+      expect(event.defaultPrevented).toBe(false)
+    }
+
+    expect(opencode).toEqual([])
+    expect(chatFrame.vltra).toEqual([])
+
+    // ⌘P stays OpenCode's.
+    chatFrame.press('p', textarea, { code: 'KeyP', metaKey: true })
+    expect(opencode).toEqual(['KeyP'])
+  })
+
   it('gives Vltra the leader (⌘G) even while typing', () => {
     const textarea = chatFrame.frameDocument.querySelector('textarea')
 
