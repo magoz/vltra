@@ -143,7 +143,7 @@ function Agents() {
   const selectedItem = selectedRow === undefined ? undefined : boardRow(view, selectedRow)
 
   /**
-   * Done or Snooze on `id` (`act`); when it is the open session (or `always`, the `h` key on a
+   * Done or Snooze on `id` (`act`); when it is the open session (or `always`, the `e` key on a
    * needs-me row), the next needs-me session opens, or nothing (the empty state) once none is left.
    */
   const advance = (id: string, act: () => void, always: boolean) => {
@@ -167,7 +167,7 @@ function Agents() {
     advanceRef.current = advance
   })
 
-  // Done from a row's or the panel's button, or a swipe, and every snooze: the same advance as `h`.
+  // Done from a row's or the panel's button, or a swipe, and every snooze: the same advance as `e`.
   const advancing: HandledFlow = useMemo(
     () => ({
       ...flow,
@@ -299,7 +299,7 @@ function Agents() {
  * opens the next one that needs me. The list marks the open session; `j` / `k` open the next or
  * previous one (through the rows, the docked headers, where a cursor stops, and the open
  * section's rows). Phone: the list; a session opens full screen. Keys (while typing, after the
- * leader): `j`/`k` (`↓`/`↑`) move, `Enter` opens (on a header: folds it), `h` done (the open
+ * leader): `j`/`k` (`↓`/`↑`) move, `Enter` opens (on a header: folds it), `e` done (the open
  * session; the next opens),
  * `s` snooze (the same session: the picker, then the next opens), `/` the filter (the shell adds
  * the tabs and `Escape` closes).

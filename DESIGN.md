@@ -90,7 +90,7 @@ Priority: blocked > working > finished > handled.
     runner (Playwright, Vitest, Jest, Cypress, … in any process's arguments) is a script
     whatever it listens on: its server (Playwright's `webServer`) ends with the tests.
   - **Done** also applies to a run that only waits (`canMarkDone`: a watcher that never exits,
-    a watch I no longer care about), from the card, the toolbar and `h`. It cancels
+    a watch I no longer care about), from the card, the toolbar and `e`. It cancels
     nothing: when the wait wakes the agent, the run that ends after needs me again.
 - **Stuck** is not a state: a working session shows `retrying (n×, reason)`
   (`session.retry.scheduled`), `quiet Nm` (no step/tool activity for 10+ minutes) or an overdue
@@ -223,7 +223,7 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
     browser, none at first), its rows under its header, scrolling within 60% of the sidebar so the
     list above keeps the rest.
   The selected session is open in the rest of the page: its chat. Nothing selected: a quiet empty
-  state. Handling the open session opens the next needs-me session, so triage is `h`, `h`, `h`.
+  state. Handling the open session opens the next needs-me session, so triage is `e`, `e`, `e` (Superhuman's and GitHub notifications' done key).
   The list marks the open session only; `j`/`k` open the next or previous one (from the
   keyboard the focus stays in the list), stopping on the docked headers, where `Enter` folds. No drag and drop, no "handle all".
 - **Projects = a grid of project cards** (2–3 columns desktop, 1 on the phone), ordered by
@@ -245,13 +245,13 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   apps never take `⌘1`–`⌘9` / `Ctrl+1`–`Ctrl+9`, the browser's tabs, and `Ctrl+Alt` is AltGr on
   most non-US layouts; `⌘G` costs only Chrome's find next on this page, which pages may take).
   A session opened from the keyboard leaves the focus in the list, so triage stays on the keys
-  (`3`, `h`, `j`, Enter); one opened with a click puts the caret in its composer (OpenCode
+  (`3`, `e`, `j`, Enter); one opened with a click puts the caret in its composer (OpenCode
   focuses it too, and Vltra takes the focus back after a key). The keys: `1`–`9` jump to the Nth entry of Agents' sidebar as
   it shows (the headers and an open section's rows count, as `j`/`k` step; from another tab, the
-  Nth session that needs you); `a` / `p` / `t` / `,` the tabs; `h` done (undo: the toast's button, no
+  Nth session that needs you); `a` / `p` / `t` / `,` the tabs; `e` done (undo: the toast's button, no
   key), `s` snooze, `i` puts the caret in the chat's composer, `n` new, `/` the project filter,
   `?` the keys. Agents: `j`/`k` open the next or previous session through the list, then the
-  docked headers and the open section's rows; `h` the open one, and the next needs-me opens.
+  docked headers and the open section's rows; `e` the open one, and the next needs-me opens.
   Projects: `j`/`k` within a card. Esc after the leader cancels, a key that means nothing is
   swallowed (never typed), and it waits 1.5 s (OpenCode's and GitHub's timeout); no hint popup.
   Also: `Esc` closes the session, `Enter` opens (on an Agents header: folds it;
@@ -259,7 +259,7 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   cards (Projects); `⌘K` (launcher) and `⌘/` (keys) work while typing too. Nothing else takes a
   browser key (`⌘D`, `⌘I`, `⌘1`–`⌘9` are the browser's). The installed app (no browser tabs, so
   nothing of the browser's to keep) adds `⌘` / `⌃` + a key as the leader then the key, typing or
-  not: `⌘3` the 3rd entry, `⌘J` down, `⌃H` done, `⌃A` Agents. `⌘` leaves the editing and
+  not: `⌘3` the 3rd entry, `⌘J` down, `⌘E` done, `⌃A` Agents. `⌘` leaves the editing and
   browser keys (`⌘A`, `⌘C`, `⌘P` OpenCode's palette…) and macOS keeps `⌘H`, `⌘N`, `⌘T`, `⌘W`;
   `⌃` takes every key (its text keys in the chat, `⌃A`, `⌃E`, `⌃K`…, go). A session opened with
   a chord gets the caret, to go on typing (unlike a plain key's). In a tab, none of it. No key answers asks: that happens in
@@ -281,7 +281,7 @@ fails). A wake time a browser kept before moved to the server on its next open.
   key, press the new one (Esc cancels); a key another action has swaps the two, and a note says
   which moved where. A chord needs ⌘ (or Ctrl) and a letter or punctuation key; the browser's
   (`⌘A C F L N P Q R T V W X Z`, `⌘P` being OpenCode's palette) are refused. Reset per action
-  and Reset all. The `?` list, the buttons' hints (`Mark done (h)`) and `+ New session ⌘K`
+  and Reset all. The `?` list, the buttons' hints (`Mark done (e)`) and `+ New session ⌘K`
   show the current keys.
 
 Tap a session for its panel (next to the tab: Agents' pane, a split on Projects and Stats; full

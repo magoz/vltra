@@ -43,7 +43,7 @@ function useMarkViewed(sessionID: string, row: BoardRow['row'] | undefined) {
 }
 
 /**
- * `h` (the user's `done`) marks the open session done when it is finished (or only waits on
+ * `e` (the user's `done`) marks the open session done when it is finished (or only waits on
  * background scripts), like its `✔ Done`, on Projects and Stats; Agents binds its own (the cursor's
  * session first, then the next opens). While typing, after the leader (`leader-keys.ts`).
  */

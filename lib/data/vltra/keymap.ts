@@ -39,7 +39,7 @@ export type ShortcutAction = KeyAction | ChordAction
 export const defaultKeys: Readonly<Record<KeyAction, string>> = {
   down: 'j',
   up: 'k',
-  done: 'h',
+  done: 'e',
   snooze: 's',
   new: 'n',
   insert: 'i',

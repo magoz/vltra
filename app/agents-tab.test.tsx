@@ -615,12 +615,12 @@ describe('tabs', () => {
     onTestFinished(() => field.remove())
 
     // Typing: keys are the field's.
-    expect(plain('h', field)).toBe(true)
+    expect(plain('e', field)).toBe(true)
     expect(calls()).toEqual([])
 
-    // The leader, then `h`: done, and the next opens; the `h` is never typed.
+    // The leader, then `e`: done, and the next opens; the `e` is never typed.
     expect(pressLeader(field)).toBe(false)
-    expect(plain('h', field)).toBe(false)
+    expect(plain('e', field)).toBe(false)
     await waitFor(() =>
       expect(calls()).toEqual([{ action: 'markHandled', input: { sessionID: 'ses_done_new' } }])
     )
@@ -677,8 +677,8 @@ describe('tabs', () => {
     document.body.append(field)
     onTestFinished(() => field.remove())
 
-    // Typing, no leader: Ctrl+H is done, and the next opens.
-    expect(fireEvent.keyDown(field, { key: 'h', code: 'KeyH', ctrlKey: true })).toBe(false)
+    // Typing, no leader: Ctrl+E is done, and the next opens.
+    expect(fireEvent.keyDown(field, { key: 'e', code: 'KeyE', ctrlKey: true })).toBe(false)
     await waitFor(() =>
       expect(calls()).toEqual([{ action: 'markHandled', input: { sessionID: 'ses_done_new' } }])
     )
@@ -708,7 +708,7 @@ describe('tabs', () => {
     const { calls } = renderAgents({ session: 'ses_done_new' })
 
     expect(fireEvent.keyDown(document.body, { key: '1', code: 'Digit1', ctrlKey: true })).toBe(true)
-    expect(fireEvent.keyDown(document.body, { key: 'h', code: 'KeyH', ctrlKey: true })).toBe(true)
+    expect(fireEvent.keyDown(document.body, { key: 'e', code: 'KeyE', ctrlKey: true })).toBe(true)
     expect(testLocation()).toBe('/?session=ses_done_new')
     expect(calls()).toEqual([])
   })
@@ -728,7 +728,7 @@ describe('tabs', () => {
     pressLeader(field)
     vi.setSystemTime(now + 1600)
 
-    expect(plain('h', field)).toBe(true)
+    expect(plain('e', field)).toBe(true)
     expect(calls()).toEqual([])
   })
 
@@ -790,7 +790,7 @@ describe('keyboard', () => {
 
     try {
       plain('j', input)
-      plain('h', input)
+      plain('e', input)
       fireEvent.keyDown(document.body, { key: 'j', metaKey: true })
 
       expect(anyCursorID()).toBeUndefined()
@@ -831,17 +831,17 @@ describe('keyboard', () => {
     expect(testLocation()).toBe('/?session=ses_done_new')
   })
 
-  it('h marks the focused finished session handled and opens the next', async () => {
+  it('e marks the open finished session done and opens the next', async () => {
     const { live, calls } = renderAgents()
 
     // Blocked sessions are answered, not handled.
-    press('h')
+    press('e')
     expect(calls()).toEqual([])
 
     press('j')
     press('j')
     press('j')
-    press('h')
+    press('e')
 
     expect(rowIDs(list())).toEqual(['ses_wait_new', 'ses_wait_old', 'ses_done_old'])
     expect(row('ses_done_old').querySelector('[data-selected="true"]')).not.toBeNull()
@@ -852,13 +852,13 @@ describe('keyboard', () => {
     )
   })
 
-  it('h handles the open session when the cursor is on a header', async () => {
+  it('e marks the open session done when the cursor is on a header', async () => {
     const { live, calls } = renderAgents({ session: 'ses_done_old' })
 
     press('j')
     expect(toggle('Working').getAttribute('data-cursor')).toBe('true')
 
-    press('h')
+    press('e')
 
     await waitFor(() =>
       expect(calls()).toEqual([{ action: 'markHandled', input: { sessionID: 'ses_done_old' } }])

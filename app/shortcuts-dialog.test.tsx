@@ -39,7 +39,7 @@ describe('shortcuts', () => {
     )
     expect(keys(dialog, 'Keys')).toEqual([
       'j k move',
-      'h done',
+      'e done',
       's snooze',
       '/ filter',
       'i type in the chat',

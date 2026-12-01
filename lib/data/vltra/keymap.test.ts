@@ -75,7 +75,7 @@ describe('keymap', () => {
     })
 
     expect(actionForKey(keymap, 'n')).toBe('down')
-    expect(actionForKey(keymap, 'h')).toBe('done')
+    expect(actionForKey(keymap, 'e')).toBe('done')
     // 1–9 open sessions: never an action's.
     expect(actionForKey(keymap, 's')).toBe('snooze')
     expect(shortcutLabel(keymap, 'launcher')).toBe('⌘K')
@@ -106,7 +106,7 @@ describe('isAppChord (the installed app)', () => {
       isAppChord(defaultKeymap, chord('Digit3', '3', { metaKey: false, ctrlKey: true }), mac)
     ).toBe(true)
     // Not an action's key, both modifiers, or with ⌥.
-    expect(isAppChord(defaultKeymap, chord('KeyE', 'e'), mac)).toBe(false)
+    expect(isAppChord(defaultKeymap, chord('KeyY', 'y'), mac)).toBe(false)
     expect(isAppChord(defaultKeymap, chord('KeyJ', 'j', { ctrlKey: true }), mac)).toBe(false)
     expect(isAppChord(defaultKeymap, chord('KeyJ', 'j', { altKey: true }), mac)).toBe(false)
   })
@@ -121,7 +121,7 @@ describe('isAppChord (the installed app)', () => {
     expect(isAppChord(defaultKeymap, chord('KeyP', 'p', ctrl), mac)).toBe(true)
     // Off the Mac, Ctrl is the editing modifier.
     expect(isAppChord(defaultKeymap, chord('KeyA', 'a', ctrl), false)).toBe(false)
-    expect(isAppChord(defaultKeymap, chord('KeyH', 'h', ctrl), false)).toBe(true)
+    expect(isAppChord(defaultKeymap, chord('KeyE', 'e', ctrl), false)).toBe(true)
   })
 
   it("keeps Vltra's own chords: the leader, the launcher, the shortcuts", () => {

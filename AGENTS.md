@@ -155,7 +155,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   the chat. The rest of the page shows the open session (`?session=`, also one not listed)
   inline: `SessionPanel` (its chat), filling the pane. Nothing open: "Pick a session on the left",
   or "Nothing needs you" when the list is empty. Handling the open session (the row's or the chat
-  toolbar's button, `h`, swipe; Agents wraps `useHandled` so all go through it) opens the next one
+  toolbar's button, `e`, swipe; Agents wraps `useHandled` so all go through it) opens the next one
   in list order (`nextNeedsMe`: the one after it, else the one before), or the empty state.
   Snoozing works the same way (the picker, `snooze-dialog.tsx`, snoozes through Agents' own
   `HandledProvider`, so the next opens); DESIGN.md "Snooze". The sidebar marks the open session
@@ -253,7 +253,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 - Rows order by `activeAt` (run times), never OpenCode's `time.updated`, which handled-marker
   writes bump.
 - The web says **Done** for handled: the outlined `✔ Done` button (`handled-button.tsx`, "Mark done
-  (h)"), Agents' Done section, the "Done" toast, "N done · last 2h" in Projects, the `done`
+  (e)"), Agents' Done section, the "Done" toast, "N done · last 2h" in Projects, the `done`
   state label. Code, the stored marker (`metadata.vltra.handled`), the API and the plugin keep
   "handled".
 - Handled / Undo / Reopen (`use-handled.tsx`, provided by the shell): applied at once as
@@ -296,12 +296,12 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   `shortcuts-dialog.tsx`, `keyHints`: the keys, then the others; also the header's
   `?`; no hints line), `i` puts the caret in the chat's composer (`useInsertKeys`;
   `chat-composer.ts`, which also focuses it once when a chat loads, on a fine pointer, unless a
-  Vltra field or dialog has focus), `h` on Projects and Stats marks the open finished session
+  Vltra field or dialog has focus), `e` on Projects and Stats marks the open finished session
   done (`useDoneKey` in `session-panel.tsx`; Agents binds its own), `Escape` closes
   the session (the palette closes itself). `⌘1`–`⌘9`, `⌘D`, `⌘I` are the browser's: no other
   chords (`command-keys.ts`: leader, launcher, shortcuts). Agents: `j`/`k` (`↓`/`↑`) open the
   next or previous session from the open one, through the list, the docked headers (a cursor
-  there; `Enter` folds) and the open section's rows; `h` handled (the open session; the next
+  there; `Enter` folds) and the open section's rows; `e` done (the open session; the next
   opens when it needed me), `s` snooze, `/` filter. No key answers asks: they are answered in the chat.
   Projects: arrows between cards (up/down by grid row), `j`/`k` within a card (fold rows when
   open), `Enter` opens the focused session, else Agents filtered to the card.

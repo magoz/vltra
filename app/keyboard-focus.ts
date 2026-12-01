@@ -1,6 +1,6 @@
 'use client'
 
-// A session opened from the keyboard leaves the focus in Vltra, so the next key (`j`, `h`, `3`)
+// A session opened from the keyboard leaves the focus in Vltra, so the next key (`j`, `e`, `3`)
 // is Vltra's rather than typed into the chat. Two things would move it: Vltra's own
 // `autoFocusComposer`, which asks `isHoldingFocus` first, and OpenCode, which focuses its composer
 // whenever its session changes (`session/composer/focus.tsx`) and, same-origin, pulls the focus
