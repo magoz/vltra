@@ -110,6 +110,14 @@ function SnoozeKey({ rows }: { readonly rows: ReadonlyArray<BoardRow['row'] | un
   return null
 }
 
+/**
+ * The session `j` / `k` opened last, until the URL shows it: Next applies a history write in a
+ * transition, so `selected` lags a quick run of keys, which would step from a stale row (and hide
+ * a header's cursor). `passed`: the sessions open before it in the run, `selected` still one of
+ * them while the URL catches up; anything else (it arrived, a click) ends it.
+ */
+type Keyed = { readonly id: string; readonly passed: ReadonlyArray<string | undefined> }
+
 function Agents() {
   const { view, now, nav, selection } = useVltra()
   const flow = useHandled()
@@ -118,9 +126,16 @@ function Agents() {
   const [open, toggle] = useOpenSection()
   const entries = useMemo(() => entriesOf(list, open), [list, open])
   const [moved, setMoved] = useState<Cursor>()
+  const [keyed, setKeyed] = useState<Keyed>()
   const filterRef = useRef<ProjectFilterHandle>(null)
   const { selected } = selection
-  const cursor = moved?.under === selected ? moved : undefined
+
+  // Arrived: the run is over (React's state adjusted while rendering, no effect).
+  if (keyed !== undefined && keyed.id === selected) setKeyed(undefined)
+
+  const keyedID = keyed !== undefined && keyed.passed.includes(selected) ? keyed.id : undefined
+  const current = keyedID ?? selected
+  const cursor = moved?.under === current ? moved : undefined
   const index = resolve(entries, cursor)
   const focused = entries[index]
   const focusedRow = focused?.kind === 'row' ? focused.item.row : undefined
@@ -168,15 +183,21 @@ function Agents() {
    * takes the cursor, `Enter` folds it.
    */
   const move = (delta: 1 | -1) => {
-    const from = index >= 0 ? index : entries.findIndex(entry => entry.key === selected)
+    const from = index >= 0 ? index : entries.findIndex(entry => entry.key === current)
     const to = from < 0 ? 0 : Math.max(0, Math.min(from + delta, entries.length - 1))
     const entry = entries[to]
 
     if (entry?.kind === 'row') {
+      const id = entry.item.row.id
+
+      setKeyed({
+        id,
+        passed: keyedID === undefined ? [selected] : [...(keyed?.passed ?? []), current]
+      })
       setMoved(undefined)
-      selection.select(entry.item.row.id)
+      selection.select(id)
     } else if (entry !== undefined) {
-      setMoved({ key: entry.key, index: to, under: selected })
+      setMoved({ key: entry.key, index: to, under: current })
     }
   }
 
