@@ -139,8 +139,8 @@ describe('agents list', () => {
     expect(recent.olderHandled).toBe(2)
   })
 
-  it('puts stuck working sessions first, then the newest session first', () => {
-    const running = liveOf(
+  it('puts stuck working sessions first, then the latest active first, whenever created', () => {
+    const started = liveOf(
       [
         sessionRecord('ses_old', { created: now - 3 * hour }),
         sessionRecord('ses_new', { created: now - hour }),
@@ -149,27 +149,42 @@ describe('agents list', () => {
       { running: ['ses_old', 'ses_new', 'ses_oldest'] }
     )
 
-    expect(ids(buildAgentsList(running, now, undefined).sections.working)).toEqual([
-      'ses_new',
-      'ses_old',
-      'ses_oldest'
+    // Latest activity: oldest (1m ago), then old (2m), then new (9m).
+    const activeAt = new Map([
+      ['ses_oldest', now - 60_000],
+      ['ses_old', now - 2 * 60_000],
+      ['ses_new', now - 9 * 60_000]
     ])
 
-    const oldest = running.rows.get('ses_oldest')
+    const running: LiveVltra = {
+      ...started,
+      rows: new Map(
+        Array.from(started.rows, ([id, row]) => [id, { ...row, activeAt: activeAt.get(id) ?? 0 }])
+      )
+    }
 
-    if (oldest === undefined) throw new Error('missing ses_oldest')
+    expect(ids(buildAgentsList(running, now, undefined).sections.working)).toEqual([
+      'ses_oldest',
+      'ses_old',
+      'ses_new'
+    ])
 
-    const retrying: LiveVltra = {
+    const quietest = running.rows.get('ses_new')
+
+    if (quietest === undefined) throw new Error('missing ses_new')
+
+    // A retry makes the least active one stuck: it comes first.
+    const stuck: LiveVltra = {
       ...running,
-      rows: new Map(running.rows).set('ses_oldest', {
-        ...oldest,
+      rows: new Map(running.rows).set('ses_new', {
+        ...quietest,
         retry: { attempt: 2, at: now, message: 'rate limited' }
       })
     }
 
-    expect(ids(buildAgentsList(retrying, now, undefined).sections.working)).toEqual([
-      'ses_oldest',
+    expect(ids(buildAgentsList(stuck, now, undefined).sections.working)).toEqual([
       'ses_new',
+      'ses_oldest',
       'ses_old'
     ])
   })

@@ -362,7 +362,7 @@ describe('overdue watches', () => {
 })
 
 describe("waiting in Agents' Working section", () => {
-  it('counts the rows that only wait, and lists them after the ones the agent runs', () => {
+  it('counts the rows that only wait, listed by their latest activity like the rest', () => {
     const model = modelOf({
       sessions: [
         ended('ses_waiting', { created: baseTime + 2 }),
@@ -385,6 +385,6 @@ describe("waiting in Agents' Working section", () => {
     expect(countRows(rows, baseTime)).toMatchObject({ working: 2, waiting: 1 })
     expect(
       buildAgentsList(live, baseTime, undefined).sections.working.map(item => item.row.id)
-    ).toEqual(['ses_running', 'ses_waiting'])
+    ).toEqual(rows.toSorted((left, right) => right.activeAt - left.activeAt).map(row => row.id))
   })
 })

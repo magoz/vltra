@@ -331,7 +331,8 @@ describe('sections', () => {
 
     fireEvent.click(toggle('Working'))
 
-    expect(rowIDs(section('Working'))).toEqual(['ses_run', 'ses_retry', 'ses_busy'])
+    // Stuck first (both), then by latest activity.
+    expect(rowIDs(section('Working'))).toEqual(['ses_retry', 'ses_run', 'ses_busy'])
     expect(within(card('ses_retry')).getByText('feat-x')).toBeTruthy()
     expect(within(card('ses_retry')).getByText('retrying (2×, rate limited)')).toBeTruthy()
     expect(within(card('ses_run')).getByText('quiet 15m')).toBeTruthy()
@@ -621,11 +622,11 @@ describe('keyboard', () => {
 
     press('j')
 
-    expect(anyCursorID()).toBe('ses_run')
+    expect(anyCursorID()).toBe('ses_retry')
 
     press('Enter')
 
-    expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_run'))
+    expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_retry'))
   })
 
   it('ignores the keys while typing and with modifiers', () => {

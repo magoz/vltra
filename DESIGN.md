@@ -78,8 +78,8 @@ Priority: blocked > working > finished > handled.
     watches: OpenCode unloading one pauses them without a `changed`), and applies `changed`.
     A watch past its next check or deadline by 2 minutes is **overdue**: the row is stuck,
     `"PR 288 CI" overdue 5m`.
-  - In Agents' Working section a waiting row has a grey half-filled marker, sorts after the rows
-    the agent runs, and counts in the header: `10 working (4 waiting)`.
+  - In Agents' Working section a waiting row has a grey half-filled marker, sorts by its latest
+    activity like the rest, and counts in the header: `10 working (4 waiting)`.
   - Labels: `waiting on pnpm test · 4m`, `waiting on "PR 288 CI" · 12m`, `waiting on "sync" ·
     next wake in 12m`, `waiting on 2 things · 12m`; the tooltip has each wait's next check and
     deadline.
@@ -215,7 +215,8 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
     badged `blocked`), then finished (newest first, **✔ Done**, undo toast). Rows are project,
     title, the worktree with its PR (and the issues it closes) and age, a red mark for failures;
     no asks, answer excerpts or live activity, since the chat has them.
-  - Docked at the foot of the sidebar, **Working · N** (stuck first, with the stuck label; its
+  - Docked at the foot of the sidebar, **Working · N** (stuck first, with the stuck label, then by
+    latest activity; its
     header also says `N stuck` in red, so a folded section hides none), **Snoozed · N** (only
     while any) and **Done** (`last 24h · N`, Reopen on each, then "N more → Projects"). Each is a
     header with its count; at most one is open (opening one folds the other; remembered in this

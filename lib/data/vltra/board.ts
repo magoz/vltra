@@ -1,6 +1,6 @@
 import { isWithin } from '@/lib/data/vltra/checkouts'
 import { worktreeName } from '@/lib/data/vltra/palette'
-import { canMarkDone, compareStates, isSnoozed, isStuck, isWaiting } from '@/lib/data/vltra/state'
+import { canMarkDone, compareStates, isSnoozed, isStuck } from '@/lib/data/vltra/state'
 import type {
   VltraChange,
   VltraConnection,
@@ -284,9 +284,8 @@ export const nextNeedsMe = (list: ReadonlyArray<BoardRow>, id: string): BoardRow
 /**
  * The Agents tab's sidebar as of `now`, narrowed to `project` (a `projectKey`) when given:
  * - needs you: `buildNeedsMe` in `needsMeOrder` (blocked, then finished, newest first);
- * - working: stuck first, then those the agent runs, then those that only wait (`isWaiting`),
- *   each the newest session first (`created`, which never moves, so live activity does not
- *   reshuffle the section);
+ * - working: stuck first (quiet, so they would sink), then by latest activity (`activeAt`, the
+ *   age each row shows), newest first;
  * - snoozed: `snoozedList`'s order, the soonest back first;
  * - handled: active within `handledWindow`, newest first; the rest only counted.
  */
@@ -306,8 +305,7 @@ export const buildAgentsList = (
       working: inState('working').toSorted(
         (left, right) =>
           Number(isStuck(right.row, now)) - Number(isStuck(left.row, now)) ||
-          Number(isWaiting(left.row)) - Number(isWaiting(right.row)) ||
-          right.row.created - left.row.created
+          right.row.activeAt - left.row.activeAt
       ),
       snoozed: snoozedOf(rows, now),
       handled: recent.toSorted(newestFirst)

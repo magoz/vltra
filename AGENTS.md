@@ -134,9 +134,9 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   launcher; desktop only, the phone has its tab bar's +); **Provisioning** (launches); the
   needs-me list without a heading (`buildAgentsList` in `board.ts`: blocked, then finished, each
   newest first; blocked rows badged), scrolling on its own; then, docked at the foot
-  (`agents-sections.tsx`, `AgentsDock`), **Working** (stuck first, then the ones the agent runs,
-  then the ones that only wait, grey half-filled marker, each newest session first: `created`, so
-  live activity does not reshuffle; its header adds `N stuck` in red), **Snoozed** (only while
+  (`agents-sections.tsx`, `AgentsDock`), **Working** (stuck first, then by latest activity, the age each
+  row shows, newest first; rows that only wait have a grey half-filled marker; its header adds
+  `N stuck` in red), **Snoozed** (only while
   any; wake time, Snooze, Wake) and **Done** (handled, active in the last 24h, newest first, then
   "N more → Projects"; Reopen). Each is a header (`▸ WORKING … 3`); at most one is open
   (`use-open-section.ts`: localStorage `vltra.agents.section`, memory where storage is refused;
