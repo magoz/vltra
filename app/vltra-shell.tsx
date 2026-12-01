@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
-import { CommandKey, commandKey, inDialog, isHelpKey, isLauncherKey } from '@/app/command-keys'
+import { isHelpKey, isLauncherKey } from '@/app/command-keys'
+import { awaitNextKey, useLeaderKeys } from '@/app/leader-keys'
 import { useVltraActions } from '@/app/vltra-actions'
 import { VltraProvider } from '@/app/vltra-context'
 import type { VltraNav, SessionSelection } from '@/app/vltra-context'
@@ -13,6 +14,7 @@ import type { Launcher, LauncherRequest } from '@/app/launcher-context'
 import { LauncherDialog } from '@/app/launcher-dialog'
 import { ShortcutsDialog } from '@/app/shortcuts-dialog'
 import type { StreamStatus } from '@/app/use-vltra-live'
+import type { VltraScreen } from '@/app/vltra-href'
 import { HandledProvider, useHandledFlow } from '@/app/use-handled'
 import { SnoozeProvider } from '@/app/snooze-dialog'
 import { useKeys } from '@/app/use-keys'
@@ -22,6 +24,7 @@ import { useOpenFromNotification, usePushRefresh } from '@/app/use-push'
 import { useUsage } from '@/app/use-usage'
 import { needsYouList, withOverrides } from '@/lib/data/vltra/board'
 import type { LiveVltra } from '@/lib/data/vltra/board'
+import type { GoAction } from '@/lib/data/vltra/keymap'
 import { countRows } from '@/lib/data/vltra/state'
 import type { Launch } from '@/lib/data/vltra/types'
 
@@ -117,34 +120,12 @@ function useShellShortcuts(launcher: () => void, help: () => void) {
   }, [])
 }
 
-/**
- * Vltra's `⌘` chords (`commandKey`) from anywhere, in the OpenCode chat too (`forwardChatKeys`),
- * even while typing; not in a dialog. Always taken, so the browser never acts instead (switching
- * tabs, `⌘D`'s bookmark); `⌘D` itself is the open session panel's (`useDoneKey`), `⌘I` the
- * chat's (`useInsertKeys`).
- */
-function useCommandKeys(run: (chord: CommandKey) => void) {
-  const keymap = useKeymap()
-  const latest = useRef({ run, keymap })
-
-  useEffect(() => {
-    latest.current = { run, keymap }
-  })
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const chord = commandKey(event, latest.current.keymap)
-
-      if (chord === undefined || inDialog(event)) return
-
-      event.preventDefault()
-      latest.current.run(chord)
-    }
-
-    document.addEventListener('keydown', onKey)
-
-    return () => document.removeEventListener('keydown', onKey)
-  }, [])
+/** Where `g` then a tab key goes. */
+const goScreens: Readonly<Record<GoAction, VltraScreen>> = {
+  goAgents: 'agents',
+  goProjects: 'projects',
+  goStats: 'stats',
+  goSettings: 'settings'
 }
 
 /**
@@ -152,7 +133,8 @@ function useCommandKeys(run: (chord: CommandKey) => void) {
  * in the desktop header with the count line, key hint and connection, or the phone's bottom tab
  * bar, whose only other chrome is a reconnecting line when the link is down) and Handled / Undo /
  * Reopen. Each tab shows the open session (`?session=`) itself: Agents' pane, the split of
- * Projects and Stats (`SessionSplit`). Keys: `1`–`4` the tabs, `Escape` closes the
+ * Projects and Stats (`SessionSplit`). Keys: `g` then a tab, `1`–`9` the Nth session, the leader
+ * (`useLeaderKeys`), `Escape` closes the
  * session, `n` / `⌘K` open the launcher (its palette, its list for the Projects cards, and the
  * auto-open of a launch started here).
  */
@@ -205,32 +187,24 @@ export function VltraShell({
   useOpenFromNotification()
   useShellShortcuts(openLauncher, () => setShortcutsOpen(true))
 
-  useCommandKeys(
-    CommandKey.$match({
-      Session: ({ index }) => {
-        // Agents' list as it shows: filtered there; from another tab, Agents opens unfiltered.
-        const item = needsYouList(view, now, screen === 'agents' ? nav.project : undefined)[index]
-
-        if (item === undefined) return
-
-        if (screen === 'agents') {
-          selection.select(item.row.id)
-        } else {
-          nav.openSession(item.row.id)
-        }
-      },
-      Done: () => undefined,
-      Insert: () => undefined
-    })
-  )
+  useLeaderKeys(action => nav.show(goScreens[action]))
 
   useKeys({
     new: () => openLauncher(),
     help: () => setShortcutsOpen(true),
-    tabAgents: screen === 'agents' ? undefined : () => nav.show('agents'),
-    tabProjects: screen === 'projects' ? undefined : () => nav.show('projects'),
-    tabStats: screen === 'stats' ? undefined : () => nav.show('stats'),
-    tabSettings: screen === 'settings' ? undefined : () => nav.show('settings'),
+    go: () => awaitNextKey('go'),
+    session: index => {
+      // Agents' list as it shows: filtered there; from another tab, Agents opens unfiltered.
+      const item = needsYouList(view, now, screen === 'agents' ? nav.project : undefined)[index]
+
+      if (item === undefined) return
+
+      if (screen === 'agents') {
+        selection.select(item.row.id)
+      } else {
+        nav.openSession(item.row.id)
+      }
+    },
     Escape: selected === undefined ? undefined : selection.close
   })
 

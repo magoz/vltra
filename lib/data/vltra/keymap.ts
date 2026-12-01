@@ -1,8 +1,11 @@
 // The dashboard's customizable shortcuts (Settings → Keyboard shortcuts): what each action is
 // bound to, kept as the user's overrides of the defaults in the settings file, so every device
-// gets them. Two kinds: plain keys, read by the character they type (`event.key`: `j`, `?`), and
-// `⌘` chords, read by the physical key (`event.code`: `KeyK`), since Option and some layouts
-// change the character. Escape, Enter, the arrows and `⌘⌥1`–`⌘⌥9` are fixed. Pure.
+// gets them. Plain keys, read by the character they type (`event.key`: `j`, `?`), act when you
+// are not typing; `g` then a key goes to a tab (Gmail's "go to"); `1`–`9` open the Nth session.
+// While you type (the chat, a field), the leader (`⌘;`, `Ctrl+;` off the Mac) makes the next key
+// act as if you were not. The `⌘` chords are read by the physical key (`event.code`: `KeyK`),
+// since Option and some layouts change the character. Escape, Enter, the arrows and `1`–`9` are
+// fixed; `⌘1`–`⌘9` / `Ctrl+1`–`Ctrl+9` stay the browser's (its tabs). Pure.
 
 import { Data } from 'effect'
 
@@ -16,22 +19,24 @@ export const keyActions = [
   'insert',
   'filter',
   'help',
-  'tabAgents',
-  'tabProjects',
-  'tabStats',
-  'tabSettings',
+  'go',
   'shorterRange',
   'longerRange'
 ] as const
 
 export type KeyAction = (typeof keyActions)[number]
 
-/** Actions on a `⌘` chord (also `Ctrl` off the Mac for some, `chordTakesCtrl`). */
-export const chordActions = ['launcher', 'helpChord', 'doneChord', 'insertChord'] as const
+/** Actions on the key after `go` (`g`): the tabs. */
+export const goActions = ['goAgents', 'goProjects', 'goStats', 'goSettings'] as const
+
+export type GoAction = (typeof goActions)[number]
+
+/** Actions on a `⌘` chord (`Ctrl` off the Mac), which work while typing too. */
+export const chordActions = ['leader', 'launcher', 'helpChord'] as const
 
 export type ChordAction = (typeof chordActions)[number]
 
-export type ShortcutAction = KeyAction | ChordAction
+export type ShortcutAction = KeyAction | GoAction | ChordAction
 
 export const defaultKeys: Readonly<Record<KeyAction, string>> = {
   down: 'j',
@@ -42,20 +47,23 @@ export const defaultKeys: Readonly<Record<KeyAction, string>> = {
   insert: 'i',
   filter: '/',
   help: '?',
-  tabAgents: '1',
-  tabProjects: '2',
-  tabStats: '3',
-  tabSettings: '4',
+  go: 'g',
   shorterRange: '[',
   longerRange: ']'
 }
 
+export const defaultGoKeys: Readonly<Record<GoAction, string>> = {
+  goAgents: 'a',
+  goProjects: 'p',
+  goStats: 's',
+  goSettings: ','
+}
+
 /** By `event.code`. */
 export const defaultChords: Readonly<Record<ChordAction, string>> = {
+  leader: 'Semicolon',
   launcher: 'KeyK',
-  helpChord: 'Slash',
-  doneChord: 'KeyD',
-  insertChord: 'KeyI'
+  helpChord: 'Slash'
 }
 
 export const shortcutLabels: Readonly<Record<ShortcutAction, string>> = {
@@ -67,43 +75,42 @@ export const shortcutLabels: Readonly<Record<ShortcutAction, string>> = {
   insert: 'Type in the chat',
   filter: 'Project filter',
   help: 'Shortcuts',
-  tabAgents: 'Agents tab',
-  tabProjects: 'Projects tab',
-  tabStats: 'Stats tab',
-  tabSettings: 'Settings tab',
+  go: 'Go to (then a tab key)',
   shorterRange: 'Shorter range (Stats)',
   longerRange: 'Longer range (Stats)',
+  goAgents: 'Agents',
+  goProjects: 'Projects',
+  goStats: 'Stats',
+  goSettings: 'Settings',
+  leader: 'Leader: the next key, while typing',
   launcher: 'New session',
-  helpChord: 'Shortcuts',
-  doneChord: 'Mark done',
-  insertChord: 'Type in the chat'
-}
-
-/**
- * Whether `Ctrl` (off the Mac) also makes the chord: the launcher's and the shortcuts' do (no field
- * uses them); `⌘D` and `⌘I` do not (`Ctrl+D` and `Ctrl+I` are the fields' and the OS's).
- */
-const chordTakesCtrl: Readonly<Record<ChordAction, boolean>> = {
-  launcher: true,
-  helpChord: true,
-  doneChord: false,
-  insertChord: false
+  helpChord: 'Shortcuts'
 }
 
 /** The user's bindings that differ from the defaults, as the settings file keeps them. */
 export type KeymapOverrides = { readonly [Action in ShortcutAction]?: string }
 
-/** Every action's binding: plain keys by character, chords by physical key. */
+/** Every action's binding: plain keys and tab keys by character, chords by physical key. */
 export type Keymap = {
   readonly keys: Readonly<Record<KeyAction, string>>
+  readonly go: Readonly<Record<GoAction, string>>
   readonly chords: Readonly<Record<ChordAction, string>>
 }
 
 export const isKeyAction = (action: string): action is KeyAction =>
   keyActions.some(known => known === action)
 
+export const isGoAction = (action: string): action is GoAction =>
+  goActions.some(known => known === action)
+
 export const isChordAction = (action: string): action is ChordAction =>
   chordActions.some(known => known === action)
+
+const allActions: ReadonlyArray<ShortcutAction> = [...keyActions, ...goActions, ...chordActions]
+
+/** `1`–`9`, which open the Nth session. */
+export const sessionDigit = (key: string): number | undefined =>
+  /^[1-9]$/.test(key) ? Number(key) - 1 : undefined
 
 const punctuation = new Map([
   ['Slash', '/'],
@@ -146,9 +153,13 @@ const reservedChords: ReadonlyArray<string> = [
   'KeyZ'
 ]
 
-/** Why `key` cannot be a plain key's binding, if it cannot: one visible character. */
-export const keyProblem = (key: string): string | undefined =>
+/** Why `key` cannot be a tab key's binding (after `g`), if it cannot: one visible character. */
+export const goKeyProblem = (key: string): string | undefined =>
   Array.from(key).length === 1 && key.trim() !== '' ? undefined : 'Press a single key'
+
+/** Why `key` cannot be a plain key's binding, if it cannot: one visible character, not `1`–`9`. */
+export const keyProblem = (key: string): string | undefined =>
+  goKeyProblem(key) ?? (sessionDigit(key) === undefined ? undefined : '1–9 open the Nth session')
 
 /** Why `code` cannot be a chord's binding, if it cannot. */
 export const chordProblem = (code: string): string | undefined => {
@@ -160,11 +171,16 @@ export const chordProblem = (code: string): string | undefined => {
 }
 
 const problemOf = (action: ShortcutAction, binding: string) =>
-  isChordAction(action) ? chordProblem(binding) : keyProblem(binding)
+  isChordAction(action)
+    ? chordProblem(binding)
+    : isGoAction(action)
+      ? goKeyProblem(binding)
+      : keyProblem(binding)
 
 /** The defaults with the overrides that are valid; an invalid one (an old file) stays default. */
 export const resolveKeymap = (overrides: KeymapOverrides): Keymap => {
   const keys: Record<KeyAction, string> = { ...defaultKeys }
+  const go: Record<GoAction, string> = { ...defaultGoKeys }
   const chords: Record<ChordAction, string> = { ...defaultChords }
 
   for (const action of keyActions) {
@@ -173,33 +189,48 @@ export const resolveKeymap = (overrides: KeymapOverrides): Keymap => {
     if (key !== undefined && keyProblem(key) === undefined) keys[action] = key
   }
 
+  for (const action of goActions) {
+    const key = overrides[action]
+
+    if (key !== undefined && goKeyProblem(key) === undefined) go[action] = key
+  }
+
   for (const action of chordActions) {
     const code = overrides[action]
 
     if (code !== undefined && chordProblem(code) === undefined) chords[action] = code
   }
 
-  return { keys, chords }
+  return { keys, go, chords }
 }
 
 export const defaultKeymap: Keymap = resolveKeymap({})
 
 /** `action`'s binding in `keymap`. */
 export const bindingOf = (keymap: Keymap, action: ShortcutAction): string =>
-  isChordAction(action) ? keymap.chords[action] : keymap.keys[action]
+  isChordAction(action)
+    ? keymap.chords[action]
+    : isGoAction(action)
+      ? keymap.go[action]
+      : keymap.keys[action]
 
 /** The plain-key action `key` (an `event.key`) runs, if any. */
 export const actionForKey = (keymap: Keymap, key: string): KeyAction | undefined =>
   keyActions.find(action => keymap.keys[action] === key)
+
+/** The tab `key` (an `event.key`, after `go`) goes to, if any. */
+export const actionForGoKey = (keymap: Keymap, key: string): GoAction | undefined =>
+  goActions.find(action => keymap.go[action] === key)
 
 export type ChordEvent = Pick<
   KeyboardEvent,
   'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'
 >
 
-const chordMatches = (event: ChordEvent, action: ChordAction, code: string): boolean => {
+/** `⌘` + the key, or `Ctrl` + the key off the Mac (not both, not with `⌥`). */
+const chordMatches = (event: ChordEvent, code: string): boolean => {
   const char = chordChar(code)
-  const modifier = event.metaKey ? !event.ctrlKey : event.ctrlKey && chordTakesCtrl[action]
+  const modifier = event.metaKey !== event.ctrlKey
 
   if (!modifier || event.altKey || char === undefined) return false
 
@@ -212,23 +243,29 @@ const chordMatches = (event: ChordEvent, action: ChordAction, code: string): boo
 
 /** The chord action `event` makes, if any. */
 export const actionForChord = (keymap: Keymap, event: ChordEvent): ChordAction | undefined =>
-  chordActions.find(action => chordMatches(event, action, keymap.chords[action]))
+  chordActions.find(action => chordMatches(event, keymap.chords[action]))
 
-/** How a binding reads: `j`, `?`, `⌘K`, `⌘/`. */
-export const bindingLabel = (action: ShortcutAction, binding: string): string =>
-  isChordAction(action) ? `⌘${(chordChar(binding) ?? binding).toUpperCase()}` : binding
+/** A chord as it reads: `⌘K`, `⌘/`, `⌘;`. */
+const chordLabel = (code: string) => `⌘${(chordChar(code) ?? code).toUpperCase()}`
 
-/** `action`'s binding in `keymap`, as it reads. */
+/** `action`'s binding in `keymap`, as it reads: `j`, `?`, `g a`, `⌘K`. */
 export const shortcutLabel = (keymap: Keymap, action: ShortcutAction): string =>
-  bindingLabel(action, bindingOf(keymap, action))
+  isChordAction(action)
+    ? chordLabel(keymap.chords[action])
+    : isGoAction(action)
+      ? `${keymap.keys.go} ${keymap.go[action]}`
+      : keymap.keys[action]
 
-const sameKind = (left: ShortcutAction, right: ShortcutAction) =>
-  isChordAction(left) === isChordAction(right)
+/** Bindings that must differ: plain keys among themselves, tab keys, chords. */
+const groupOf = (action: ShortcutAction) =>
+  isChordAction(action) ? 'chord' : isGoAction(action) ? 'go' : 'key'
+
+const sameKind = (left: ShortcutAction, right: ShortcutAction) => groupOf(left) === groupOf(right)
 
 /** Only what differs from the defaults (and every action once). */
 const normalized = (keymap: Keymap): KeymapOverrides =>
   Object.fromEntries(
-    [...keyActions, ...chordActions].flatMap(action => {
+    allActions.flatMap(action => {
       const binding = bindingOf(keymap, action)
 
       return binding === bindingOf(defaultKeymap, action) ? [] : [[action, binding] as const]
@@ -262,7 +299,7 @@ export const rebind = (
   const keymap = resolveKeymap(overrides)
   const old = bindingOf(keymap, action)
 
-  const swapped = [...keyActions, ...chordActions].find(
+  const swapped = allActions.find(
     other => other !== action && sameKind(other, action) && bindingOf(keymap, other) === binding
   )
 

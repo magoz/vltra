@@ -217,7 +217,8 @@ describe('stats tab', () => {
     expect(testLocation()).toMatch(/^\/\?view=stats&from=2026-09-01&to=\d{4}-\d{2}-\d{2}$/)
 
     // Back to another tab drops the range.
-    fireEvent.keyDown(document.body, { key: '1' })
+    fireEvent.keyDown(document.body, { key: 'g' })
+    fireEvent.keyDown(document.body, { key: 'a' })
     expect(testLocation()).toBe('/')
   })
 

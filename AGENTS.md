@@ -127,8 +127,8 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   `openSession` (the launcher) pushes Agents with the session. `moveTo` in `vltra-href.ts` decides
   the filter: given (Projects card headers, and `Enter` on a card, open Agents filtered), else
   kept between Agents and Stats; Projects and Settings have none (`hasFilter`), so from them they
-  start unfiltered. Stats' range (`?range=` / `?from=&to=`) lives only on Stats. `1`–`4` pick a
-  tab.
+  start unfiltered. Stats' range (`?range=` / `?from=&to=`) lives only on Stats. `g` then
+  `a` / `p` / `s` / `,` picks a tab.
 - **Agents** (`agents-tab.tsx`, default; Focus and the kanban board merged, so the chat always
   gets the rest of the page): a sidebar (26rem, hairline right border) and the open session.
   Sidebar, top to bottom: a row with the project filter (`project-filter.tsx` `variant="bare"`: a
@@ -271,19 +271,23 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   for finished rows only (rows beside `✔ Done`, the phone's toolbar, `s` in Agents).
 - Keys (`use-keys.ts`, desktop; the defaults below, each changeable in Settings (`keymap.ts`);
   ignored while typing (except `Escape`), with modifiers and in dialogs; in the chat, `chat-keys.ts` hands Vltra the keys the chat does not own, see the
-  session panel): shell `1`–`4` the tabs, `n` the launcher (and `⌘K` / `Ctrl+K`,
+  session panel): shell `g` then a tab key (`go`, `goAgents`…), `1`–`9` the Nth session of
+  Agents' list as it shows (filtered; from another tab, unfiltered in Agents), `n` the launcher
+  (and `⌘K` / `Ctrl+K`,
   `isLauncherKey`, its own listener, also while typing),
   `?` / `⌘/` (`isHelpKey`, also while typing) the tab's keys (`shortcuts-dialog.tsx`,
   `keyHints`; also the header's `?`; no hints line),
-  `Escape` closes the session (the palette closes itself). `⌘⌥1`–`⌘⌥9` (or `Ctrl+Alt+1`–`9`) open the Nth session
-  of Agents' list as it shows (filtered; from another tab, unfiltered in Agents); `⌘1`–`⌘9` and
-  `Ctrl+1`–`9` are left to the browser (its tabs), so no tab chords,
-  `⌘I` / `i` put the caret in the chat's composer (`useInsertKeys`; `chat-composer.ts`, which also
+  `Escape` closes the session (the palette closes itself),
+  `i` puts the caret in the chat's composer (`useInsertKeys`; `chat-composer.ts`, which also
   focuses it once when a chat loads, on a fine pointer, unless a Vltra field or dialog has focus),
-  `⌘D` marks the open finished session done (`useDoneKey` in
-  `session-panel.tsx`, through `markHandled`, so Agents opens the next) (`command-keys.ts`, read by
-  `code`; `useCommandKeys` in the shell, from anywhere but dialogs, in the chat even while typing;
-  always `preventDefault`, so the browser does not switch tabs). Agents: `j`/`k` (`↓`/`↑`) through
+  `h` on Projects and Stats marks the open finished session done (`useDoneKey` in
+  `session-panel.tsx`; Agents binds its own). While typing, the **leader** (`⌘;` / `Ctrl+;`,
+  `leader-keys.ts`, `useLeaderKeys` in the shell: a document capture listener takes the chord,
+  marks the next key claimed so `useKeys` runs it as if not typing, and a window listener
+  swallows it after; `g`'s tab key is resolved there too; Escape cancels; 1.5 s timeout; the
+  pending key is module state, which `forwardChatKeys` reads to hand the chat's next key over).
+  `⌘1`–`⌘9`, `⌘D`, `⌘I` are the browser's: no other chords (`command-keys.ts`: leader, launcher,
+  shortcuts). Agents: `j`/`k` (`↓`/`↑`) through
   the list, the docked headers and the open section's rows, `Enter` opens the focused session on
   the right (on a header: folds it), `h` handled (the cursor's finished session, else the open
   one; the next opens when it needed me), `s` snooze, `/` filter; no cursor until `j`/`k`, which
@@ -362,8 +366,9 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   pure): actions with defaults, single keys by `event.key`, `⌘` chords by `event.code`
   (Ctrl too for the launcher's and the shortcuts'), only overrides stored, `rebind` swaps with
   the action already on a key, reserved browser chords refused. `useKeys` binds actions
-  (`down`, `done`, `tabAgents`…) plus the fixed Enter / Escape / arrows; `commandKey`,
-  `isLauncherKey`, `isHelpKey` and `forwardChatKeys` take the keymap; `keyHints` and the
+  (`down`, `done`, `go`…) plus the fixed Enter / Escape / arrows and `session` (`1`–`9`); the tab
+  keys after `go` are their own group (`goActions`); `isLeaderKey`, `isLauncherKey`, `isHelpKey`
+  and `forwardChatKeys` take the keymap; `keyHints` and the
   buttons' hints show it. Recording a key takes every key on the window (capture) until done or
   `Escape`.
   `use-push.ts` owns this browser's side: the service worker (`public/sw.js` at `/sw.js`, push and

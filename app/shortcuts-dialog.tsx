@@ -10,22 +10,23 @@ type KeyHint = { readonly keys: string; readonly label: string }
 
 /**
  * Each tab's keys (`agents-tab.tsx`, `projects-grid.tsx`, `stats-page.tsx`), plus the shell's:
- * `new` (the launcher, also its chord), the tabs, `⌘⌥1`–`⌘⌥9` / `⌃⌥1`–`⌃⌥9`
- * (Agents' Nth session), `Escape` (close the session) and `help` (this list), plus OpenCode's own
- * palette in the chat (`⌘P`). The user's keys (`keymap`); Enter, Escape, the arrows and the digit
- * chords are fixed.
+ * `new` (the launcher, also its chord), `g` then a tab, `1`–`9` (Agents' Nth session), the leader
+ * (the next key as if not typing), `Escape` (close the session) and `help` (this list), plus
+ * OpenCode's own palette in the chat (`⌘P`). The user's keys (`keymap`); Enter, Escape, the
+ * arrows and `1`–`9` are fixed.
  */
 export const keyHints = (screen: VltraScreen, keymap: Keymap): ReadonlyArray<KeyHint> => {
   const key = (...actions: ReadonlyArray<ShortcutAction>) =>
     actions.map(action => shortcutLabel(keymap, action)).join(' ')
 
-  const tabs = key('tabAgents', 'tabProjects', 'tabStats', 'tabSettings')
-  const nth = { keys: '⌘⌥1–9 ⌃⌥1–9', label: 'Nth session (Agents)' }
+  const tabs = { keys: key('goAgents', 'goProjects', 'goStats', 'goSettings'), label: 'tabs' }
+  const nth = { keys: '1–9', label: 'Nth session (Agents)' }
   const create = { keys: key('new', 'launcher'), label: 'new' }
+  const leader = { keys: key('leader'), label: 'then a key, while typing' }
   const help = { keys: key('help', 'helpChord'), label: 'shortcuts' }
 
   const chat = [
-    { keys: key('insert', 'insertChord'), label: 'type in the chat' },
+    { keys: key('insert'), label: 'type in the chat' },
     { keys: 'esc', label: 'close the session' },
     { keys: '⌘P', label: "OpenCode's palette (in the chat)" }
   ]
@@ -35,13 +36,14 @@ export const keyHints = (screen: VltraScreen, keymap: Keymap): ReadonlyArray<Key
       return [
         { keys: key('down', 'up'), label: 'move' },
         { keys: '↵', label: 'open, or fold a section' },
-        { keys: key('done', 'doneChord'), label: 'done' },
+        { keys: key('done'), label: 'done' },
         { keys: key('snooze'), label: 'snooze' },
         create,
         { keys: key('filter'), label: 'filter' },
         nth,
-        { keys: tabs, label: 'tabs' },
+        tabs,
         ...chat,
+        leader,
         help
       ]
     case 'projects':
@@ -51,8 +53,9 @@ export const keyHints = (screen: VltraScreen, keymap: Keymap): ReadonlyArray<Key
         { keys: '↵', label: 'open' },
         create,
         nth,
-        { keys: tabs, label: 'tabs' },
+        tabs,
         ...chat,
+        leader,
         help
       ]
     case 'stats':
@@ -61,12 +64,13 @@ export const keyHints = (screen: VltraScreen, keymap: Keymap): ReadonlyArray<Key
         { keys: key('filter'), label: 'filter' },
         create,
         nth,
-        { keys: tabs, label: 'tabs' },
+        tabs,
         { keys: 'esc', label: 'close the session' },
+        leader,
         help
       ]
     case 'settings':
-      return [create, nth, { keys: tabs, label: 'tabs' }, help]
+      return [create, nth, tabs, leader, help]
   }
 }
 

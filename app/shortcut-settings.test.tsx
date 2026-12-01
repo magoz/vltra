@@ -60,7 +60,35 @@ describe('keyboard shortcuts (Settings)', () => {
       within(chords)
         .getAllByRole('button')
         .map(button => button.textContent)
-    ).toEqual(['⌘K', '⌘/', '⌘D', '⌘I'])
+    ).toEqual(['⌘;', '⌘K', '⌘/'])
+
+    const tabs = within(section()).getByRole('list', { name: 'Go to' })
+
+    expect(
+      within(tabs)
+        .getAllByRole('button')
+        .map(button => button.textContent)
+    ).toEqual(['g a', 'g p', 'g s', 'g ,'])
+  })
+
+  it('moves a tab key within the g keys only, and refuses 1–9 for a plain key', async () => {
+    const saves = renderSettings()
+    const tabs = within(section()).getByRole('list', { name: 'Go to' })
+
+    fireEvent.click(within(tabs).getByRole('button', { name: /^Stats: g s\. Change$/ }))
+    press('t')
+
+    expect(within(tabs).getByRole('button', { name: /^Stats: g t\. Change$/ })).toBeTruthy()
+    // `s` stays snooze: tab keys only clash with tab keys.
+    expect(keyButton('Snooze').textContent).toBe('s')
+    await waitFor(() =>
+      expect(saves()).toEqual([{ action: 'saveSettings', input: { keymap: { goStats: 't' } } }])
+    )
+
+    fireEvent.click(keyButton('Snooze'))
+    press('3')
+
+    expect(note()).toBe('1–9 open the Nth session')
   })
 
   it('records a new key, swaps the action that had it, and the keys follow at once', async () => {
@@ -84,7 +112,8 @@ describe('keyboard shortcuts (Settings)', () => {
     )
 
     // On Agents, `n` moves now and `j` opens the launcher.
-    press('1')
+    press('g')
+    press('a')
     expect(testLocation()).toBe('/')
     press('n')
     expect(
@@ -149,15 +178,18 @@ describe('keyboard shortcuts (Settings)', () => {
   })
 
   it("the shortcuts list shows the user's keys", async () => {
-    renderSettings({ keymap: { help: 'g', down: 'n', new: 'j' } })
+    renderSettings({ keymap: { help: 'm', down: 'n', new: 'j', go: 'o', leader: 'Quote' } })
 
-    press('1')
-    press('g')
+    press('o')
+    press('a')
+    press('m')
 
     const dialog = await screen.findByRole('dialog', { name: 'Keys · Agents' })
 
     expect(within(dialog).getByText('n k')).toBeTruthy()
     expect(within(dialog).getByText('j ⌘K')).toBeTruthy()
-    expect(within(dialog).getByText('g ⌘/')).toBeTruthy()
+    expect(within(dialog).getByText('m ⌘/')).toBeTruthy()
+    expect(within(dialog).getByText('o a o p o s o ,')).toBeTruthy()
+    expect(within(dialog).getByText("⌘'")).toBeTruthy()
   })
 })

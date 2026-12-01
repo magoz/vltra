@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { forwardChatKeys } from '@/app/chat-keys'
+import { awaitNextKey, clearAwaitedKey } from '@/app/leader-keys'
 import { defaultKeymap } from '@/lib/data/vltra/keymap'
 
 /** A same-origin chat frame, and the keys that reached Vltra's document and the chat's own. */
@@ -57,7 +58,10 @@ describe('forwardChatKeys', () => {
     chatFrame = setup()
   })
 
-  afterEach(() => chatFrame.cleanup())
+  afterEach(() => {
+    chatFrame.cleanup()
+    clearAwaitedKey()
+  })
 
   it('hands Vltra the keys it takes, which the chat then never sees', () => {
     const event = chatFrame.press('j')
@@ -123,21 +127,18 @@ describe('forwardChatKeys', () => {
     expect(chatFrame.chat).toEqual(['/', 'p'])
   })
 
-  it("gives Vltra ⌘ + digits even while typing (OpenCode's tab keys never see them)", () => {
+  it('gives Vltra the leader (⌘;) even while typing', () => {
     const textarea = chatFrame.frameDocument.querySelector('textarea')
 
     if (textarea === null) throw new Error('missing fixture')
 
-    const codes: Array<string> = []
+    // Replayed on Vltra's document, where the shell's `useLeaderKeys` takes it.
+    chatFrame.press(';', textarea, { code: 'Semicolon', metaKey: true })
 
-    document.addEventListener('keydown', event => codes.push(event.code), { once: true })
-    chatFrame.press('™', textarea, { code: 'Digit2', metaKey: true, altKey: true })
-
-    expect(codes).toEqual(['Digit2'])
-    expect(chatFrame.vltra).toEqual(['™'])
+    expect(chatFrame.vltra).toEqual([';'])
   })
 
-  it("takes Ctrl+Alt + digits (the Nth session) ahead of OpenCode's own keys", () => {
+  it("hands Vltra the key after the leader, ahead of OpenCode's own keys, while typing", () => {
     const textarea = chatFrame.frameDocument.querySelector('textarea')
 
     if (textarea === null) throw new Error('missing fixture')
@@ -153,15 +154,21 @@ describe('forwardChatKeys', () => {
       capture: true
     })
     document.addEventListener('keydown', takeDigit)
+    onTestFinished(() => document.removeEventListener('keydown', takeDigit))
 
-    const event = chatFrame.press('3', textarea, { code: 'Digit3', ctrlKey: true, altKey: true })
+    // Typing: `3` is the chat's.
+    chatFrame.press('3', textarea, { code: 'Digit3' })
+    expect(chatFrame.vltra).toEqual([])
 
-    document.removeEventListener('keydown', takeDigit)
+    // After the leader (the shell's `useLeaderKeys` awaits the key): Vltra's.
+    awaitNextKey('leader')
+
+    const event = chatFrame.press('3', textarea, { code: 'Digit3' })
 
     expect(event.defaultPrevented).toBe(true)
     expect(chatFrame.vltra).toEqual(['3'])
-    expect(opencode).toEqual([])
-    expect(chatFrame.chat).toEqual([])
+    expect(opencode).toEqual(['Digit3'])
+    expect(chatFrame.chat).toEqual(['3'])
   })
 
   it('stops forwarding once detached', () => {

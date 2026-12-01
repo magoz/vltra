@@ -29,7 +29,7 @@ export function HandledButton({
       variant={variant}
       size={size}
       className={className}
-      title={`Mark done (${shortcutLabel(keymap, 'done')}, ${shortcutLabel(keymap, 'doneChord')})`}
+      title={`Mark done (${shortcutLabel(keymap, 'done')})`}
       onClick={() => markHandled(sessionID)}
     >
       <span aria-hidden="true">✔</span>

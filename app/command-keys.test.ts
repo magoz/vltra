@@ -1,102 +1,61 @@
 import { describe, expect, it } from 'vitest'
-import {
-  CommandKey,
-  commandKey as commandKeyIn,
-  isHelpKey,
-  isLauncherKey
-} from '@/app/command-keys'
+import { isHelpKey, isLauncherKey, isLeaderKey } from '@/app/command-keys'
 import { defaultKeymap, resolveKeymap } from '@/lib/data/vltra/keymap'
-import type { ChordEvent } from '@/lib/data/vltra/keymap'
 
-const commandKey = (event: ChordEvent) => commandKeyIn(event, defaultKeymap)
-
-const chord = (code: string, mods: { shift?: boolean; ctrl?: boolean; alt?: boolean } = {}) => ({
-  key: '',
+const chord = (
+  code: string,
+  key: string,
+  mods: { shift?: boolean; ctrl?: boolean; alt?: boolean; meta?: boolean } = {}
+) => ({
+  key,
   code,
-  metaKey: true,
+  metaKey: mods.meta ?? true,
   shiftKey: mods.shift ?? false,
   ctrlKey: mods.ctrl ?? false,
   altKey: mods.alt ?? false
 })
 
-describe('commandKey', () => {
-  it('⌘⌥1–⌘⌥9 pick the Nth session, by physical key whatever the layout prints', () => {
-    expect(commandKey(chord('Digit1', { alt: true }))).toEqual(CommandKey.Session({ index: 0 }))
-    expect(commandKey(chord('Digit9', { alt: true }))).toEqual(CommandKey.Session({ index: 8 }))
-    expect(commandKey(chord('Digit0', { alt: true }))).toBeUndefined()
-  })
-
-  it('leaves ⌘1–⌘9 and Ctrl+1–Ctrl+9 to the browser (its tabs)', () => {
-    const ctrl = (code: string, mods: { shift?: boolean; alt?: boolean } = {}) => ({
-      ...chord(code, { ...mods, ctrl: true }),
-      metaKey: false
-    })
-
-    expect(commandKey(chord('Digit1'))).toBeUndefined()
-    expect(commandKey(chord('Digit9'))).toBeUndefined()
-    expect(commandKey(ctrl('Digit1'))).toBeUndefined()
-    expect(commandKey(ctrl('Digit9'))).toBeUndefined()
-  })
-
-  it('Ctrl+Alt+1–9 pick the Nth session off the Mac, and nothing else', () => {
-    const ctrlAlt = (code: string, mods: { shift?: boolean } = {}) => ({
-      ...chord(code, { ...mods, ctrl: true, alt: true }),
-      metaKey: false
-    })
-
-    expect(commandKey(ctrlAlt('Digit1'))).toEqual(CommandKey.Session({ index: 0 }))
-    expect(commandKey(ctrlAlt('Digit9'))).toEqual(CommandKey.Session({ index: 8 }))
-    expect(commandKey(ctrlAlt('Digit1', { shift: true }))).toBeUndefined()
-    expect(commandKey(ctrlAlt('KeyD'))).toBeUndefined()
-  })
-
-  it('⌘D marks the open session done (not ⌘⌥D, the macOS Dock toggle)', () => {
-    expect(commandKey(chord('KeyD'))).toEqual(CommandKey.Done())
-    expect(commandKey(chord('KeyD', { alt: true }))).toBeUndefined()
-    expect(commandKey(chord('KeyD', { shift: true }))).toBeUndefined()
-  })
-
-  it('⌘I goes into the composer; ⌘U stays the browser’s', () => {
-    expect(commandKey(chord('KeyI'))).toEqual(CommandKey.Insert())
-    expect(commandKey(chord('KeyU'))).toBeUndefined()
-  })
-
-  it('leaves everything else alone: no ⌘, ⌘ with Ctrl or ⇧ (⌘⇧3 is a screenshot), 0, letters', () => {
-    expect(commandKey({ ...chord('Digit1'), metaKey: false })).toBeUndefined()
-    expect(commandKey(chord('Digit1', { ctrl: true }))).toBeUndefined()
-    expect(commandKey(chord('Digit1', { shift: true }))).toBeUndefined()
-    expect(commandKey(chord('Digit0'))).toBeUndefined()
-    expect(commandKey(chord('KeyK'))).toBeUndefined()
-  })
-
-  it('⌘D and ⌘I follow the keymap: once moved, the old chord does nothing', () => {
-    const moved = resolveKeymap({ doneChord: 'KeyE', insertChord: 'Semicolon' })
-
-    expect(commandKeyIn(chord('KeyE'), moved)).toEqual(CommandKey.Done())
-    expect(commandKeyIn(chord('KeyD'), moved)).toBeUndefined()
-    expect(commandKeyIn(chord('Semicolon'), moved)).toEqual(CommandKey.Insert())
-    expect(commandKeyIn(chord('KeyI'), moved)).toBeUndefined()
-  })
-})
-
-describe('launcher and shortcuts chords', () => {
-  it('⌘K / Ctrl+K and ⌘/ by default, by physical key or by the character it types', () => {
-    expect(isLauncherKey({ ...chord('KeyK'), key: 'k' }, defaultKeymap)).toBe(true)
-    expect(isLauncherKey({ ...chord('KeyK'), metaKey: false, ctrlKey: true }, defaultKeymap)).toBe(
+describe('Vltra’s ⌘ chords', () => {
+  it('⌘; (Ctrl+; off the Mac) is the leader', () => {
+    expect(isLeaderKey(chord('Semicolon', ';'), defaultKeymap)).toBe(true)
+    expect(isLeaderKey(chord('Semicolon', ';', { meta: false, ctrl: true }), defaultKeymap)).toBe(
       true
     )
-    expect(isLauncherKey({ ...chord('KeyK', { shift: true }), key: 'K' }, defaultKeymap)).toBe(
-      false
-    )
-    expect(isHelpKey({ ...chord('Slash'), key: '/' }, defaultKeymap)).toBe(true)
+    expect(isLeaderKey(chord('Semicolon', ';', { alt: true }), defaultKeymap)).toBe(false)
+    expect(isLeaderKey(chord('Semicolon', ';', { meta: false }), defaultKeymap)).toBe(false)
+  })
+
+  it('⌘K / Ctrl+K and ⌘/ by default, by physical key or by the character it types', () => {
+    expect(isLauncherKey(chord('KeyK', 'k'), defaultKeymap)).toBe(true)
+    expect(isLauncherKey(chord('KeyK', 'k', { meta: false, ctrl: true }), defaultKeymap)).toBe(true)
+    expect(isLauncherKey(chord('KeyK', 'K', { shift: true }), defaultKeymap)).toBe(false)
+    expect(isHelpKey(chord('Slash', '/'), defaultKeymap)).toBe(true)
     // Spanish: ⇧7 types `/`.
-    expect(isHelpKey({ ...chord('Digit7', { shift: true }), key: '/' }, defaultKeymap)).toBe(true)
+    expect(isHelpKey(chord('Digit7', '/', { shift: true }), defaultKeymap)).toBe(true)
+  })
+
+  it('leaves ⌘1–⌘9, ⌘D and ⌘I to the browser', () => {
+    for (const [code, key] of [
+      ['Digit1', '1'],
+      ['KeyD', 'd'],
+      ['KeyI', 'i']
+    ] as const) {
+      const event = chord(code, key)
+
+      expect([
+        isLeaderKey(event, defaultKeymap),
+        isLauncherKey(event, defaultKeymap),
+        isHelpKey(event, defaultKeymap)
+      ]).toEqual([false, false, false])
+    }
   })
 
   it('follow the keymap', () => {
-    const moved = resolveKeymap({ launcher: 'KeyO' })
+    const moved = resolveKeymap({ leader: 'Quote', launcher: 'KeyO' })
 
-    expect(isLauncherKey({ ...chord('KeyO'), key: 'o' }, moved)).toBe(true)
-    expect(isLauncherKey({ ...chord('KeyK'), key: 'k' }, moved)).toBe(false)
+    expect(isLeaderKey(chord('Quote', "'"), moved)).toBe(true)
+    expect(isLeaderKey(chord('Semicolon', ';'), moved)).toBe(false)
+    expect(isLauncherKey(chord('KeyO', 'o'), moved)).toBe(true)
+    expect(isLauncherKey(chord('KeyK', 'k'), moved)).toBe(false)
   })
 })

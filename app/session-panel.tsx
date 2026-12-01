@@ -6,7 +6,6 @@ import { autoFocusComposer, focusComposer } from '@/app/chat-composer'
 import { useChatFrame } from '@/app/chat-keys'
 import { ChatMove, chatMove, showInChat } from '@/app/chat-navigation'
 import { useCloseDoneTabs } from '@/app/chat-tabs'
-import { CommandKey, commandKey, inDialog } from '@/app/command-keys'
 import { useVltra } from '@/app/vltra-context'
 import { sessionTitle } from '@/app/vltra-format'
 import { useVltraActions } from '@/app/vltra-actions'
@@ -17,7 +16,6 @@ import { SnoozeButton } from '@/app/snooze-dialog'
 import { StateMarker } from '@/app/state-marker'
 import { useHandled } from '@/app/use-handled'
 import { useKeys } from '@/app/use-keys'
-import { useKeymap } from '@/app/use-settings'
 import { PrBadge } from '@/app/worktree-badges'
 import { Button } from '@/components/ui/button'
 import { boardRow } from '@/lib/data/vltra/board'
@@ -44,69 +42,30 @@ function useMarkViewed(sessionID: string, row: BoardRow['row'] | undefined) {
 }
 
 /**
- * `⌘D` marks the open session done when it is finished (or only waits on background scripts),
- * like its `✔ Done` (so in Agents the next
- * session opens); in the chat too, even while typing (`forwardChatKeys`). The shell's
- * `useCommandKeys` takes the key from the browser either way.
+ * `h` (the user's `done`) marks the open session done when it is finished (or only waits on
+ * background scripts), like its `✔ Done`, on Projects and Stats; Agents binds its own (the cursor's
+ * session first, then the next opens). In the chat, the leader then `h` (`leader-keys.ts`).
  */
 function useDoneKey(row: BoardRow['row'] | undefined) {
   const { markHandled } = useHandled()
-  const keymap = useKeymap()
+  const { nav } = useVltra()
   const done = row !== undefined && canMarkDone(row) ? row.id : undefined
-  const latest = useRef({ done, markHandled, keymap })
 
-  useEffect(() => {
-    latest.current = { done, markHandled, keymap }
+  useKeys({
+    done: nav.screen === 'agents' || done === undefined ? undefined : () => markHandled(done)
   })
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const chord = commandKey(event, latest.current.keymap)
-
-      if (chord === undefined || !CommandKey.$is('Done')(chord) || inDialog(event)) return
-
-      const { done: id, markHandled: mark } = latest.current
-
-      if (id !== undefined) mark(id)
-    }
-
-    document.addEventListener('keydown', onKey)
-
-    return () => document.removeEventListener('keydown', onKey)
-  }, [])
 }
 
 /**
- * `i` and `⌘I` put the caret in the chat's composer (back after `Escape`); `⌘I` also from a Vltra
- * field. Not in dialogs.
+ * `i` (the user's `insert`) puts the caret in the chat's composer (back after `Escape`); from a
+ * Vltra field, the leader then `i`. Not in dialogs.
  */
 function useInsertKeys(frame: RefObject<HTMLIFrameElement | null>) {
-  const insert = () => {
-    if (frame.current !== null) focusComposer(frame.current)
-  }
-
-  useKeys({ insert })
-
-  const keymap = useKeymap()
-  const latestKeymap = useRef(keymap)
-
-  useEffect(() => {
-    latestKeymap.current = keymap
-  })
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const chord = commandKey(event, latestKeymap.current)
-
-      if (chord === undefined || !CommandKey.$is('Insert')(chord) || inDialog(event)) return
-
+  useKeys({
+    insert: () => {
       if (frame.current !== null) focusComposer(frame.current)
     }
-
-    document.addEventListener('keydown', onKey)
-
-    return () => document.removeEventListener('keydown', onKey)
-  }, [frame])
+  })
 }
 
 /**

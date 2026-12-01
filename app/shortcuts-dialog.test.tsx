@@ -37,15 +37,16 @@ describe('shortcuts', () => {
     expect(keys(dialog)).toEqual([
       'j k move',
       '↵ open, or fold a section',
-      'h ⌘D done',
+      'h done',
       's snooze',
       'n ⌘K new',
       '/ filter',
-      '⌘⌥1–9 ⌃⌥1–9 Nth session (Agents)',
-      '1 2 3 4 tabs',
-      'i ⌘I type in the chat',
+      '1–9 Nth session (Agents)',
+      'g a g p g s g , tabs',
+      'i type in the chat',
       'esc close the session',
       "⌘P OpenCode's palette (in the chat)",
+      '⌘; then a key, while typing',
       '? ⌘/ shortcuts'
     ])
 

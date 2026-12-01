@@ -498,7 +498,8 @@ describe('tabs', () => {
   it('the logo opens Agents in place, keeping the open session', () => {
     const { navigations } = renderAgents({ session: 'ses_done_old' })
 
-    press('2')
+    press('g')
+    press('p')
 
     const logo = headerTab('Vltra')
 
@@ -512,17 +513,27 @@ describe('tabs', () => {
     expect(navigations.at(-1)).toEqual({ kind: 'show', screen: 'agents' })
   })
 
-  it('switches with 1 / 2, all on the one page', () => {
+  it('switches with g then a tab key, all on the one page', () => {
     const { navigations } = renderAgents({ project: 'prj_vltra' })
 
-    press('2')
+    press('g')
+    press('p')
 
     expect(testLocation()).toBe('/?view=projects')
     expect(headerTab('Projects').getAttribute('aria-current')).toBe('page')
     // From Projects, Agents starts unfiltered.
     expect(headerTab('Agents').getAttribute('href')).toBe('/')
 
-    press('1')
+    // A key that is no tab is swallowed; Escape cancels.
+    press('g')
+    expect(press('x')).toBe(false)
+    press('g')
+    press('Escape')
+    press('a')
+    expect(testLocation()).toBe('/?view=projects')
+
+    press('g')
+    press('a')
 
     expect(rowIDs(list())).toEqual(['ses_wait_new', 'ses_wait_old', 'ses_done_new', 'ses_done_old'])
     expect(testLocation()).toBe('/')
@@ -532,46 +543,27 @@ describe('tabs', () => {
     ])
   })
 
-  it('⌘⌥1–⌘⌥9 (or ⌃⌥1–⌃⌥9) open the Nth session of the list, from any tab', () => {
+  it('1–9 open the Nth session of the list, from any tab', () => {
     renderAgents()
 
-    const chord = (code: string) =>
-      fireEvent.keyDown(document.body, { key: code.slice(-1), code, metaKey: true, altKey: true })
-
-    chord('Digit3')
+    press('3')
 
     expect(testLocation()).toBe('/?session=ses_done_new')
 
-    press('2')
+    press('g')
+    press('p')
 
     expect(testLocation()).toBe('/?view=projects&session=ses_done_new')
 
     // From another tab, the Nth session opens in Agents.
-    chord('Digit1')
+    press('1')
 
     expect(testLocation()).toBe('/?session=ses_wait_new')
 
-    press('2')
+    // Past the end of the list, nothing happens.
+    press('9')
 
-    // Past the end of the list, nothing happens (and the browser still does not get it).
-    const past = new KeyboardEvent('keydown', {
-      key: '9',
-      code: 'Digit9',
-      metaKey: true,
-      altKey: true,
-      bubbles: true,
-      cancelable: true
-    })
-
-    document.body.dispatchEvent(past)
-
-    expect(past.defaultPrevented).toBe(true)
-    expect(testLocation()).toBe('/?view=projects&session=ses_wait_new')
-
-    // Ctrl+Alt does the same.
-    fireEvent.keyDown(document.body, { key: '3', code: 'Digit3', ctrlKey: true, altKey: true })
-
-    expect(testLocation()).toBe('/?session=ses_done_new')
+    expect(testLocation()).toBe('/?session=ses_wait_new')
   })
 
   it('leaves ⌘1–⌘9 and Ctrl+1–Ctrl+9 to the browser, which switches its tabs with them', () => {
@@ -594,12 +586,74 @@ describe('tabs', () => {
     expect(testLocation()).toBe('/')
   })
 
-  it('⌘N counts the list as it shows, filtered', () => {
+  it('1–9 count the list as it shows, filtered', () => {
     renderAgents({ project: 'prj_box' })
 
-    fireEvent.keyDown(document.body, { key: '1', code: 'Digit1', metaKey: true, altKey: true })
+    press('1')
 
     expect(testLocation()).toBe('/?project=prj_box')
+  })
+
+  it('while typing, the leader (⌘;, Ctrl+;) makes the next key act as if not typing', async () => {
+    const { live, calls } = renderAgents({ session: 'ses_done_new' })
+    const field = document.createElement('textarea')
+
+    document.body.append(field)
+    onTestFinished(() => field.remove())
+
+    const leader = (init: KeyboardEventInit = { metaKey: true }) =>
+      fireEvent.keyDown(field, { key: ';', code: 'Semicolon', ...init })
+
+    // Typing: plain keys are the field's.
+    expect(press('h', field)).toBe(true)
+    expect(calls()).toEqual([])
+
+    // The leader, then `h`: done, and the next opens; the `h` is never typed.
+    expect(leader()).toBe(false)
+    expect(press('h', field)).toBe(false)
+    await waitFor(() =>
+      expect(calls()).toEqual([{ action: 'markHandled', input: { sessionID: 'ses_done_new' } }])
+    )
+    expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_done_old'))
+
+    // Only the one key: the next is typed again.
+    expect(press('3', field)).toBe(true)
+
+    // Ctrl+; off the Mac; the leader then a digit, then the leader then `g` `p`.
+    leader({ ctrlKey: true })
+    press('1', field)
+    expect(testLocation()).toBe('/?session=ses_wait_new')
+
+    leader()
+    press('g', field)
+    press('p', field)
+    expect(testLocation()).toBe('/?view=projects&session=ses_wait_new')
+
+    // Escape after the leader cancels; a key it does not know is swallowed, not typed.
+    leader()
+    expect(press('Escape', field)).toBe(false)
+    expect(press('x', field)).toBe(true)
+    leader()
+    expect(press('x', field)).toBe(false)
+  })
+
+  it('the leader waits 1.5s for its key', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+
+    const { calls } = renderAgents({ session: 'ses_done_new' })
+    const field = document.createElement('textarea')
+
+    document.body.append(field)
+    onTestFinished(() => field.remove())
+
+    fireEvent.keyDown(field, { key: ';', code: 'Semicolon', metaKey: true })
+    vi.setSystemTime(now + 1600)
+
+    expect(press('h', field)).toBe(true)
+    expect(calls()).toEqual([])
   })
 
   it("switches with the phone's tabs", () => {
@@ -736,25 +790,11 @@ describe('keyboard', () => {
     expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_done_new'))
   })
 
-  it('⌘D marks the open session done and opens the next, not a blocked one', async () => {
-    const { live, calls } = renderAgents({ session: 'ses_done_new' })
+  it('leaves ⌘D to the browser (its bookmark): h is done', () => {
+    const { calls } = renderAgents({ session: 'ses_done_new' })
 
-    // `fireEvent` is false once the default is prevented.
-    const commandD = () =>
-      fireEvent.keyDown(document.body, { key: 'd', code: 'KeyD', metaKey: true })
-
-    // Taken from the browser (no bookmark), whatever it does.
-    expect(commandD()).toBe(false)
-    expect(rowIDs(list())).toEqual(['ses_wait_new', 'ses_wait_old', 'ses_done_old'])
-    expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_done_old'))
-
-    open('Wait old')
-    commandD()
-
-    await waitFor(() =>
-      expect(calls()).toEqual([{ action: 'markHandled', input: { sessionID: 'ses_done_new' } }])
-    )
-    expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_wait_old'))
+    expect(fireEvent.keyDown(document.body, { key: 'd', code: 'KeyD', metaKey: true })).toBe(true)
+    expect(calls()).toEqual([])
   })
 })
 

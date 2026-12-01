@@ -8,6 +8,7 @@ import {
   bindingOf,
   chordActions,
   defaultKeymap,
+  goActions,
   isChordAction,
   keyActions,
   rebind,
@@ -96,8 +97,9 @@ function ShortcutRow({
 /**
  * Settings → Keyboard shortcuts: every action's key, the same on every device (the settings
  * file). Click a key and press the new one (Escape cancels); an action already on it takes the
- * old key instead, and a note says so. Plain keys and `⌘` chords; Enter, Escape, the arrows and
- * `⌘⌥1`–`⌘⌥9` stay fixed (`⌘1`–`⌘9` are the browser's tabs).
+ * old key instead, and a note says so. Plain keys, the tab keys after `g`, and `⌘` chords (the
+ * leader among them); Enter, Escape, the arrows and
+ * `1`–`9` stay fixed; `⌘1`–`⌘9` are the browser's tabs.
  */
 export function ShortcutSettings() {
   const { settings, keymap, save } = useSettings()
@@ -192,11 +194,17 @@ export function ShortcutSettings() {
       </p>
       <h4 className="text-muted-foreground border-t px-3 pt-2 pb-1 text-xs">Keys</h4>
       <ul aria-label="Keys">{keyActions.map(row)}</ul>
-      <h4 className="text-muted-foreground border-t px-3 pt-2 pb-1 text-xs">With ⌘ (Ctrl)</h4>
+      <h4 className="text-muted-foreground border-t px-3 pt-2 pb-1 text-xs">
+        Go to: {shortcutLabel(keymap, 'go')} then
+      </h4>
+      <ul aria-label="Go to">{goActions.map(row)}</ul>
+      <h4 className="text-muted-foreground border-t px-3 pt-2 pb-1 text-xs">
+        With ⌘ (Ctrl), also while typing
+      </h4>
       <ul aria-label="With ⌘">{chordActions.map(row)}</ul>
       <p className="text-muted-foreground border-t px-3 py-2 text-xs">
-        Fixed: ↵ open, esc close, arrows move, ⌘⌥1–9 the Nth session. ⌘1–9 stay the browser&apos;s
-        tabs.
+        Fixed: ↵ open, esc close, arrows move, 1–9 the Nth session. While typing, the leader then
+        any key above acts as if you were not. ⌘1–9 stay the browser&apos;s tabs.
       </p>
     </section>
   )

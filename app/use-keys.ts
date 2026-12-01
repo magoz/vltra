@@ -1,15 +1,18 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import { isClaimed } from '@/app/leader-keys'
 import { useKeymap } from '@/app/use-settings'
-import { actionForKey } from '@/lib/data/vltra/keymap'
+import { actionForKey, sessionDigit } from '@/lib/data/vltra/keymap'
 import type { KeyAction } from '@/lib/data/vltra/keymap'
 
 /**
- * The dashboard's keys (desktop). Each page binds its own actions; the shell binds the tabs, `new`,
- * `help` and `Escape` (`⌘K` and `⌘/` are the shell's own listeners). An action's key is the user's
- * (`useKeymap`, Settings); Enter, Escape and the arrows are fixed. Keys pressed in the OpenCode
- * chat that it does not own reach here too (`forwardChatKeys`).
+ * The dashboard's keys (desktop). Each page binds its own actions; the shell binds `go`, `new`,
+ * `help`, the sessions' `1`–`9` and `Escape` (`⌘K`, `⌘/` and the leader are the shell's own
+ * listeners). An action's key is the user's (`useKeymap`, Settings); Enter, Escape, the arrows and
+ * `1`–`9` are fixed. While typing only Escape counts, unless the leader handed the key over
+ * (`leader-keys.ts`). Keys pressed in the OpenCode chat that it does not own reach here too
+ * (`forwardChatKeys`).
  */
 export const fixedKeys = [
   'Enter',
@@ -22,8 +25,13 @@ export const fixedKeys = [
 
 export type FixedKey = (typeof fixedKeys)[number]
 
-/** An action's or fixed key's handler; undefined leaves the key alone (no `preventDefault`). */
-export type KeyBindings = { readonly [Name in KeyAction | FixedKey]?: (() => void) | undefined }
+/**
+ * An action's or fixed key's handler, and `session` for `1`–`9` (the index); undefined leaves the
+ * key alone (no `preventDefault`).
+ */
+export type KeyBindings = {
+  readonly [Name in KeyAction | FixedKey]?: (() => void) | undefined
+} & { readonly session?: ((index: number) => void) | undefined }
 
 const fixedKey = (key: string): FixedKey | undefined => fixedKeys.find(fixed => fixed === key)
 
@@ -61,14 +69,24 @@ export function useKeys(bindings: KeyBindings) {
 
       if (inDialog(event.target)) return
 
-      const name = fixedKey(event.key) ?? actionForKey(latest.current.keymap, event.key)
-      const run = name === undefined ? undefined : latest.current.bindings[name]
+      const { bindings, keymap } = latest.current
+      const name = fixedKey(event.key) ?? actionForKey(keymap, event.key)
+      const index = sessionDigit(event.key)
+
+      const run =
+        name !== undefined
+          ? bindings[name]
+          : index !== undefined && bindings.session !== undefined
+            ? () => bindings.session?.(index)
+            : undefined
 
       if (run === undefined) return
 
-      if (event.key !== 'Escape' && isTyping(event.target)) return
+      const claimed = isClaimed(event)
 
-      if (event.key === 'Enter' && isControl(event.target)) return
+      if (!claimed && event.key !== 'Escape' && isTyping(event.target)) return
+
+      if (!claimed && event.key === 'Enter' && isControl(event.target)) return
 
       event.preventDefault()
       run()

@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { autoFocusComposer } from '@/app/chat-composer'
-import { commandKey, isHelpKey, isLauncherKey } from '@/app/command-keys'
+import { isHelpKey, isLauncherKey, isLeaderKey } from '@/app/command-keys'
+import { awaitedKey } from '@/app/leader-keys'
 import { useKeymap } from '@/app/use-settings'
 import type { Keymap } from '@/lib/data/vltra/keymap'
 
@@ -28,15 +29,12 @@ const scrollKeys: ReadonlyArray<string> = [
 ]
 
 /**
- * Vltra's chords, which win even while typing in the chat: the launcher's (`⌘K` by default,
- * `isLauncherKey`; OpenCode's palette stays on `⌘P` / `⌘⇧P`), the shortcuts' (`⌘/`, `isHelpKey`)
- * and `commandKey`'s (`⌘⌥1`–`⌘⌥9`, `⌘D`, `⌘I`; OpenCode's own `⌘1`–`⌘9` tab strip keys, which Vltra's
- * one-session chat has no use for).
+ * Vltra's chords, which win even while typing in the chat: the leader (`⌘;` by default, then any
+ * Vltra key), the launcher's (`⌘K`; OpenCode's palette stays on `⌘P` / `⌘⇧P`) and the shortcuts'
+ * (`⌘/`).
  */
 const isVltraChord = (event: KeyboardEvent, keymap: Keymap) =>
-  isLauncherKey(event, keymap) ||
-  isHelpKey(event, keymap) ||
-  commandKey(event, keymap) !== undefined
+  isLeaderKey(event, keymap) || isLauncherKey(event, keymap) || isHelpKey(event, keymap)
 
 /**
  * Whether a key pressed in the chat stays with it: while typing or in one of its overlays, the
@@ -49,7 +47,8 @@ export const chatOwnsKey = (
   active: Element | null,
   keymap: Keymap
 ): boolean => {
-  if (isVltraChord(event, keymap)) return false
+  // The key after the leader (or after `g`) is Vltra's, typing or not.
+  if (isVltraChord(event, keymap) || awaitedKey() !== undefined) return false
 
   if (event.isComposing || event.key === 'Escape' || scrollKeys.includes(event.key)) return true
 

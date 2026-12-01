@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   actionForChord,
+  actionForGoKey,
   actionForKey,
   chordProblem,
   defaultKeymap,
@@ -38,17 +39,23 @@ describe('keymap', () => {
     expect(actionForKey(defaultKeymap, '?')).toBe('help')
     expect(actionForKey(defaultKeymap, 'x')).toBeUndefined()
     expect(actionForChord(defaultKeymap, chord('KeyK', 'k'))).toBe('launcher')
-    expect(actionForChord(defaultKeymap, chord('KeyD', 'd'))).toBe('doneChord')
+    expect(actionForChord(defaultKeymap, chord('Semicolon', ';'))).toBe('leader')
+    // ⌘D stays the browser's (bookmark), ⌘1 too (its tabs).
+    expect(actionForChord(defaultKeymap, chord('KeyD', 'd'))).toBeUndefined()
+    expect(actionForChord(defaultKeymap, chord('Digit1', '1'))).toBeUndefined()
+    expect(actionForGoKey(defaultKeymap, 'a')).toBe('goAgents')
+    expect(actionForGoKey(defaultKeymap, ',')).toBe('goSettings')
     expect(shortcutLabel(defaultKeymap, 'launcher')).toBe('⌘K')
-    expect(shortcutLabel(defaultKeymap, 'helpChord')).toBe('⌘/')
+    expect(shortcutLabel(defaultKeymap, 'leader')).toBe('⌘;')
     expect(shortcutLabel(defaultKeymap, 'snooze')).toBe('s')
+    expect(shortcutLabel(defaultKeymap, 'goProjects')).toBe('g p')
   })
 
-  it('takes Ctrl for the launcher and the shortcuts only, never with ⌘ or ⌥', () => {
+  it('takes Ctrl for the chords off the Mac, never with ⌘ or ⌥', () => {
     const ctrl = { metaKey: false, ctrlKey: true }
 
     expect(actionForChord(defaultKeymap, chord('KeyK', 'k', ctrl))).toBe('launcher')
-    expect(actionForChord(defaultKeymap, chord('KeyD', 'd', ctrl))).toBeUndefined()
+    expect(actionForChord(defaultKeymap, chord('Semicolon', ';', ctrl))).toBe('leader')
     expect(actionForChord(defaultKeymap, chord('KeyK', 'k', { ctrlKey: true }))).toBeUndefined()
     expect(actionForChord(defaultKeymap, chord('KeyK', 'k', { altKey: true }))).toBeUndefined()
     expect(actionForChord(defaultKeymap, chord('KeyK', 'K', { shiftKey: true }))).toBeUndefined()
@@ -58,14 +65,19 @@ describe('keymap', () => {
     const keymap = resolveKeymap({
       down: 'n',
       done: 'too long',
+      snooze: '3',
       launcher: 'KeyC',
-      doneChord: 'KeyE'
+      leader: 'Quote',
+      goStats: 't'
     })
 
     expect(actionForKey(keymap, 'n')).toBe('down')
     expect(actionForKey(keymap, 'h')).toBe('done')
+    // 1–9 open sessions: never a plain key's.
+    expect(actionForKey(keymap, 's')).toBe('snooze')
     expect(shortcutLabel(keymap, 'launcher')).toBe('⌘K')
-    expect(actionForChord(keymap, chord('KeyE', 'e'))).toBe('doneChord')
+    expect(actionForChord(keymap, chord('Quote', "'"))).toBe('leader')
+    expect(actionForGoKey(keymap, 't')).toBe('goStats')
   })
 
   it('says why a binding cannot be used', () => {
@@ -102,12 +114,20 @@ describe('rebind', () => {
   })
 
   it('swaps chords with chords only', () => {
-    const { overrides, swapped } = rebound(rebind({}, 'doneChord', 'KeyK'))
+    const { overrides, swapped } = rebound(rebind({}, 'leader', 'KeyK'))
 
     expect(swapped).toBe('launcher')
-    expect(overrides).toEqual({ doneChord: 'KeyK', launcher: 'KeyD' })
+    expect(overrides).toEqual({ leader: 'KeyK', launcher: 'Semicolon' })
     // A plain `k` is a different binding: `up` keeps it.
     expect(actionForKey(resolveKeymap(overrides), 'k')).toBe('up')
+  })
+
+  it('swaps tab keys with tab keys only: `s` after `g` is not snooze', () => {
+    const { overrides, swapped } = rebound(rebind({}, 'goAgents', 's'))
+
+    expect(swapped).toBe('goStats')
+    expect(overrides).toEqual({ goAgents: 's', goStats: 'a' })
+    expect(actionForKey(resolveKeymap(overrides), 's')).toBe('snooze')
   })
 
   it('refuses what cannot be bound, changing nothing', () => {
@@ -115,6 +135,7 @@ describe('rebind', () => {
       Rebind.Invalid({ reason: '⌘C belongs to the browser' })
     )
     expect(rebind({}, 'down', 'Tab')).toEqual(Rebind.Invalid({ reason: 'Press a single key' }))
+    expect(rebind({}, 'down', '3')).toEqual(Rebind.Invalid({ reason: '1–9 open the Nth session' }))
   })
 
   it('resets one action, swapping back with whichever action holds its default now', () => {

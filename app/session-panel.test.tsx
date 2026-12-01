@@ -91,7 +91,7 @@ describe('session panel', () => {
     expect(screen.getByText('vltra')).toBeTruthy()
   })
 
-  it("i and ⌘I put the caret in the chat's composer", () => {
+  it("i puts the caret in the chat's composer", () => {
     // A phone pointer: no auto-focus on load, only the keys.
     vi.stubGlobal('matchMedia', () => ({ matches: false }))
     renderPanel(workingRow())
@@ -118,14 +118,9 @@ describe('session panel', () => {
     editor.blur()
     expect(frameDocument.activeElement).not.toBe(editor)
 
-    // ⌘I also from a Vltra field.
-    const field = document.createElement('input')
-
-    document.body.append(field)
-    fireEvent.keyDown(field, { key: 'i', code: 'KeyI', metaKey: true })
-    field.remove()
-
-    expect(frameDocument.activeElement).toBe(editor)
+    // ⌘I stays the browser's (from a field, the leader then `i`: `agents-tab.test`).
+    expect(fireEvent.keyDown(document.body, { key: 'i', code: 'KeyI', metaKey: true })).toBe(true)
+    expect(frameDocument.activeElement).not.toBe(editor)
   })
 
   it('offers Done (phone only; desktop has the card), not Reopen, for a finished run', async () => {
