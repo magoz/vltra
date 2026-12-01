@@ -3,6 +3,7 @@
 import { Data, Option, Predicate, Schema } from 'effect'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { isInstalledApp } from '@/app/installed-app'
 import { VltraActionResult } from '@/app/vltra-action-result'
 import type { VltraActionValue } from '@/app/vltra-action-result'
 import { settled, useVltraActions } from '@/app/vltra-actions'
@@ -21,14 +22,14 @@ import { BrowserSubscription } from '@/lib/services/push/service'
  */
 export type PushSupport = 'supported' | 'install' | 'unsupported'
 
-const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches
-
 const currentSupport = (): PushSupport => {
   if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) {
     return 'supported'
   }
 
-  return /iPhone|iPad|iPod/.test(navigator.userAgent) && !isStandalone() ? 'install' : 'unsupported'
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) && !isInstalledApp()
+    ? 'install'
+    : 'unsupported'
 }
 
 const devicePatterns: ReadonlyArray<readonly [RegExp, string]> = [
@@ -122,7 +123,7 @@ const saveSubscription = async (
   return await settled(
     actions.savePushDevice({
       subscription: decoded.value,
-      label: deviceLabel(navigator.userAgent, isStandalone())
+      label: deviceLabel(navigator.userAgent, isInstalledApp())
     })
   )
 }

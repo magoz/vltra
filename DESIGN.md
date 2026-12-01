@@ -257,7 +257,11 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   Also: `Esc` closes the session, `Enter` opens (on an Agents header: folds it;
   a Projects card opens Agents filtered to it), `↓`/`↑` move (Agents), the arrows move between
   cards (Projects); `⌘K` (launcher) and `⌘/` (keys) work while typing too. Nothing else takes a
-  browser key (`⌘D`, `⌘I`, `⌘1`–`⌘9` are the browser's). No key answers asks: that happens in
+  browser key (`⌘D`, `⌘I`, `⌘1`–`⌘9` are the browser's). The installed app (no browser tabs, so
+  nothing of the browser's to keep) adds `⌘` / `⌃` + a key as the leader then the key, typing or
+  not: `⌘3` the 3rd entry, `⌘J` down, `⌃H` done, `⌃A` Agents. `⌘` leaves the editing and
+  browser keys (`⌘A`, `⌘C`, `⌘P` OpenCode's palette…) and macOS keeps `⌘H`, `⌘N`, `⌘T`, `⌘W`;
+  `⌃` takes every key (its text keys in the chat, `⌃A`, `⌃E`, `⌃K`…, go). In a tab, none of it. No key answers asks: that happens in
   the chat. Every key above can be changed in Settings; Enter, Esc, the arrows and `1`–`9` are
   fixed.
 

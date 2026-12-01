@@ -4,6 +4,7 @@ import {
   actionForKey,
   chordProblem,
   defaultKeymap,
+  isAppChord,
   keyProblem,
   Rebind,
   rebind,
@@ -92,6 +93,44 @@ describe('keymap', () => {
     expect(chordProblem('KeyW')).toBe('⌘W belongs to the browser')
     expect(chordProblem('KeyP')).toBe('⌘P belongs to the browser')
     expect(chordProblem('Digit1')).toBe('Use ⌘ with a letter or punctuation key')
+  })
+})
+
+describe('isAppChord (the installed app)', () => {
+  const mac = true
+
+  it('⌘ or ⌃ + an action key or a digit, as the leader then the key', () => {
+    expect(isAppChord(defaultKeymap, chord('Digit3', '3'), mac)).toBe(true)
+    expect(isAppChord(defaultKeymap, chord('KeyJ', 'j'), mac)).toBe(true)
+    expect(
+      isAppChord(defaultKeymap, chord('Digit3', '3', { metaKey: false, ctrlKey: true }), mac)
+    ).toBe(true)
+    // Not an action's key, both modifiers, or with ⌥.
+    expect(isAppChord(defaultKeymap, chord('KeyE', 'e'), mac)).toBe(false)
+    expect(isAppChord(defaultKeymap, chord('KeyJ', 'j', { ctrlKey: true }), mac)).toBe(false)
+    expect(isAppChord(defaultKeymap, chord('KeyJ', 'j', { altKey: true }), mac)).toBe(false)
+  })
+
+  it("leaves ⌘'s editing and browser keys; ⌃ on the Mac takes them", () => {
+    const ctrl = { metaKey: false, ctrlKey: true }
+
+    // `a` (Agents), `p` (Projects): ⌘A selects all, ⌘P is OpenCode's palette.
+    expect(isAppChord(defaultKeymap, chord('KeyA', 'a'), mac)).toBe(false)
+    expect(isAppChord(defaultKeymap, chord('KeyP', 'p'), mac)).toBe(false)
+    expect(isAppChord(defaultKeymap, chord('KeyA', 'a', ctrl), mac)).toBe(true)
+    expect(isAppChord(defaultKeymap, chord('KeyP', 'p', ctrl), mac)).toBe(true)
+    // Off the Mac, Ctrl is the editing modifier.
+    expect(isAppChord(defaultKeymap, chord('KeyA', 'a', ctrl), false)).toBe(false)
+    expect(isAppChord(defaultKeymap, chord('KeyH', 'h', ctrl), false)).toBe(true)
+  })
+
+  it("keeps Vltra's own chords: the leader, the launcher, the shortcuts", () => {
+    const ctrl = { metaKey: false, ctrlKey: true }
+
+    // `k` is up, but ⌘K / ⌃K open the launcher; ⌃G is the leader.
+    expect(isAppChord(defaultKeymap, chord('KeyK', 'k'), mac)).toBe(false)
+    expect(isAppChord(defaultKeymap, chord('KeyK', 'k', ctrl), mac)).toBe(false)
+    expect(isAppChord(defaultKeymap, chord('KeyG', 'g', ctrl), mac)).toBe(false)
   })
 })
 

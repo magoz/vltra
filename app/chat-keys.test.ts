@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { forwardChatKeys } from '@/app/chat-keys'
 import { awaitNextKey, clearAwaitedKey } from '@/app/leader-keys'
 import { defaultKeymap } from '@/lib/data/vltra/keymap'
@@ -207,6 +207,27 @@ describe('forwardChatKeys', () => {
     // ⌘P stays OpenCode's.
     chatFrame.press('p', textarea, { code: 'KeyP', metaKey: true })
     expect(opencode).toEqual(['KeyP'])
+  })
+
+  it('in the installed app, gives Vltra ⌘ + digits and action keys even while typing', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(display-mode: standalone)'
+    }))
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+
+    const textarea = chatFrame.frameDocument.querySelector('textarea')
+
+    if (textarea === null) throw new Error('missing fixture')
+
+    chatFrame.press('2', textarea, { code: 'Digit2', metaKey: true })
+    chatFrame.press('j', textarea, { code: 'KeyJ', metaKey: true })
+    // ⌘A selects all in the chat.
+    chatFrame.press('a', textarea, { code: 'KeyA', metaKey: true })
+
+    expect(chatFrame.vltra).toEqual(['2', 'j'])
+    expect(chatFrame.chat).toEqual(['2', 'a'])
   })
 
   it('gives Vltra the leader (⌘G) even while typing', () => {

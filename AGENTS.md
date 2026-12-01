@@ -276,7 +276,13 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   chord, marks the next key claimed so `useKeys` runs it as if not typing, and a window listener
   swallows it after (never typed); Escape cancels; 1.5 s timeout; no hint popup; the pending key
   is module state, which `forwardChatKeys` reads to hand the chat's next key over. It takes
-  Chrome's find next on the page (`⌘⇧G` stays). Ignored with modifiers and in dialogs. A session
+  Chrome's find next on the page (`⌘⇧G` stays). Ignored with modifiers and in dialogs. In the
+  installed app only (`installed-app.ts`: `display-mode: standalone` or
+  `window-controls-overlay`, read at each key; never in a tab), `⌘` / `⌃` + a key is the leader
+  then the key, typing or not, digits too (no browser tabs there): `isAppChord` in `keymap.ts`,
+  claimed by `useLeaderKeys`, taken from the chat by `forwardChatKeys`; on the Mac `⌃` takes every
+  key (macOS's `⌃` text keys in the chat go), `⌘` (`Ctrl` elsewhere) leaves the reserved ones
+  (`⌘A`, `⌘P`…); `⌘K`, `⌘/`, the leader keep theirs. A session
   opened from the keyboard keeps the focus in Vltra (`keyboard-focus.ts`, `holdFocusFromKeyboard`
   in the session panel: a key within 1 s before, no click since, focus not in the chat; Vltra's
   auto-focus skips it and, as OpenCode focuses its composer on every session change and pulls

@@ -663,6 +663,49 @@ describe('tabs', () => {
     expect(document.activeElement).toBe(frame)
   })
 
+  it('in the installed app, Ctrl (⌘ / ⌃ on the Mac) + a key works as the leader then the key', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(display-mode: standalone)'
+    }))
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+
+    const { live, calls } = renderAgents({ session: 'ses_done_new' })
+    const field = document.createElement('textarea')
+
+    document.body.append(field)
+    onTestFinished(() => field.remove())
+
+    // Typing, no leader: Ctrl+H is done, and the next opens.
+    expect(fireEvent.keyDown(field, { key: 'h', code: 'KeyH', ctrlKey: true })).toBe(false)
+    await waitFor(() =>
+      expect(calls()).toEqual([{ action: 'markHandled', input: { sessionID: 'ses_done_new' } }])
+    )
+    expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_done_old'))
+
+    // No browser tabs in the app: Ctrl+1 is the first session.
+    expect(fireEvent.keyDown(field, { key: '1', code: 'Digit1', ctrlKey: true })).toBe(false)
+    expect(testLocation()).toBe('/?session=ses_wait_new')
+
+    // Ctrl+A stays select all (off the Mac, Ctrl edits): Agents is `a` or ⌘G a there.
+    expect(fireEvent.keyDown(field, { key: 'a', code: 'KeyA', ctrlKey: true })).toBe(true)
+  })
+
+  it('in a browser tab, Ctrl + a key stays the browser’s', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+
+    const { calls } = renderAgents({ session: 'ses_done_new' })
+
+    expect(fireEvent.keyDown(document.body, { key: '1', code: 'Digit1', ctrlKey: true })).toBe(true)
+    expect(fireEvent.keyDown(document.body, { key: 'h', code: 'KeyH', ctrlKey: true })).toBe(true)
+    expect(testLocation()).toBe('/?session=ses_done_new')
+    expect(calls()).toEqual([])
+  })
+
   it('the leader waits 1.5s for its key', () => {
     vi.useFakeTimers({ toFake: ['Date'], now })
     onTestFinished(() => {

@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { autoFocusComposer } from '@/app/chat-composer'
 import { isHelpKey, isLauncherKey, isLeaderKey } from '@/app/command-keys'
+import { isInstalledApp, isMac } from '@/app/installed-app'
 import { awaitedKey } from '@/app/leader-keys'
 import { useKeymap } from '@/app/use-settings'
+import { isAppChord } from '@/lib/data/vltra/keymap'
 import type { Keymap } from '@/lib/data/vltra/keymap'
 
 /** Typing in a field of the chat (OpenCode's composer, a search box). */
@@ -30,11 +32,14 @@ const scrollKeys: ReadonlyArray<string> = [
 
 /**
  * Vltra's chords, which win even while typing in the chat: the leader (`⌘G` by default, then any
- * Vltra key), the launcher's (`⌘K`; OpenCode's palette stays on `⌘P` / `⌘⇧P`) and the shortcuts'
- * (`⌘/`).
+ * Vltra key), the launcher's (`⌘K`; OpenCode's palette stays on `⌘P` / `⌘⇧P`), the shortcuts'
+ * (`⌘/`), and in the installed app `⌘` / `⌃` + a Vltra key (`isAppChord`).
  */
 const isVltraChord = (event: KeyboardEvent, keymap: Keymap) =>
-  isLeaderKey(event, keymap) || isLauncherKey(event, keymap) || isHelpKey(event, keymap)
+  isLeaderKey(event, keymap) ||
+  isLauncherKey(event, keymap) ||
+  isHelpKey(event, keymap) ||
+  (isInstalledApp() && isAppChord(keymap, event, isMac()))
 
 /**
  * `⌘1`–`⌘9` / `Ctrl+1`–`Ctrl+9`: the browser's tabs. OpenCode binds them to its own tab strip,
@@ -111,7 +116,8 @@ export function forwardChatKeys(
   if (frameWindow === null || frameDocument === null) return undefined
 
   const onKey = (event: KeyboardEvent) => {
-    if (isBrowserTabKey(event)) {
+    // In the installed app there are no browser tabs: the digits are Vltra's (`isVltraChord`).
+    if (!isInstalledApp() && isBrowserTabKey(event)) {
       event.stopImmediatePropagation()
 
       return

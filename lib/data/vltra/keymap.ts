@@ -215,6 +215,26 @@ const chordMatches = (event: ChordEvent, code: string): boolean => {
 export const actionForChord = (keymap: Keymap, event: ChordEvent): ChordAction | undefined =>
   chordActions.find(action => chordMatches(event, keymap.chords[action]))
 
+/**
+ * In the installed app (no browser tabs there), `⌘` or `⌃` + a key does what the leader then the
+ * key does, typing or not: an action's key or `1`–`9`. `mac`: there `⌃` is free, so it takes every
+ * key, while `⌘` (`Ctrl` elsewhere), the editing modifier, leaves the browser's and the editor's
+ * (`reservedChords`: `⌘A`, `⌘C`, `⌘P`…). Vltra's own chords (the leader, `⌘K`, `⌘/`) keep theirs.
+ */
+export const isAppChord = (keymap: Keymap, event: ChordEvent, mac: boolean): boolean => {
+  if (event.metaKey === event.ctrlKey || event.altKey) return false
+
+  if (actionForChord(keymap, event) !== undefined) return false
+
+  if (actionForKey(keymap, event.key) === undefined && sessionDigit(event.key) === undefined) {
+    return false
+  }
+
+  const editing = event.metaKey || !mac
+
+  return !editing || !reservedChords.includes(event.code)
+}
+
 /** A chord as it reads: `⌘K`, `⌘/`, `⌘G`. */
 const chordLabel = (code: string) => `⌘${(chordChar(code) ?? code).toUpperCase()}`
 

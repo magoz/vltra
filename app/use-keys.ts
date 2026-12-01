@@ -66,12 +66,19 @@ export function useKeys(bindings: KeyBindings) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+      const claimed = isClaimed(event)
+
+      // With a modifier only as the installed app's chord, which the leader's listener claims.
+      if (
+        event.defaultPrevented ||
+        (!claimed && (event.metaKey || event.ctrlKey || event.altKey))
+      ) {
+        return
+      }
 
       if (inDialog(event.target)) return
 
       const { bindings, keymap } = latest.current
-      const claimed = isClaimed(event)
       const name = fixedKey(event.key) ?? actionForKey(keymap, event.key)
       const index = sessionDigit(event.key)
 

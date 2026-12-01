@@ -1,5 +1,6 @@
 'use client'
 
+import { isInstalledApp, isMac } from '@/app/installed-app'
 import { useKeymap } from '@/app/use-settings'
 import type { VltraScreen } from '@/app/vltra-href'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -125,6 +126,8 @@ export function ShortcutsDialog({
 }) {
   const keymap = useKeymap()
   const hints = keyHints(screen, keymap)
+  // Read once open, in the browser: the installed app's chords (`isAppChord`).
+  const installed = open && isInstalledApp()
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -132,6 +135,13 @@ export function ShortcutsDialog({
         <DialogTitle>Keys · {tabNames[screen]}</DialogTitle>
         <p className="text-muted-foreground text-xs">
           While typing, <kbd className="text-foreground font-mono">{leaderLabel(keymap)}</kbd> first
+          {installed ? (
+            <>
+              , or hold{' '}
+              <kbd className="text-foreground font-mono">{isMac() ? '⌘ or ⌃' : 'Ctrl'}</kbd> with
+              the key (the app)
+            </>
+          ) : null}
         </p>
         <HintList label="Keys" hints={hints.keys} />
         <h3 className="text-muted-foreground border-t pt-3 text-xs">Also</h3>
