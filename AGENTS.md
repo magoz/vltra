@@ -313,8 +313,10 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   frame's window replays each key on Vltra's document unless the chat owns it: typing, its
   overlays, scroll keys, `Enter` on a control; `⌘K`, `⌘/` and the `⌘` chords are always Vltra's,
   `⌘P` OpenCode's, `⌘1`–`⌘9` / `Ctrl+1`–`Ctrl+9` kept from OpenCode's tab strip and left to
-  the browser (`isBrowserTabKey`); `Escape` goes to the chat
-  first and an unused one moves focus to Vltra, where the next closes the session). Every
+  the browser (`isBrowserTabKey`); an `Escape` that would stop the session (in the composer or
+  with nothing focused, no overlay of OpenCode's open, not composing: `isStopEscape`; OpenCode's
+  `prompt.stop` is `escape,ctrl+g`) never reaches it and leaves the chat instead; other `Escape`s
+  go to the chat first and an unused one moves focus to Vltra, where the next closes the session). Every
   session opened leaves a tab in OpenCode's own tab strip (browser localStorage; its server knows
   nothing of tabs), so done sessions leave it (`useCloseDoneTabs` in `chat-tabs.ts`): once the chat
   loads and whenever the done set changes, Vltra sends OpenCode's internal
