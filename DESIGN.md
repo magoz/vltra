@@ -224,8 +224,8 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
     list above keeps the rest.
   The selected session is open in the rest of the page: its chat. Nothing selected: a quiet empty
   state. Handling the open session opens the next needs-me session, so triage is `h`, `h`, `h`.
-  The list marks the open session only; `j`/`k` show a cursor until another session opens, so
-  nothing else ever looks selected. No drag and drop, no "handle all".
+  The list marks the open session only; `j`/`k` open the next or previous one (from the
+  keyboard the focus stays in the list), stopping on the docked headers, where `Enter` folds. No drag and drop, no "handle all".
 - **Projects = a grid of project cards** (2–3 columns desktop, 1 on the phone), ordered by
   latest activity, "Other" (sessions outside any repository, each showing its directory)
   last. Card header: name + counts; clicking it opens Agents filtered to that project. Inside,
@@ -249,11 +249,11 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   focuses it too, and Vltra takes the focus back after a key). The keys: `1`–`9` open the Nth session of Agents' list (as it shows,
   filtered) from any tab; `a` / `p` / `t` / `,` the tabs; `h` done (undo: the toast's button, no
   key), `s` snooze, `i` puts the caret in the chat's composer, `n` new, `/` the project filter,
-  `?` the keys. Agents: `j`/`k` move through the list, then the docked headers and the open
-  section's rows; `h` takes the cursor's session first, and the next needs-me session opens.
+  `?` the keys. Agents: `j`/`k` open the next or previous session through the list, then the
+  docked headers and the open section's rows; `h` the open one, and the next needs-me opens.
   Projects: `j`/`k` within a card. Esc after the leader cancels, a key that means nothing is
   swallowed (never typed), and it waits 1.5 s (OpenCode's and GitHub's timeout); no hint popup.
-  Also: `Esc` closes the session, `Enter` opens (Agents' cursor; on a header: folds it;
+  Also: `Esc` closes the session, `Enter` opens (on an Agents header: folds it;
   a Projects card opens Agents filtered to it), `↓`/`↑` move (Agents), the arrows move between
   cards (Projects); `⌘K` (launcher) and `⌘/` (keys) work while typing too. Nothing else takes a
   browser key (`⌘D`, `⌘I`, `⌘1`–`⌘9` are the browser's). No key answers asks: that happens in

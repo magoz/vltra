@@ -159,9 +159,9 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   in list order (`nextNeedsMe`: the one after it, else the one before), or the empty state.
   Snoozing works the same way (the picker, `snooze-dialog.tsx`, snoozes through Agents' own
   `HandledProvider`, so the next opens); DESIGN.md "Snooze". The sidebar marks the open session
-  only (tint and left edge); `j`/`k` add a cursor (outline) through the rows, the docked headers
-  and the open section's rows, which any change of the open session spends (`Cursor.under`), so
-  a session that leaves the list (it works again) leaves nothing marked. Phone: the list full
+  (tint and left edge); `j`/`k` open the next or previous session through the rows, the docked
+  headers and the open section's rows; on a header they leave a cursor (outline) instead, which
+  any change of the open session spends (`Cursor.under`), and `Enter` folds it. Phone: the list full
   width, its sections after it; a session opens full screen (the pane becomes `fixed inset-0`),
   its back button returns to the list.
 - **Projects**: cards (`buildProjectCards`) by latest activity, "Other" last, 1 / 2 / 3 columns.
@@ -291,11 +291,10 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   Vltra field or dialog has focus), `h` on Projects and Stats marks the open finished session
   done (`useDoneKey` in `session-panel.tsx`; Agents binds its own), `Escape` closes
   the session (the palette closes itself). `⌘1`–`⌘9`, `⌘D`, `⌘I` are the browser's: no other
-  chords (`command-keys.ts`: leader, launcher, shortcuts). Agents: `j`/`k` (`↓`/`↑`) through
-  the list, the docked headers and the open section's rows, `Enter` opens the focused session on
-  the right (on a header: folds it), `h` handled (the cursor's finished session, else the open
-  one; the next opens when it needed me), `s` snooze, `/` filter; no cursor until `j`/`k`, which
-  start from the open session's row. No key answers asks: they are answered in the chat.
+  chords (`command-keys.ts`: leader, launcher, shortcuts). Agents: `j`/`k` (`↓`/`↑`) open the
+  next or previous session from the open one, through the list, the docked headers (a cursor
+  there; `Enter` folds) and the open section's rows; `h` handled (the open session; the next
+  opens when it needed me), `s` snooze, `/` filter. No key answers asks: they are answered in the chat.
   Projects: arrows between cards (up/down by grid row), `j`/`k` within a card (fold rows when
   open), `Enter` opens the focused session, else Agents filtered to the card.
 - The open session lives in the URL (`?session=<id>`, kept across tabs), next to the tab from

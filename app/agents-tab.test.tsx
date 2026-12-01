@@ -690,17 +690,18 @@ describe('tabs', () => {
 })
 
 describe('keyboard', () => {
-  it('j / k go on into the docked headers; Enter folds one, then j reaches its rows', () => {
+  it('j / k go on into the docked headers; Enter folds one, then j opens its rows', () => {
     const { live } = renderAgents()
 
     for (const _ of [1, 2, 3, 4]) press('j')
 
-    expect(cursorID()).toBe('ses_done_old')
+    expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_done_old'))
 
     press('j')
 
     expect(toggle('Working').getAttribute('data-cursor')).toBe('true')
-    expect(anyCursorID()).toBeUndefined()
+    // The session stays open under the header.
+    expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_done_old'))
 
     press('Enter')
 
@@ -708,11 +709,14 @@ describe('keyboard', () => {
 
     press('j')
 
-    expect(anyCursorID()).toBe('ses_retry')
-
-    press('Enter')
-
     expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_retry'))
+    expect(anyCursorID()).toBeUndefined()
+
+    // Back up through the header onto the list.
+    press('k')
+    expect(toggle('Working').getAttribute('data-cursor')).toBe('true')
+    press('k')
+    expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_done_old'))
   })
 
   it('ignores the keys while typing (but after the leader) and with modifiers', () => {
@@ -733,25 +737,22 @@ describe('keyboard', () => {
     }
   })
 
-  it('j / k move a cursor, Enter opens on the right (the cursor gives way), Escape clears', () => {
+  it('j / k open the sessions as they move, from the open one; Escape closes', () => {
     const { live } = renderAgents()
 
-    // Nothing is marked until the keys move.
     expect(cursorID()).toBeUndefined()
 
     press('j')
-    expect(cursorID()).toBe('ses_wait_new')
+    expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_wait_new'))
 
     press('ArrowDown')
     press('j')
     press('j')
     press('k')
-    expect(cursorID()).toBe('ses_done_new')
-
-    press('Enter')
 
     expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_done_new'))
-    // Only the open session is marked now.
+    expect(testLocation()).toBe('/?session=ses_done_new')
+    // Only the open session is marked.
     expect(cursorID()).toBeUndefined()
     expect(row('ses_done_new').querySelector('[data-selected="true"]')).not.toBeNull()
 
@@ -760,6 +761,11 @@ describe('keyboard', () => {
     expect(iframe()).toBeNull()
     expect(within(pane()).getByText('Pick a session on the left')).toBeTruthy()
     expect(testLocation()).toBe('/')
+
+    // From a session opened with a click, the keys go on from it.
+    open('Wait old')
+    press('j')
+    expect(testLocation()).toBe('/?session=ses_done_new')
   })
 
   it('h marks the focused finished session handled and opens the next', async () => {
@@ -783,16 +789,11 @@ describe('keyboard', () => {
     )
   })
 
-  it('h handles the open session when the focused row is blocked', async () => {
+  it('h handles the open session when the cursor is on a header', async () => {
     const { live, calls } = renderAgents({ session: 'ses_done_old' })
 
-    // Only the open session is marked; the keys start from it.
-    expect(cursorID()).toBeUndefined()
-
-    press('k')
-    press('k')
-    press('k')
-    expect(cursorID()).toBe('ses_wait_new')
+    press('j')
+    expect(toggle('Working').getAttribute('data-cursor')).toBe('true')
 
     press('h')
 

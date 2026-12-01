@@ -113,9 +113,7 @@ describe('keyboard shortcuts (Settings)', () => {
     pressKey('a')
     expect(testLocation()).toBe('/')
     pressKey('n')
-    expect(
-      document.querySelector('main li[data-cursor="true"]')?.getAttribute('data-session')
-    ).toBe('ses_wait_new')
+    expect(testLocation()).toBe('/?session=ses_wait_new')
     pressKey('j')
     expect(await screen.findByRole('dialog')).toBeTruthy()
   })

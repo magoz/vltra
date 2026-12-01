@@ -40,9 +40,8 @@ const entriesOf = (list: AgentsList, open: AgentsSection | undefined): ReadonlyA
 ]
 
 /**
- * Keyboard focus from `j` / `k`: the entry's key, where it was in case it leaves, and the open
- * session it was moved under. Opening another session spends it, so the list marks the open
- * session and, only while the keys are in use, this cursor.
+ * `j` / `k` on a docked header (a row opens instead): the entry's key, where it was in case it
+ * leaves, and the open session it was moved under. Opening another session spends it.
  */
 type Cursor = { readonly key: string; readonly index: number; readonly under: string | undefined }
 
@@ -163,13 +162,22 @@ function Agents() {
     [flow]
   )
 
-  /** `j` / `k`: from the cursor, else from the open session's row, else onto the first entry. */
+  /**
+   * `j` / `k`: from the cursor (a header), else from the open session's row, else onto the first
+   * entry. A row opens (its chat on the right; from the keyboard, the focus stays here); a header
+   * takes the cursor, `Enter` folds it.
+   */
   const move = (delta: 1 | -1) => {
     const from = index >= 0 ? index : entries.findIndex(entry => entry.key === selected)
     const to = from < 0 ? 0 : Math.max(0, Math.min(from + delta, entries.length - 1))
     const entry = entries[to]
 
-    if (entry !== undefined) setMoved({ key: entry.key, index: to, under: selected })
+    if (entry?.kind === 'row') {
+      setMoved(undefined)
+      selection.select(entry.item.row.id)
+    } else if (entry !== undefined) {
+      setMoved({ key: entry.key, index: to, under: selected })
+    }
   }
 
   const handledKey = () => {
@@ -261,10 +269,11 @@ function Agents() {
  * ("Provisioning"); the sessions that need me, without a heading (blocked, newest first, badged;
  * then finished, newest first, with Done; asks are answered in the chat); then, docked at its foot,
  * Working, Snoozed and Done (`agents-sections.tsx`), one open at a time. Handling the open session
- * opens the next one that needs me. The list marks the open session only; `j` / `k` add a cursor
- * (through the rows, the docked headers and the open section's rows) until another session opens.
- * Phone: the list; a session opens full screen. Keys (after the leader, but `↓`/`↑` and `Enter`):
- * `j`/`k` (`↓`/`↑`) move, `Enter` opens (on a header: folds it), `h` done (the cursor's finished session, else the open one; the next opens),
+ * opens the next one that needs me. The list marks the open session; `j` / `k` open the next or
+ * previous one (through the rows, the docked headers, where a cursor stops, and the open
+ * section's rows). Phone: the list; a session opens full screen. Keys (while typing, after the
+ * leader): `j`/`k` (`↓`/`↑`) move, `Enter` opens (on a header: folds it), `h` done (the open
+ * session; the next opens),
  * `s` snooze (the same session: the picker, then the next opens), `/` the filter (the shell adds
  * the tabs and `Escape` closes).
  */
