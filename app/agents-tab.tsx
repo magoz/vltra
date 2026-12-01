@@ -178,13 +178,10 @@ function Agents() {
   )
 
   /**
-   * `j` / `k`: from the cursor (a header), else from the open session's row, else onto the first
-   * entry. A row opens (its chat on the right; from the keyboard, the focus stays here); a header
-   * takes the cursor, `Enter` folds it.
+   * The keys onto the `to`th entry, as the sidebar shows them: a row opens (its chat on the right;
+   * from the keyboard, the focus stays here); a header takes the cursor, `Enter` folds it.
    */
-  const move = (delta: 1 | -1) => {
-    const from = index >= 0 ? index : entries.findIndex(entry => entry.key === current)
-    const to = from < 0 ? 0 : Math.max(0, Math.min(from + delta, entries.length - 1))
+  const goTo = (to: number) => {
     const entry = entries[to]
 
     if (entry?.kind === 'row') {
@@ -199,6 +196,13 @@ function Agents() {
     } else if (entry !== undefined) {
       setMoved({ key: entry.key, index: to, under: current })
     }
+  }
+
+  /** `j` / `k`: from the cursor (a header), else from the open session's row, else the first. */
+  const move = (delta: 1 | -1) => {
+    const from = index >= 0 ? index : entries.findIndex(entry => entry.key === current)
+
+    goTo(from < 0 ? 0 : Math.max(0, Math.min(from + delta, entries.length - 1)))
   }
 
   const handledKey = () => {
@@ -220,6 +224,8 @@ function Agents() {
       if (focused?.kind === 'row') selection.select(focused.item.row.id)
       else if (focused?.kind === 'section') toggle(focused.section)
     },
+    // `1`–`9`: the Nth entry as the sidebar shows it, headers and the open section's rows too.
+    session: goTo,
     done: handledKey,
     filter: () => filterRef.current?.open()
   })

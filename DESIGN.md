@@ -246,8 +246,9 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   most non-US layouts; `⌘G` costs only Chrome's find next on this page, which pages may take).
   A session opened from the keyboard leaves the focus in the list, so triage stays on the keys
   (`3`, `h`, `j`, Enter); one opened with a click puts the caret in its composer (OpenCode
-  focuses it too, and Vltra takes the focus back after a key). The keys: `1`–`9` open the Nth session of Agents' list (as it shows,
-  filtered) from any tab; `a` / `p` / `t` / `,` the tabs; `h` done (undo: the toast's button, no
+  focuses it too, and Vltra takes the focus back after a key). The keys: `1`–`9` jump to the Nth entry of Agents' sidebar as
+  it shows (the headers and an open section's rows count, as `j`/`k` step; from another tab, the
+  Nth session that needs you); `a` / `p` / `t` / `,` the tabs; `h` done (undo: the toast's button, no
   key), `s` snooze, `i` puts the caret in the chat's composer, `n` new, `/` the project filter,
   `?` the keys. Agents: `j`/`k` open the next or previous session through the list, then the
   docked headers and the open section's rows; `h` the open one, and the next needs-me opens.

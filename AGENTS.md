@@ -282,8 +282,9 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   auto-focus skips it and, as OpenCode focuses its composer on every session change and pulls
   the focus into the same-origin frame, the focus goes back; until a click, `i` or 10 s), so the
   next key stays Vltra's; one opened with a click gets the caret. Shell: `a` / `p` / `t` / `,`
-  the tabs (`goAgents`…), `1`–`9` the Nth session of Agents' list
-  as it shows (filtered; from another tab, unfiltered in Agents), `n` the launcher (also `⌘K` /
+  the tabs (`goAgents`…), `1`–`9` on Agents the Nth entry its
+  sidebar shows, as `j`/`k` step (rows, the docked headers, the open section's rows; Agents
+  binds it), from another tab the Nth session that needs you (unfiltered, opened in Agents), `n` the launcher (also `⌘K` /
   `Ctrl+K`, `isLauncherKey`, its own listener), `?` the tab's keys (also `⌘/`, `isHelpKey`;
   `shortcuts-dialog.tsx`, `keyHints`: the keys, then the others; also the header's
   `?`; no hints line), `i` puts the caret in the chat's composer (`useInsertKeys`;

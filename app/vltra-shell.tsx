@@ -187,18 +187,16 @@ export function VltraShell({
     goProjects: screen === 'projects' ? undefined : () => nav.show('projects'),
     goStats: screen === 'stats' ? undefined : () => nav.show('stats'),
     goSettings: screen === 'settings' ? undefined : () => nav.show('settings'),
-    session: index => {
-      // Agents' list as it shows: filtered there; from another tab, Agents opens unfiltered.
-      const item = needsYouList(view, now, screen === 'agents' ? nav.project : undefined)[index]
+    // From another tab, the Nth session that needs you opens in Agents (unfiltered); Agents binds
+    // its own, counting everything its sidebar shows.
+    session:
+      screen === 'agents'
+        ? undefined
+        : index => {
+            const item = needsYouList(view, now)[index]
 
-      if (item === undefined) return
-
-      if (screen === 'agents') {
-        selection.select(item.row.id)
-      } else {
-        nav.openSession(item.row.id)
-      }
-    },
+            if (item !== undefined) nav.openSession(item.row.id)
+          },
     Escape: selected === undefined ? undefined : selection.close
   })
 

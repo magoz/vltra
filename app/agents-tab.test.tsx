@@ -586,6 +586,19 @@ describe('tabs', () => {
     expect(testLocation()).toBe('/')
   })
 
+  it('on Agents, 1–9 count everything the sidebar shows: the headers and an open section too', () => {
+    const { live } = renderAgents()
+
+    plain('5')
+    expect(toggle('Working').getAttribute('data-cursor')).toBe('true')
+    expect(iframe()).toBeNull()
+
+    plain('Enter')
+    plain('6')
+    expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_retry'))
+    expect(toggle('Working').getAttribute('data-cursor')).toBe('false')
+  })
+
   it('the digits count the list as it shows, filtered', () => {
     renderAgents({ project: 'prj_box' })
 
