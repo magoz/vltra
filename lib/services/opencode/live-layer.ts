@@ -10,7 +10,18 @@ import {
 import type { OpenCodeClient } from '@opencode/client/effect'
 import { Service } from '@opencode/client/effect/service'
 import type { Endpoint } from '@opencode/client/effect/service'
-import { Data, DateTime, Duration, Effect, Layer, Option, Predicate, Schema, Stream } from 'effect'
+import {
+  Cause,
+  Data,
+  DateTime,
+  Duration,
+  Effect,
+  Layer,
+  Option,
+  Predicate,
+  Schema,
+  Stream
+} from 'effect'
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/unstable/http'
 import type { OpenCodeSnapshot } from '@/lib/data/vltra/model'
 import type {
@@ -69,6 +80,12 @@ const transcriptEntries = 60
 const logTimeout = Duration.seconds(60)
 
 /**
+ * `session.stats` scans every message in its range: tens of seconds for a month while OpenCode
+ * is busy. The Stats tab reads in the background, keeping the last numbers meanwhile.
+ */
+const statsTimeout = Duration.seconds(60)
+
+/**
  * `worktree.create` answers once the checkout is provisioned: the dotfiles plugin bounds its CLI
  * at 30 minutes, so Vltra waits a little longer.
  */
@@ -77,7 +94,17 @@ const createWorktreeTimeout = Duration.minutes(35)
 /** `worktree.remove`: the plugin bounds planning and retirement at 5 + 15 minutes. */
 const removeWorktreeTimeout = Duration.minutes(21)
 
-const errorMessage = (cause: unknown) => (Predicate.isError(cause) ? cause.message : String(cause))
+/**
+ * `OpenCodeRequestError`'s message. Effect's `TimeoutError` carries `message: undefined`, which
+ * would fail the error's own schema and turn a slow call into a defect.
+ */
+export const errorMessage = (cause: unknown): string => {
+  if (Cause.isTimeoutError(cause)) return 'Timed out'
+
+  return Predicate.isError(cause) && Predicate.isString(cause.message)
+    ? cause.message
+    : String(cause)
+}
 
 const request =
   (operation: string) =>
@@ -589,7 +616,7 @@ const makeConnection = (
 
           const stats = yield* client.session
             .stats({ from, to, project, timezone, tools })
-            .pipe(refusable('session.stats'))
+            .pipe(refusable('session.stats', statsTimeout))
 
           return toSessionStats(stats)
         }),
