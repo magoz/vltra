@@ -2,7 +2,7 @@
 // bound to, kept as the user's overrides of the defaults in the settings file, so every device
 // gets them. Two kinds: plain keys, read by the character they type (`event.key`: `j`, `?`), and
 // `⌘` chords, read by the physical key (`event.code`: `KeyK`), since Option and some layouts
-// change the character. Escape, Enter, the arrows, `⌘1`–`⌘9` and `⌘⌥1`–`⌘⌥4` are fixed. Pure.
+// change the character. Escape, Enter, the arrows and `⌘⌥1`–`⌘⌥9` are fixed. Pure.
 
 import { Data } from 'effect'
 
@@ -128,7 +128,7 @@ export const chordChar = (code: string): string | undefined => {
 
 /**
  * `⌘` keys Vltra leaves alone: the browser's (copy, paste, find, tabs, windows, reload, address
- * bar, select all, undo) and OpenCode's palette (`⌘P`). Digits are fixed (`⌘1`–`⌘9`).
+ * bar, select all, undo) and OpenCode's palette (`⌘P`). Digits are the browser's tabs (`⌘1`–`⌘9`).
  */
 const reservedChords: ReadonlyArray<string> = [
   'KeyA',

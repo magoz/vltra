@@ -207,7 +207,6 @@ export function VltraShell({
 
   useCommandKeys(
     CommandKey.$match({
-      Tab: ({ screen: target }) => nav.show(target),
       Session: ({ index }) => {
         // Agents' list as it shows: filtered there; from another tab, Agents opens unfiltered.
         const item = needsYouList(view, now, screen === 'agents' ? nav.project : undefined)[index]

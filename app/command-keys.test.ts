@@ -20,36 +20,34 @@ const chord = (code: string, mods: { shift?: boolean; ctrl?: boolean; alt?: bool
 })
 
 describe('commandKey', () => {
-  it('⌘1–⌘9 pick the Nth session', () => {
-    expect(commandKey(chord('Digit1'))).toEqual(CommandKey.Session({ index: 0 }))
-    expect(commandKey(chord('Digit9'))).toEqual(CommandKey.Session({ index: 8 }))
+  it('⌘⌥1–⌘⌥9 pick the Nth session, by physical key whatever the layout prints', () => {
+    expect(commandKey(chord('Digit1', { alt: true }))).toEqual(CommandKey.Session({ index: 0 }))
+    expect(commandKey(chord('Digit9', { alt: true }))).toEqual(CommandKey.Session({ index: 8 }))
+    expect(commandKey(chord('Digit0', { alt: true }))).toBeUndefined()
   })
 
-  it('Ctrl+1–Ctrl+9 pick the Nth session too, and nothing else', () => {
+  it('leaves ⌘1–⌘9 and Ctrl+1–Ctrl+9 to the browser (its tabs)', () => {
     const ctrl = (code: string, mods: { shift?: boolean; alt?: boolean } = {}) => ({
       ...chord(code, { ...mods, ctrl: true }),
       metaKey: false
     })
 
-    expect(commandKey(ctrl('Digit1'))).toEqual(CommandKey.Session({ index: 0 }))
-    expect(commandKey(ctrl('Digit9'))).toEqual(CommandKey.Session({ index: 8 }))
-    expect(commandKey(ctrl('Digit0'))).toBeUndefined()
-    expect(commandKey(ctrl('Digit1', { alt: true }))).toBeUndefined()
-    expect(commandKey(ctrl('Digit1', { shift: true }))).toBeUndefined()
-    expect(commandKey(ctrl('KeyD'))).toBeUndefined()
-    expect(commandKey(ctrl('KeyI'))).toBeUndefined()
+    expect(commandKey(chord('Digit1'))).toBeUndefined()
+    expect(commandKey(chord('Digit9'))).toBeUndefined()
+    expect(commandKey(ctrl('Digit1'))).toBeUndefined()
+    expect(commandKey(ctrl('Digit9'))).toBeUndefined()
   })
 
-  it('⌘⌥1–⌘⌥4 pick a tab, by physical key whatever the layout prints', () => {
-    expect(commandKey(chord('Digit1', { alt: true }))).toEqual(CommandKey.Tab({ screen: 'agents' }))
-    expect(commandKey(chord('Digit2', { alt: true }))).toEqual(
-      CommandKey.Tab({ screen: 'projects' })
-    )
-    expect(commandKey(chord('Digit3', { alt: true }))).toEqual(CommandKey.Tab({ screen: 'stats' }))
-    expect(commandKey(chord('Digit4', { alt: true }))).toEqual(
-      CommandKey.Tab({ screen: 'settings' })
-    )
-    expect(commandKey(chord('Digit5', { alt: true }))).toBeUndefined()
+  it('Ctrl+Alt+1–9 pick the Nth session off the Mac, and nothing else', () => {
+    const ctrlAlt = (code: string, mods: { shift?: boolean } = {}) => ({
+      ...chord(code, { ...mods, ctrl: true, alt: true }),
+      metaKey: false
+    })
+
+    expect(commandKey(ctrlAlt('Digit1'))).toEqual(CommandKey.Session({ index: 0 }))
+    expect(commandKey(ctrlAlt('Digit9'))).toEqual(CommandKey.Session({ index: 8 }))
+    expect(commandKey(ctrlAlt('Digit1', { shift: true }))).toBeUndefined()
+    expect(commandKey(ctrlAlt('KeyD'))).toBeUndefined()
   })
 
   it('⌘D marks the open session done (not ⌘⌥D, the macOS Dock toggle)', () => {

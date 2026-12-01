@@ -275,8 +275,9 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   `isLauncherKey`, its own listener, also while typing),
   `?` / `⌘/` (`isHelpKey`, also while typing) the tab's keys (`shortcuts-dialog.tsx`,
   `keyHints`; also the header's `?`; no hints line),
-  `Escape` closes the session (the palette closes itself). `⌘1`–`⌘9` (or `Ctrl+1`–`Ctrl+9`) open the Nth session
-  of Agents' list as it shows (filtered; from another tab, unfiltered in Agents) and `⌘⌥1`–`⌘⌥4` pick a tab,
+  `Escape` closes the session (the palette closes itself). `⌘⌥1`–`⌘⌥9` (or `Ctrl+Alt+1`–`9`) open the Nth session
+  of Agents' list as it shows (filtered; from another tab, unfiltered in Agents); `⌘1`–`⌘9` and
+  `Ctrl+1`–`9` are left to the browser (its tabs), so no tab chords,
   `⌘I` / `i` put the caret in the chat's composer (`useInsertKeys`; `chat-composer.ts`, which also
   focuses it once when a chat loads, on a fine pointer, unless a Vltra field or dialog has focus),
   `⌘D` marks the open finished session done (`useDoneKey` in

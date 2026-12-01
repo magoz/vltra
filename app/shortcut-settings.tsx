@@ -97,7 +97,7 @@ function ShortcutRow({
  * Settings → Keyboard shortcuts: every action's key, the same on every device (the settings
  * file). Click a key and press the new one (Escape cancels); an action already on it takes the
  * old key instead, and a note says so. Plain keys and `⌘` chords; Enter, Escape, the arrows and
- * `⌘1`–`⌘9` / `⌘⌥1`–`⌘⌥4` stay fixed.
+ * `⌘⌥1`–`⌘⌥9` stay fixed (`⌘1`–`⌘9` are the browser's tabs).
  */
 export function ShortcutSettings() {
   const { settings, keymap, save } = useSettings()
@@ -195,7 +195,8 @@ export function ShortcutSettings() {
       <h4 className="text-muted-foreground border-t px-3 pt-2 pb-1 text-xs">With ⌘ (Ctrl)</h4>
       <ul aria-label="With ⌘">{chordActions.map(row)}</ul>
       <p className="text-muted-foreground border-t px-3 py-2 text-xs">
-        Fixed: ↵ open, esc close, arrows move, ⌘1–9 the Nth session, ⌘⌥1–4 the tabs.
+        Fixed: ↵ open, esc close, arrows move, ⌘⌥1–9 the Nth session. ⌘1–9 stay the browser&apos;s
+        tabs.
       </p>
     </section>
   )

@@ -137,7 +137,7 @@ describe('forwardChatKeys', () => {
     expect(chatFrame.vltra).toEqual(['™'])
   })
 
-  it("takes Ctrl + digits ahead of OpenCode's own (its `mod+N` tab keys off the Mac)", () => {
+  it("takes Ctrl+Alt + digits (the Nth session) ahead of OpenCode's own keys", () => {
     const textarea = chatFrame.frameDocument.querySelector('textarea')
 
     if (textarea === null) throw new Error('missing fixture')
@@ -154,7 +154,7 @@ describe('forwardChatKeys', () => {
     })
     document.addEventListener('keydown', takeDigit)
 
-    const event = chatFrame.press('3', textarea, { code: 'Digit3', ctrlKey: true })
+    const event = chatFrame.press('3', textarea, { code: 'Digit3', ctrlKey: true, altKey: true })
 
     document.removeEventListener('keydown', takeDigit)
 

@@ -240,7 +240,7 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   full screen (✔ Done in its toolbar opens the next needs-me session), back returns to the list.
   Swipe left on a finished row marks it handled (the list has no ✔ Done button on the phone, only
   the swipe).
-- **Keyboard (Mac)**: `1`–`4` (or `⌘⌥1`–`⌘⌥4`, also inside the chat) the tabs; `⌘1`–`⌘9` (or `⌃1`–`⌃9`)
+- **Keyboard (Mac)**: `1`–`4` the tabs; `⌘⌥1`–`⌘⌥9` (or `⌃⌥1`–`⌃⌥9`; never `⌘1`–`⌘9` / `⌃1`–`⌃9`, the browser's tabs, which web apps like Docs and Notion leave alone too)
   open the Nth session of Agents' list (as it shows, filtered) from anywhere, inside the chat too; `⌘D` marks the open session done (undo: the toast's button, no key); opening a
   chat puts the caret in its composer (desktop), and `i` / `⌘I` put it back after `Esc`. Agents: `j`/`k` (`↓`/`↑`) move through the list, then the docked
   headers and the open section's rows; `Enter` opens the session on the right (on a header: folds
@@ -248,7 +248,7 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   closes the session. Projects: arrows move between cards, `j`/`k`
   within a card, `Enter` on a card opens Agents filtered to it. No key answers asks: that happens in
   the chat. Every single key and the four `⌘` chords (`⌘K`, `⌘/`, `⌘D`, `⌘I`) can be changed in
-  Settings; Enter, Esc, the arrows, `⌘1`–`⌘9` and `⌘⌥1`–`⌘⌥4` are fixed.
+  Settings; Enter, Esc, the arrows and `⌘⌥1`–`⌘⌥9` are fixed.
 
 **Settings (web, `?view=settings`):** notifications (per device, "Notifications"), then the
 user's settings, one set for every device since I use several computers: snooze's wake time and

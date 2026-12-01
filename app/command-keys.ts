@@ -1,23 +1,21 @@
 import { Data } from 'effect'
-import type { VltraScreen } from '@/app/vltra-href'
 import { actionForChord } from '@/lib/data/vltra/keymap'
 import type { ChordEvent, Keymap } from '@/lib/data/vltra/keymap'
 
 /**
- * Vltra's `⌘` chords: `⌘1`–`⌘9` (or `Ctrl+1`–`Ctrl+9`) the Nth session of Agents' list, `⌘⌥1`–`⌘⌥4`
- * a tab (both fixed), `⌘D` the open session done, `⌘I` into the chat's composer (both the user's,
- * `keymap.ts`). They work everywhere but dialogs, in the OpenCode chat too, even while typing.
+ * Vltra's chords: `⌘⌥1`–`⌘⌥9` (`Ctrl+Alt` off the Mac) the Nth session of Agents' list (fixed),
+ * `⌘D` the open session done and `⌘I` into the chat's composer (the user's, `keymap.ts`). They
+ * work everywhere but dialogs, in the OpenCode chat too, even while typing. `⌘1`–`⌘9` /
+ * `Ctrl+1`–`Ctrl+9` stay the browser's (its tabs), as Docs and Notion leave them: `⌘⌥` + a digit
+ * is the chord web apps use.
  */
 export type CommandKey = Data.TaggedEnum<{
   Session: { readonly index: number }
-  Tab: { readonly screen: VltraScreen }
   Done: Record<never, never>
   Insert: Record<never, never>
 }>
 
 export const CommandKey = Data.taggedEnum<CommandKey>()
-
-const tabs: ReadonlyArray<VltraScreen> = ['agents', 'projects', 'stats', 'settings']
 
 const sessionDigit = (code: string): CommandKey | undefined => {
   const digit = /^Digit([1-9])$/.exec(code)?.[1]
@@ -27,34 +25,24 @@ const sessionDigit = (code: string): CommandKey | undefined => {
 
 /**
  * The chord a key press makes, if any. Read by `code`, the physical key: with Option, `key` is the
- * layout's character (`¡`, `|`, `@`…). `⌘`, plus `Ctrl+1`–`Ctrl+9` for the sessions alone (`⌃⌥` and
- * `Ctrl` + letters stay the OS's and the fields'). `⌘⇧3`–`⌘⇧5` are macOS screenshots, so Shift
- * chords stay out. Done and Insert are on the user's keys (`keymap`).
+ * layout's character (`¡`, `|`, `@`…). `⌘⌥` + a digit (or `Ctrl+Alt` + a digit, off the Mac) the
+ * sessions; `⌘` alone for Done and Insert, on the user's keys (`keymap`). `⌘⇧3`–`⌘⇧5` are macOS
+ * screenshots, so Shift chords stay out.
  */
 export const commandKey = (event: ChordEvent, keymap: Keymap): CommandKey | undefined => {
   if (event.shiftKey) return undefined
 
-  if (event.ctrlKey && !event.metaKey) return event.altKey ? undefined : sessionDigit(event.code)
+  if (event.ctrlKey && !event.metaKey) return event.altKey ? sessionDigit(event.code) : undefined
 
   if (!event.metaKey || event.ctrlKey) return undefined
+
+  if (event.altKey) return sessionDigit(event.code)
 
   const action = actionForChord(keymap, event)
 
   if (action === 'doneChord') return CommandKey.Done()
 
-  if (action === 'insertChord') return CommandKey.Insert()
-
-  const digit = /^Digit([1-9])$/.exec(event.code)?.[1]
-
-  if (digit === undefined) return undefined
-
-  const index = Number(digit) - 1
-
-  if (!event.altKey) return CommandKey.Session({ index })
-
-  const screen = tabs[index]
-
-  return screen === undefined ? undefined : CommandKey.Tab({ screen })
+  return action === 'insertChord' ? CommandKey.Insert() : undefined
 }
 
 /** A key pressed in a dialog (the launcher, a confirmation), which owns the keyboard. */

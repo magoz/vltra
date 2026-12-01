@@ -30,7 +30,7 @@ const scrollKeys: ReadonlyArray<string> = [
 /**
  * Vltra's chords, which win even while typing in the chat: the launcher's (`⌘K` by default,
  * `isLauncherKey`; OpenCode's palette stays on `⌘P` / `⌘⇧P`), the shortcuts' (`⌘/`, `isHelpKey`)
- * and `commandKey`'s (OpenCode's own `⌘1`–`⌘9` pick its tab strip's tabs, which Vltra's
+ * and `commandKey`'s (`⌘⌥1`–`⌘⌥9`, `⌘D`, `⌘I`; OpenCode's own `⌘1`–`⌘9` tab strip keys, which Vltra's
  * one-session chat has no use for).
  */
 const isVltraChord = (event: KeyboardEvent, keymap: Keymap) =>

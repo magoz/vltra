@@ -10,7 +10,7 @@ type KeyHint = { readonly keys: string; readonly label: string }
 
 /**
  * Each tab's keys (`agents-tab.tsx`, `projects-grid.tsx`, `stats-page.tsx`), plus the shell's:
- * `new` (the launcher, also its chord), the tabs (and `⌘⌥1`–`⌘⌥4`), `⌘1`–`⌘9` / `⌃1`–`⌃9`
+ * `new` (the launcher, also its chord), the tabs, `⌘⌥1`–`⌘⌥9` / `⌃⌥1`–`⌃⌥9`
  * (Agents' Nth session), `Escape` (close the session) and `help` (this list), plus OpenCode's own
  * palette in the chat (`⌘P`). The user's keys (`keymap`); Enter, Escape, the arrows and the digit
  * chords are fixed.
@@ -19,8 +19,8 @@ export const keyHints = (screen: VltraScreen, keymap: Keymap): ReadonlyArray<Key
   const key = (...actions: ReadonlyArray<ShortcutAction>) =>
     actions.map(action => shortcutLabel(keymap, action)).join(' ')
 
-  const tabs = `${key('tabAgents', 'tabProjects', 'tabStats', 'tabSettings')} ⌘⌥1–4`
-  const nth = { keys: '⌘1–9 ⌃1–9', label: 'Nth session (Agents)' }
+  const tabs = key('tabAgents', 'tabProjects', 'tabStats', 'tabSettings')
+  const nth = { keys: '⌘⌥1–9 ⌃⌥1–9', label: 'Nth session (Agents)' }
   const create = { keys: key('new', 'launcher'), label: 'new' }
   const help = { keys: key('help', 'helpChord'), label: 'shortcuts' }
 

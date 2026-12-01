@@ -532,17 +532,17 @@ describe('tabs', () => {
     ])
   })
 
-  it('⌘1–⌘9 (or ⌃1–⌃9) open the Nth session of the list, from any tab; ⌘⌥1–⌘⌥4 switch tabs', () => {
+  it('⌘⌥1–⌘⌥9 (or ⌃⌥1–⌃⌥9) open the Nth session of the list, from any tab', () => {
     renderAgents()
 
-    const chord = (code: string, altKey = false) =>
-      fireEvent.keyDown(document.body, { key: code.slice(-1), code, metaKey: true, altKey })
+    const chord = (code: string) =>
+      fireEvent.keyDown(document.body, { key: code.slice(-1), code, metaKey: true, altKey: true })
 
     chord('Digit3')
 
     expect(testLocation()).toBe('/?session=ses_done_new')
 
-    chord('Digit2', true)
+    press('2')
 
     expect(testLocation()).toBe('/?view=projects&session=ses_done_new')
 
@@ -551,15 +551,14 @@ describe('tabs', () => {
 
     expect(testLocation()).toBe('/?session=ses_wait_new')
 
-    chord('Digit2', true)
-
-    expect(testLocation()).toBe('/?view=projects&session=ses_wait_new')
+    press('2')
 
     // Past the end of the list, nothing happens (and the browser still does not get it).
     const past = new KeyboardEvent('keydown', {
       key: '9',
       code: 'Digit9',
       metaKey: true,
+      altKey: true,
       bubbles: true,
       cancelable: true
     })
@@ -569,16 +568,36 @@ describe('tabs', () => {
     expect(past.defaultPrevented).toBe(true)
     expect(testLocation()).toBe('/?view=projects&session=ses_wait_new')
 
-    // Ctrl does the same.
-    fireEvent.keyDown(document.body, { key: '3', code: 'Digit3', ctrlKey: true })
+    // Ctrl+Alt does the same.
+    fireEvent.keyDown(document.body, { key: '3', code: 'Digit3', ctrlKey: true, altKey: true })
 
     expect(testLocation()).toBe('/?session=ses_done_new')
+  })
+
+  it('leaves ⌘1–⌘9 and Ctrl+1–Ctrl+9 to the browser, which switches its tabs with them', () => {
+    renderAgents()
+
+    for (const modifier of [{ metaKey: true }, { ctrlKey: true }]) {
+      const tabKey = new KeyboardEvent('keydown', {
+        key: '1',
+        code: 'Digit1',
+        ...modifier,
+        bubbles: true,
+        cancelable: true
+      })
+
+      document.body.dispatchEvent(tabKey)
+
+      expect(tabKey.defaultPrevented).toBe(false)
+    }
+
+    expect(testLocation()).toBe('/')
   })
 
   it('⌘N counts the list as it shows, filtered', () => {
     renderAgents({ project: 'prj_box' })
 
-    fireEvent.keyDown(document.body, { key: '1', code: 'Digit1', metaKey: true })
+    fireEvent.keyDown(document.body, { key: '1', code: 'Digit1', metaKey: true, altKey: true })
 
     expect(testLocation()).toBe('/?project=prj_box')
   })
