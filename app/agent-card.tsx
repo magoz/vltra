@@ -46,16 +46,10 @@ function Flags({ row, now }: { readonly row: VltraRow; readonly now: number }) {
 }
 
 /**
- * A card's own buttons (Snooze, Done): with a mouse only on hover, left of the age (the project
- * name gives way). Touch: always, but in focus mode's list, where a swipe marks it done and the
- * open session's toolbar snoozes.
+ * A row's own buttons (Snooze, Done): with a mouse only on hover, left of the age (the project
+ * name gives way). Touch: never; a swipe marks it done and the open session's toolbar snoozes.
  */
-const hoverOnly = (compact: boolean) =>
-  cn(
-    'relative z-10 -my-1 self-center',
-    compact ? 'hidden' : 'pointer-fine:hidden',
-    'pointer-fine:group-hover/card:inline-flex'
-  )
+const hoverOnly = 'relative z-10 -my-1 hidden self-center pointer-fine:group-hover/card:inline-flex'
 
 /**
  * Where a worktree session runs, under its title: the worktree (its folder without the
@@ -80,23 +74,14 @@ function WorktreeLine({ item }: { readonly item: BoardRow }) {
 }
 
 /**
- * A session's card, on the Agents board and in focus mode's list: marker (red for a failed run),
- * project, a "blocked" badge (both lists hold blocked and finished alike), `✔ Done`
- * left of the age when finished (with a mouse only on hover, the project name giving way; on
- * touch always but in focus mode's list, swiping left doing the same), age, title, the worktree line (`WorktreeLine`), the stuck /
- * "folder deleted" flags, then Reopen when done. Asks, answers and activity are left to the
- * chat. `cursor` is the keyboard focus. `compact` is focus mode's list row: no box of its own, a
- * hairline under it, tighter spacing, and the open session tinted.
+ * A session's row in the Agents sidebar (its list and its docked sections): marker (red for a
+ * failed run), project, a "blocked" badge, `✔ Done` left of the age when finished (with a mouse
+ * only on hover, the project name giving way; on touch, swiping left does it), age, title, the
+ * worktree line (`WorktreeLine`), the stuck / "folder deleted" flags, then Reopen when done. Asks,
+ * answers and activity are left to the chat. No box of its own: a hairline under it, the open
+ * session tinted with a green left edge; `cursor` is the keyboard focus.
  */
-export function AgentCard({
-  item,
-  cursor,
-  compact = false
-}: {
-  readonly item: BoardRow
-  readonly cursor: boolean
-  readonly compact?: boolean
-}) {
+export function AgentCard({ item, cursor }: { readonly item: BoardRow; readonly cursor: boolean }) {
   const { row } = item
   const { now, selection } = useVltra()
   const { markHandled } = useHandled()
@@ -131,10 +116,7 @@ export function AgentCard({
         data-selected={row.id === selection.selected}
         data-cursor={cursor}
         className={cn(
-          'group/card bg-background data-[selected=true]:border-l-attention lg:data-[cursor=true]:outline-attention relative flex flex-col lg:data-[cursor=true]:outline lg:data-[cursor=true]:-outline-offset-1',
-          compact
-            ? 'hover:bg-accent/40 data-[selected=true]:bg-accent/60 gap-1 border-b border-l-2 border-l-transparent py-2 pr-3 pl-2.5'
-            : 'hover:border-foreground/40 gap-1.5 border px-3 py-2.5 data-[selected=true]:border-l-2 data-[selected=true]:pl-[11px]',
+          'group/card bg-background data-[selected=true]:border-l-attention lg:data-[cursor=true]:outline-attention hover:bg-accent/40 data-[selected=true]:bg-accent/60 relative flex flex-col gap-1 border-b border-l-2 border-l-transparent py-2 pr-3 pl-2.5 lg:data-[cursor=true]:outline lg:data-[cursor=true]:-outline-offset-1',
           finished && 'touch-pan-y',
           swipe.offset === 0 && 'transition-transform'
         )}
@@ -151,11 +133,9 @@ export function AgentCard({
             <span className="border-attention text-attention shrink-0 border px-1">blocked</span>
           ) : null}
           {row.state === 'finished' ? (
-            <SnoozeButton sessionID={row.id} size="sm" className={hoverOnly(compact)} />
+            <SnoozeButton sessionID={row.id} size="sm" className={hoverOnly} />
           ) : null}
-          {finished ? (
-            <HandledButton sessionID={row.id} size="sm" className={hoverOnly(compact)} />
-          ) : null}
+          {finished ? <HandledButton sessionID={row.id} size="sm" className={hoverOnly} /> : null}
           <Age row={row} now={now} />
         </div>
         <RowLink

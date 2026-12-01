@@ -2,7 +2,7 @@ import { describe, expect, it } from '@effect/vitest'
 import { VltraEvent } from '@/lib/data/vltra/events'
 import { applyEvent, fromSnapshot } from '@/lib/data/vltra/model'
 import type { OpenCodeSnapshot, VltraModel } from '@/lib/data/vltra/model'
-import { buildAgentsBoard, fromSnapshot as liveFromSnapshot } from '@/lib/data/vltra/board'
+import { buildAgentsList, fromSnapshot as liveFromSnapshot } from '@/lib/data/vltra/board'
 import { buildRows, buildSnapshot } from '@/lib/data/vltra/snapshot'
 import {
   canMarkDone,
@@ -361,7 +361,7 @@ describe('overdue watches', () => {
   })
 })
 
-describe('waiting on the board', () => {
+describe("waiting in Agents' Working section", () => {
   it('counts the rows that only wait, and lists them after the ones the agent runs', () => {
     const model = modelOf({
       sessions: [
@@ -384,7 +384,7 @@ describe('waiting on the board', () => {
 
     expect(countRows(rows, baseTime)).toMatchObject({ working: 2, waiting: 1 })
     expect(
-      buildAgentsBoard(live, baseTime, undefined).columns.working.map(item => item.row.id)
+      buildAgentsList(live, baseTime, undefined).sections.working.map(item => item.row.id)
     ).toEqual(['ses_running', 'ses_waiting'])
   })
 })

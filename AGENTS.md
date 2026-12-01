@@ -43,8 +43,8 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Plugin mutation routes (JSON)    | `app/api/vltra/mutations.ts`, `json-request.ts`                  | handled, reopen, launches, dismiss, checkouts/open         |
 | Dashboard UI                     | `app/vltra-shell.tsx` and siblings                               | Layout's live tree (`vltra-live.tsx`); see below           |
 | Launcher UI                      | `app/launcher-dialog.tsx`, `pending-launches.tsx`                | Palette, launches, `retire-worktree.tsx`                   |
-| Agents (focus, board) / Projects | `app/agents-focus.tsx`, `agents-board.tsx`, `projects-grid.tsx`  | Cards: `agent-card.tsx`, rows: `session-row.tsx`           |
-| Board projections                | `lib/data/vltra/board.ts`                                        | Pure: live rows, needs-me list, columns, cards, filter     |
+| Agents / Projects                | `app/agents-tab.tsx`, `agents-sections.tsx`, `projects-grid.tsx` | Rows: `agent-card.tsx`, `session-row.tsx`                  |
+| Agents / Projects projections    | `lib/data/vltra/board.ts`                                        | Pure: live rows, needs-me list, sections, cards, filter    |
 | Run summaries (plugin page)      | `lib/data/vltra/session-detail.ts`                               | Latest answer + diff totals, cached by `idle`              |
 | Stats tab (data)                 | `lib/data/vltra/stats.ts`, `stats-period.ts`, `stats-view.ts`    | OpenCode `session.stats` per range + bucket; projections   |
 | Stats tab (GitHub merged PRs)    | `lib/data/vltra/github-stats.ts`, `lib/services/github/`         | `gh api graphql` search; settled part cached               |
@@ -88,29 +88,29 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 
 ## DASHBOARD
 
-- One page (`app/(vltra)/page.tsx` → `current-tab.tsx`) with five tabs in `?view=`: **Focus**
-  (plain `/`, `agents-focus.tsx`), **Agents** (the board: `?view=agents`, `agents-board.tsx`; old
+- One page (`app/(vltra)/page.tsx` → `current-tab.tsx`) with four tabs in `?view=`: **Agents**
+  (plain `/`, `agents-tab.tsx`; Focus and the board merged into it, so the old `?view=agents` and
   `?view=board` links still open it), **Projects** (`?view=projects`, `projects-grid.tsx`; the old `/projects` redirects in
   `next.config.ts`), **Stats** (`?view=stats`, `stats-page.tsx`, loaded with `next/dynamic`) and **Settings** (`?view=settings`, `settings-page.tsx`). Keep it one route: Cache Components keeps up to three visited routes mounted
   in hidden `<Activity>` boundaries (`MAX_BF_CACHE_ENTRIES` in Next's `bfcache-state-manager`), so
   a second route kept a hidden copy of the other page alive (with its own OpenCode iframe) and
   restored its stale state on return. The page is static; the layout's `<Suspense>` holds the live
   client tree (`vltra-live.tsx`: `await connection()`, the watcher's snapshot, then
-  `VltraDashboard`), and its fallback, the skeleton (`vltra-dashboard-skeleton.tsx`, Focus' frame
+  `VltraDashboard`), and its fallback, the skeleton (`vltra-dashboard-skeleton.tsx`, Agents' frame
   for every tab, since the prerender cannot see `?view=`), is the prerendered shell. The live tree
   holds the one `GET /api/vltra/events` stream (`use-vltra-live.ts`: reload the snapshot after
   every `initial` event, apply other changes in place, reconnect with backoff and on visibility),
   the clock and Handled's undo state.
 - `VltraDashboard` wires server actions, the clock and the URL (`use-vltra-nav.ts`: the tab and
   the filter, Stats' range; `use-selected-session.ts`: `?session=`; `vltra-href.ts` builds every
-  URL) around `VltraShell` (`vltra-shell.tsx`): the tabs `Focus | Agents | Projects | Stats | Settings`
+  URL) around `VltraShell` (`vltra-shell.tsx`): the tabs `Agents | Projects | Stats | Settings`
   (`vltra-header.tsx`; on the phone Settings is a `⚙`), in
   the desktop header (the `vltra` wordmark first, `components/brand/logo.tsx`, as the title, in
   ink; then the tabs; the count line `N need you · N working (N waiting, N subagents) · N stuck`, centred, every part only when any (empty with nothing going on; `subagents`: running now, any depth); on the right the usage
   line, New, `?` and the connection) or the phone's bottom tab bar (`BottomTabs`, with `+`; no header there, only
   `ConnectionLine`: a slim `reconnecting…` line on top once a reconnect lasts 3s, the wait starting
-  over when the page shows again), and each tab shows the open session itself (Focus' pane,
-  Agents' and Projects' split). Every tab reads `useVltra()` (`vltra-context.tsx`: live vltra with
+  over when the page shows again), and each tab shows the open session itself (Agents' pane,
+  Projects' and Stats' split). Every tab reads `useVltra()` (`vltra-context.tsx`: live vltra with
   overrides, clock, selection, nav). Tab links are `nav-link.tsx` (plain links; a plain click goes through
   `nav.show`).
 - Usage line (desktop header, right side, `UsageLine`; under 84rem it leaves, so the centred count line keeps room): the subscription quotas from the `usage` dashboard
@@ -121,55 +121,48 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   then the time to that window's first reset; hovering a pool shows its accounts' windows as `usage`-style bars (`UsagePoolDetail`, in `components/ui/tooltip.tsx`), the account the proxy routes to first, marked `active` (`usage`'s `routing`, from the proxy's sticky-fill-first pins; none when unknown). An account whose login expired (`usage`'s `login: "logged-out"`) counts in no figure: the line adds a red `(1 logged out)` and the details list it last, marked `logged out`, its last reading dimmed. Hidden until it loads; a failed load keeps the last.
 - Every move is a history write that Next syncs into `useSearchParams` (no router navigation, no
   fetch, no remount): `nav.show` pushes an entry (Back returns), `setProject` replaces it,
-  `openSession` (the launcher) pushes Focus with the session. `moveTo` in `vltra-href.ts` decides
-  the filter: given (Projects card headers, and `Enter` on a card, open the board filtered), else
-  kept between Focus (which ignores it), Agents and Stats; Projects and Settings have none
-  (`hasFilter`), so from them they start unfiltered. Stats' range (`?range=` / `?from=&to=`) lives
-  only on Stats. `1`–`5` pick a tab.
-- **Focus** (`agents-focus.tsx`, default): a sidebar (26rem, hairline right border,
-  scrolls on its own) with only the needs-me sessions (`buildNeedsMe` / `needsMeOrder` in
-  `board.ts`: blocked, then finished, each newest first; the board's Need you
-  column is the same list), as compact `AgentCard`s (the board's minimal cards without a box
-  of their own) in one list: no headings and no project filter (it ignores Agents' `?project=`,
-  which stays in the URL for the way back); blocked rows carry the `blocked` badge. The rest of the page shows the open session (`?session=`, also one not
-  in the list, e.g. a working session opened from Projects) inline: the same `SessionPanel` (its
-  chat) as the splits, filling the pane (the iframe's absolute fill; no page scroll on desktop).
-  Nothing open: "Pick a session on the left", or "Nothing needs you" when the list is empty.
-  Handling the open session (the row's or the chat toolbar's button, `h`, swipe; focus mode wraps
-  `useHandled` so all go through it) opens the next one in list order (`nextNeedsMe`: the one
-  after it, else the one before), or the empty state. The list marks the open session only (tint
-  and left edge); `j`/`k` add a cursor (outline) that any change of the open session spends
-  (`Cursor.under`), so a session that leaves the list (it works again) leaves nothing marked.
-  Snoozing works the same way (the picker, `snooze-dialog.tsx`, snoozes through Focus' own
-  `HandledProvider`, so the next opens): snoozed sessions leave the list (`focusList(live, now)`)
-  for a collapsed **Snoozed · N** section at its foot (`snoozed-list.tsx`, `snoozedList`, with
-  Snooze (again) and Wake); DESIGN.md "Snooze".
-  Phone:
-  the list full width; a session opens full screen (the pane becomes `fixed inset-0`), its back
-  button returns to the list.
-- **Agents**, the board (`?view=agents`, `agents-board.tsx`): columns `Need you | Working |
-Done` (`buildAgentsBoard` in `board.ts`). Need you: blocked (newest wait first, each card
-  badged `blocked`), then finished (newest first). Working: stuck first, then the ones the agent runs, then the ones that only wait (grey half-filled marker), each newest session first (`created`, so live activity does not reshuffle).
-  Done (handled): active in the last 24h, newest first, then "N more → Projects". Cards
-  (`agent-card.tsx`) are minimal: marker (red for a failed run), the project (`boardRow`; the
-  global project's sessions by their directory), the `blocked` badge, `✔ Done` left of the age
-  (finished; with a mouse only on hover, the project name giving way; on touch always, but not
-  in Focus' list), age,
-  title, then for worktree sessions a line with the worktree (`worktreeLabel`: its folder minus
-  the repo's `<name>-` prefix) left and its PR plus the issues it closes right, linked
-  (`worktreeAt` in the launcher list; none before it loads or for the primary checkout), flags for
-  `retrying (n×, …)` / `quiet Nm` and "folder deleted", Reopen (handled, also "folder
-  deleted"). Asks, answers and live activity are left to the chat. `?project=<projectKey>`
-  (`other` = the global project) narrows every column: a searchable select (`project-filter.tsx`,
-  `components/ui/combobox.tsx`, Base UI Combobox; `/` opens it on its search) and a chip with ×
-  (`setProject` replaces the history entry). An open session (`?session=`) splits the board
-  (`SessionSplit`): the three columns narrow beside its chat (down to 11rem, then they scroll),
-  still clickable to switch it. Phone: one column via a segmented control, opening on Need you
-  when it has cards
-  (`initialColumn`, else Working), a session full screen; a new filter remounts the board (fresh
-  column and focus).
+  `openSession` (the launcher) pushes Agents with the session. `moveTo` in `vltra-href.ts` decides
+  the filter: given (Projects card headers, and `Enter` on a card, open Agents filtered), else
+  kept between Agents and Stats; Projects and Settings have none (`hasFilter`), so from them they
+  start unfiltered. Stats' range (`?range=` / `?from=&to=`) lives only on Stats. `1`–`4` pick a
+  tab.
+- **Agents** (`agents-tab.tsx`, default; Focus and the kanban board merged, so the chat always
+  gets the rest of the page): a sidebar (26rem, hairline right border) and the open session.
+  Sidebar, top to bottom: a row with the project filter (`project-filter.tsx` `variant="bare"`: a
+  funnel in the select, no label or chip, so it reads as a filter; `?project=`, `other` = the
+  global project; `/` opens it on its search; narrows everything below) and `+ New session n` (the
+  launcher; desktop only, the phone has its tab bar's +); **Provisioning** (launches); the
+  needs-me list without a heading (`buildAgentsList` in `board.ts`: blocked, then finished, each
+  newest first; blocked rows badged), scrolling on its own; then, docked at the foot
+  (`agents-sections.tsx`, `AgentsDock`), **Working** (stuck first, then the ones the agent runs,
+  then the ones that only wait, grey half-filled marker, each newest session first: `created`, so
+  live activity does not reshuffle; its header adds `N stuck` in red), **Snoozed** (only while
+  any; wake time, Snooze, Wake) and **Done** (handled, active in the last 24h, newest first, then
+  "N more → Projects"; Reopen). Each is a header (`▸ WORKING … 3`); at most one is open
+  (`use-open-section.ts`: localStorage `vltra.agents.section`, memory where storage is refused;
+  none at first), its rows under its header, the dock capped at 60% of the sidebar and the open
+  rows scrolling within it. Rows (`agent-card.tsx`) are minimal: marker (red for a failed run),
+  the project (`boardRow`; the global project's sessions by their directory), the `blocked`
+  badge, `✔ Done` and Snooze left of the age (finished; with a mouse only on hover, the project
+  name giving way; never on touch: swipe), age, title, then for worktree sessions a line with
+  the worktree (`worktreeLabel`: its folder minus the repo's `<name>-` prefix) left and its PR
+  plus the issues it closes right, linked (`worktreeAt` in the launcher list; none before it
+  loads or for the primary checkout), flags for `retrying (n×, …)` / `quiet Nm` and "folder
+  deleted", Reopen (handled, also "folder deleted"). Asks, answers and live activity are left to
+  the chat. The rest of the page shows the open session (`?session=`, also one not listed)
+  inline: `SessionPanel` (its chat), filling the pane. Nothing open: "Pick a session on the left",
+  or "Nothing needs you" when the list is empty. Handling the open session (the row's or the chat
+  toolbar's button, `h`, swipe; Agents wraps `useHandled` so all go through it) opens the next one
+  in list order (`nextNeedsMe`: the one after it, else the one before), or the empty state.
+  Snoozing works the same way (the picker, `snooze-dialog.tsx`, snoozes through Agents' own
+  `HandledProvider`, so the next opens); DESIGN.md "Snooze". The sidebar marks the open session
+  only (tint and left edge); `j`/`k` add a cursor (outline) through the rows, the docked headers
+  and the open section's rows, which any change of the open session spends (`Cursor.under`), so
+  a session that leaves the list (it works again) leaves nothing marked. Phone: the list full
+  width, its sections after it; a session opens full screen (the pane becomes `fixed inset-0`),
+  its back button returns to the list.
 - **Projects**: cards (`buildProjectCards`) by latest activity, "Other" last, 1 / 2 / 3 columns.
-  The header links to the board, `/?view=agents&project=<id>`; worktree sections list needs-me and working sessions
+  The header links to Agents filtered, `/?project=<id>`; worktree sections list needs-me and working sessions
   (`ProjectRow`: marker, title, state label, age); handled sessions fold into
   "N handled · last 2h" per card (no time limit), expandable in place, with Reopen. An open session
   splits the page (`SessionSplit`); the grid takes its columns from its own width (`@container`:
@@ -227,7 +220,7 @@ Done` (`buildAgentsBoard` in `board.ts`). Need you: blocked (newest wait first, 
   actions as buttons, then `↑ ↓ move · esc close` (hovering does not move the highlight, a
   click/tap does):
   `↵ New session in <repo · branch>` (`newSession`: always a new empty session there, opened in
-  focus mode; no open-latest, `openCheckout` is the terminal plugin's) and `⇧↵ New worktree in <repo>…`, which
+  Agents; no open-latest, `openCheckout` is the terminal plugin's) and `⇧↵ New worktree in <repo>…`, which
   switches to a task textarea and a branch field filled by `suggestBranch` 600ms after typing stops ("suggested";
   editing it stops the suggestions; `↵` creates, `⇧↵` is a new line in the task; Create before a
   suggestion asks for it at once and launches with it). Create calls `launch` (returns at once), closes
@@ -235,11 +228,10 @@ Done` (`buildAgentsBoard` in `board.ts`). Need you: blocked (newest wait first, 
   same page and mode and has not opened anything else meanwhile.
 - **Launches** (`live.launches`, from the snapshot and `vltra.changed`) show only while they have
   no session of their own (`pendingLaunches` in `board.ts`): setting up, or failed. Once ready, a
-  launch is just its session, listed like any other (working, so on the board, not in focus mode's
-  list). Cards shaped like `AgentCard` (`pending-launches.tsx`: pulsing dashed marker,
-  repo · branch, a ticking clock, the task as title, `provisioning…` / `starting the session…`;
-  failures red with what was kept and ×): focus mode's **Provisioning** above its list (compact),
-  the board at the top of Working. The registry is in memory. Backends in `launches.ts`
+  launch is just its session, listed like any other (working, so in Agents' Working section).
+  Rows shaped like `AgentCard` (`pending-launches.tsx`: pulsing dashed marker, repo · branch, a
+  ticking clock, the task as title, `provisioning…` / `starting the session…`; failures red with
+  what was kept and ×): Agents' **Provisioning** above its list. The registry is in memory. Backends in `launches.ts`
   (`VLTRA_LAUNCHER`): `opencode` (default, in-process; a Vltra restart cuts a running
   `worktree.create`, which OpenCode cancels with its client) and `watcher`: the launches run in a
   **Watcher** daemon (`POST /launches` on its unix socket, watch id `manual`, no guardrails), so a
@@ -258,45 +250,44 @@ Done` (`buildAgentsBoard` in `board.ts`). Need you: blocked (newest wait first, 
 - Rows order by `activeAt` (run times), never OpenCode's `time.updated`, which handled-marker
   writes bump.
 - The web says **Done** for handled: the outlined `✔ Done` button (`handled-button.tsx`, "Mark done
-  (h)"), the board's Done column, the "Done" toast, "N done · last 2h" in Projects, the `done`
+  (h)"), Agents' Done section, the "Done" toast, "N done · last 2h" in Projects, the `done`
   state label. Code, the stored marker (`metadata.vltra.handled`), the API and the plugin keep
   "handled".
 - Handled / Undo / Reopen (`use-handled.tsx`, provided by the shell): applied at once as
   optimistic overrides (until the server's next word on that row, `withOverrides`), Handled
   raises a sonner toast with Undo (= reopen, after the handled write). No "handle all", no drag
-  and drop. Phone: swipe a finished card left (`use-swipe.ts`); the board's cards keep the `✔ Done`
-  button, Focus' list rows do not (swipe only). Snooze / Wake go through the same flow
+  and drop. Phone: swipe a finished row left (`use-swipe.ts`); rows show no `✔ Done` button on
+  touch. Snooze / Wake go through the same flow
   (`snooze`, `unsnooze`: overrides `snoozed` / `awake`, a `Snoozed until …` toast with Undo, which
   wakes it, or after a resnooze restores the earlier snooze; no
   undo key). `SnoozeProvider` (`snooze-dialog.tsx`, in the shell and again
-  in Focus) holds the picker: tomorrow, Monday, in a week (`1`–`3`) at the wake time
+  in Agents) holds the picker: tomorrow, Monday, in a week (`1`–`3`) at the wake time
   (`use-wake-time.ts`, localStorage, Settings; pure date math in `snooze-time.ts`), or a day
   of the calendar (`components/ui/calendar.tsx`, react-day-picker) at a typed time
   (`time-field.tsx`, also Settings'; no native date or time pickers). Snooze shows
-  for finished rows only (cards beside `✔ Done`, the phone's toolbar, `s` in Focus and Agents).
+  for finished rows only (rows beside `✔ Done`, the phone's toolbar, `s` in Agents).
 - Keys (`use-keys.ts`, desktop; ignored while typing (except `Escape`), with modifiers and in
   dialogs; in the chat, `chat-keys.ts` hands Vltra the keys the chat does not own, see the
-  session panel): shell `1`–`5` the tabs, `n` the launcher (and `⌘K` / `Ctrl+K`,
+  session panel): shell `1`–`4` the tabs, `n` the launcher (and `⌘K` / `Ctrl+K`,
   `isLauncherKey`, its own listener, also while typing),
   `?` / `⌘/` (`isHelpKey`, also while typing) the tab's keys (`shortcuts-dialog.tsx`,
   `keyHints`; also the header's `?`; no hints line),
-  `Escape` closes the session (the palette closes itself). `⌘1`–`⌘9` (or `Ctrl+1`–`Ctrl+9`) open Focus' Nth session
-  (in Focus from another tab) and `⌘⌥1`–`⌘⌥5` pick a tab,
+  `Escape` closes the session (the palette closes itself). `⌘1`–`⌘9` (or `Ctrl+1`–`Ctrl+9`) open the Nth session
+  of Agents' list as it shows (filtered; from another tab, unfiltered in Agents) and `⌘⌥1`–`⌘⌥4` pick a tab,
   `⌘I` / `i` put the caret in the chat's composer (`useInsertKeys`; `chat-composer.ts`, which also
   focuses it once when a chat loads, on a fine pointer, unless a Vltra field or dialog has focus),
   `⌘D` marks the open finished session done (`useDoneKey` in
-  `session-panel.tsx`, through `markHandled`, so Focus opens the next) (`command-keys.ts`, read by
+  `session-panel.tsx`, through `markHandled`, so Agents opens the next) (`command-keys.ts`, read by
   `code`; `useCommandKeys` in the shell, from anywhere but dialogs, in the chat even while typing;
-  always `preventDefault`, so the browser does not switch tabs). Focus: `j`/`k` (`↓`/`↑`) through
-  the list, `Enter` opens the focused session on the right, `h` handled (the cursor's finished
-  session, else the open one; the next opens); no
-  cursor until `j`/`k`, which start from the open session's row. Agents (board): `j`/`k` (`↓`/`↑`) within a
-  column, `←`/`→` between columns, `h` handled + next card, `Enter` opens,
-  `/` filter; focus starts on the first needs-me card and follows clicks. No key answers asks:
-  they are answered in the chat. Projects: arrows between cards (up/down by grid row), `j`/`k`
-  within a card (fold rows when open), `Enter` opens the focused session, else the card's board.
+  always `preventDefault`, so the browser does not switch tabs). Agents: `j`/`k` (`↓`/`↑`) through
+  the list, the docked headers and the open section's rows, `Enter` opens the focused session on
+  the right (on a header: folds it), `h` handled (the cursor's finished session, else the open
+  one; the next opens when it needed me), `s` snooze, `/` filter; no cursor until `j`/`k`, which
+  start from the open session's row. No key answers asks: they are answered in the chat.
+  Projects: arrows between cards (up/down by grid row), `j`/`k` within a card (fold rows when
+  open), `Enter` opens the focused session, else Agents filtered to the card.
 - The open session lives in the URL (`?session=<id>`, kept across tabs), next to the tab from
-  `lg`: Focus' pane, and on Agents and Projects a split (`SessionSplit` in `session-panel.tsx`: the
+  `lg`: Agents' pane, and on Projects and Stats a split (`SessionSplit` in `session-panel.tsx`: the
   chat docks on the right, `min(52rem, 42vw)`, and the tab narrows beside it, still clickable);
   full screen below `lg`, so the phone's back button closes it (closing goes back only when Vltra
   pushed the entry on this tab).
@@ -331,7 +322,7 @@ Done` (`buildAgentsBoard` in `board.ts`). Need you: blocked (newest wait first, 
   `chatMove`): when OpenCode moves it itself (its tabs and links, the next tab after an archive),
   `?session=` follows (replaced) if Vltra lists that session (not subagents or archived ones),
   and OpenCode going home with no tab left closes the panel. Its `pushState` fires no event, so
-  the frame's URL is read every 250ms. The open session leaving the board (archived with no tab
+  the frame's URL is read every 250ms. The open session leaving the list (archived with no tab
   to move to, deleted) closes the panel too after 1s (`useCloseWhenGone`); a deep link to one never on it
   keeps the panel's note.
 - Mutations go through `VltraActions` (`app/vltra-actions.tsx`): the dashboard provides the server

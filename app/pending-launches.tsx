@@ -80,11 +80,11 @@ function LaunchMarker({ failed }: { readonly failed: boolean }) {
 }
 
 /**
- * A launch as a session-to-be, shaped like `AgentCard` (`compact` in focus mode's list): marker,
+ * A launch as a session-to-be, shaped like `AgentCard`: marker,
  * repository · branch, a ticking clock, the task as its title, then what it is doing, or the
  * failure with what was kept and ×.
  */
-function LaunchCard({ launch, compact }: { readonly launch: Launch; readonly compact: boolean }) {
+function LaunchCard({ launch }: { readonly launch: Launch }) {
   const { now } = useVltra()
   const failed = launch.status === 'failed'
   // Setting up: up to the dashboard's clock, then ticking; failed: how long it ran.
@@ -95,10 +95,7 @@ function LaunchCard({ launch, compact }: { readonly launch: Launch; readonly com
     <li data-launch={launch.id} data-status={launch.status} className="shrink-0">
       <div
         className={cn(
-          'bg-background flex flex-col',
-          compact
-            ? 'gap-1 border-b border-l-2 border-l-transparent py-2 pr-3 pl-2.5'
-            : 'gap-1.5 border px-3 py-2.5',
+          'bg-background flex flex-col gap-1 border-b border-l-2 border-l-transparent py-2 pr-3 pl-2.5',
           failed && 'bg-destructive/5'
         )}
       >
@@ -131,11 +128,9 @@ function LaunchCard({ launch, compact }: { readonly launch: Launch; readonly com
  */
 export function PendingLaunches({
   launches,
-  compact = false,
   className
 }: {
   readonly launches: ReadonlyArray<Launch>
-  readonly compact?: boolean
   readonly className?: string
 }) {
   if (launches.length === 0) return null
@@ -143,7 +138,7 @@ export function PendingLaunches({
   return (
     <ul aria-label="Launches" className={cn('flex flex-col', className)}>
       {launches.map(launch => (
-        <LaunchCard key={launch.id} launch={launch} compact={compact} />
+        <LaunchCard key={launch.id} launch={launch} />
       ))}
     </ul>
   )

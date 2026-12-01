@@ -19,7 +19,7 @@ import { useKeys } from '@/app/use-keys'
 import { useLauncherList } from '@/app/use-launcher-list'
 import { useOpenFromNotification, usePushRefresh } from '@/app/use-push'
 import { useUsage } from '@/app/use-usage'
-import { focusList, withOverrides } from '@/lib/data/vltra/board'
+import { needsYouList, withOverrides } from '@/lib/data/vltra/board'
 import type { LiveVltra } from '@/lib/data/vltra/board'
 import { countRows } from '@/lib/data/vltra/state'
 import type { Launch } from '@/lib/data/vltra/types'
@@ -145,11 +145,11 @@ function useCommandKeys(run: (chord: CommandKey) => void) {
 }
 
 /**
- * Around the tab showing (DESIGN.md "Clients" → Web): the tabs (Focus | Agents | Projects | Stats;
+ * Around the tab showing (DESIGN.md "Clients" → Web): the tabs (Agents | Projects | Stats | Settings;
  * in the desktop header with the count line, key hint and connection, or the phone's bottom tab
  * bar, whose only other chrome is a reconnecting line when the link is down) and Handled / Undo /
- * Reopen. Each tab shows the open session (`?session=`) itself: Focus' pane, the split of the
- * board, Projects and Stats (`SessionSplit`). Keys: `1`–`4` the tabs, `Escape` closes the
+ * Reopen. Each tab shows the open session (`?session=`) itself: Agents' pane, the split of
+ * Projects and Stats (`SessionSplit`). Keys: `1`–`4` the tabs, `Escape` closes the
  * session, `n` / `⌘K` open the launcher (its palette, its list for the Projects cards, and the
  * auto-open of a launch started here).
  */
@@ -206,11 +206,12 @@ export function VltraShell({
     CommandKey.$match({
       Tab: ({ screen: target }) => nav.show(target),
       Session: ({ index }) => {
-        const item = focusList(view, now)[index]
+        // Agents' list as it shows: filtered there; from another tab, Agents opens unfiltered.
+        const item = needsYouList(view, now, screen === 'agents' ? nav.project : undefined)[index]
 
         if (item === undefined) return
 
-        if (screen === 'focus') {
+        if (screen === 'agents') {
           selection.select(item.row.id)
         } else {
           nav.openSession(item.row.id)
@@ -224,11 +225,10 @@ export function VltraShell({
   useKeys({
     n: () => openLauncher(),
     '?': () => setShortcutsOpen(true),
-    '1': screen === 'focus' ? undefined : () => nav.show('focus'),
-    '2': screen === 'agents' ? undefined : () => nav.show('agents'),
-    '3': screen === 'projects' ? undefined : () => nav.show('projects'),
-    '4': screen === 'stats' ? undefined : () => nav.show('stats'),
-    '5': screen === 'settings' ? undefined : () => nav.show('settings'),
+    '1': screen === 'agents' ? undefined : () => nav.show('agents'),
+    '2': screen === 'projects' ? undefined : () => nav.show('projects'),
+    '3': screen === 'stats' ? undefined : () => nav.show('stats'),
+    '4': screen === 'settings' ? undefined : () => nav.show('settings'),
     Escape: selected === undefined ? undefined : selection.close
   })
 

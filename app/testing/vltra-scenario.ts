@@ -10,7 +10,7 @@ import type {
 } from '@/lib/data/vltra/types'
 
 // One vltra for the page tests: every state, a worktree, a second project, the Other group, and
-// handled sessions inside and outside the Agents board's 24h window.
+// handled sessions inside and outside the Agents tab's 24h Done window.
 
 const minute = 60_000
 

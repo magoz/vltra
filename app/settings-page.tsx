@@ -130,7 +130,7 @@ function SnoozeTime() {
           <TimeField label="Back at" value={time} onChange={save} />
         </div>
         <p className="text-muted-foreground text-xs">
-          A snoozed session comes back to Focus at this time on the day you pick, in this
+          A snoozed session comes back to Agents at this time on the day you pick, in this
           browser&apos;s time zone (or sooner, when its agent ends a new run). Kept in this browser.
         </p>
       </div>

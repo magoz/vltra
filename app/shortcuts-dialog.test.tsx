@@ -36,14 +36,13 @@ describe('shortcuts', () => {
 
     expect(keys(dialog)).toEqual([
       'j k move',
-      '← → column',
-      '↵ open',
+      '↵ open, or fold a section',
       'h ⌘D done',
       's snooze',
       'n ⌘K new',
       '/ filter',
-      '⌘1–9 ⌃1–9 Nth session (Focus)',
-      '1 2 3 4 5 ⌘⌥1–5 tabs',
+      '⌘1–9 ⌃1–9 Nth session (Agents)',
+      '1 2 3 4 ⌘⌥1–4 tabs',
       'i ⌘I type in the chat',
       'esc close the session',
       "⌘P OpenCode's palette (in the chat)",
@@ -56,7 +55,7 @@ describe('shortcuts', () => {
   })
 
   it('⌘/ opens them too, even from a field (the chat, while typing)', async () => {
-    renderDashboard('focus')
+    renderDashboard('agents')
 
     const field = document.createElement('textarea')
 
@@ -64,7 +63,7 @@ describe('shortcuts', () => {
     fireEvent.keyDown(field, { key: '/', code: 'Slash', metaKey: true })
     field.remove()
 
-    expect(await screen.findByRole('dialog', { name: 'Keys · Focus' })).toBeTruthy()
+    expect(await screen.findByRole('dialog', { name: 'Keys · Agents' })).toBeTruthy()
   })
 
   it("the header's ? opens them too", async () => {

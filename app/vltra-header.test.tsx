@@ -60,13 +60,12 @@ const currentTab = (tabs: HTMLElement) =>
 
 describe('header', () => {
   it('shows the title, the tabs, the count line and the connection, desktop only', () => {
-    const tabs = renderHeader('focus')
+    const tabs = renderHeader('agents')
 
     expect(screen.getByRole('banner').className).toContain('max-lg:hidden')
     expect(screen.getByRole('heading', { name: 'Vltra' })).toBeTruthy()
     expect(tabLinks(tabs)).toEqual([
-      ['Focus', '/'],
-      ['Agents', '/?view=agents'],
+      ['Agents', '/'],
       ['Projects', '/?view=projects'],
       ['Stats', '/?view=stats'],
       ['Settings', '/?view=settings']
@@ -78,12 +77,8 @@ describe('header', () => {
   })
 
   it('marks the tab showing, with no mode toggle', () => {
-    expect(currentTab(renderHeader('focus'))).toBe('Focus')
-    expect(screen.queryByRole('group', { name: 'Agents view' })).toBeNull()
-
-    cleanup()
-
     expect(currentTab(renderHeader('agents'))).toBe('Agents')
+    expect(screen.queryByRole('group', { name: 'Agents view' })).toBeNull()
 
     cleanup()
 
@@ -94,7 +89,7 @@ describe('header', () => {
     render(
       <WithVltra actions={fakeActions().actions} now={0}>
         <VltraHeader
-          screen="focus"
+          screen="agents"
           counts={counts}
           stream="live"
           connection={connected}
@@ -115,7 +110,7 @@ describe('new', () => {
     render(
       <WithVltra actions={fakeActions().actions} now={0}>
         <VltraHeader
-          screen="focus"
+          screen="agents"
           counts={counts}
           stream="live"
           connection={connected}
@@ -124,7 +119,7 @@ describe('new', () => {
           }}
         />
         <BottomTabs
-          screen="focus"
+          screen="agents"
           onNew={() => {
             opened += 1
           }}
@@ -141,12 +136,11 @@ describe('new', () => {
 
 describe('tab bar', () => {
   it("is the phone's chrome: the header's tabs and +", () => {
-    const bar = renderTabs('focus')
+    const bar = renderTabs('agents')
 
     expect(bar.className).toContain('lg:hidden')
     expect(tabLinks(bar)).toEqual([
-      ['Focus', '/'],
-      ['Agents', '/?view=agents'],
+      ['Agents', '/'],
       ['Projects', '/?view=projects'],
       ['Stats', '/?view=stats'],
       // A gear where the word does not fit; the name stays for screen readers.
@@ -157,10 +151,6 @@ describe('tab bar', () => {
   })
 
   it('marks the tab showing', () => {
-    expect(currentTab(renderTabs('focus'))).toBe('Focus')
-
-    cleanup()
-
     expect(currentTab(renderTabs('agents'))).toBe('Agents')
 
     cleanup()
@@ -378,7 +368,7 @@ describe('usage line', () => {
     render(
       <WithVltra actions={fakeActions().actions} now={0}>
         <VltraHeader
-          screen="focus"
+          screen="agents"
           counts={counts}
           stream="live"
           connection={connected}

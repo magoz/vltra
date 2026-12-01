@@ -6,35 +6,21 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 type KeyHint = { readonly keys: string; readonly label: string }
 
 /**
- * Each tab's keys (`agents-focus.tsx`, `agents-board.tsx`, `projects-grid.tsx`, `stats-page.tsx`),
- * plus the shell's: `n` (the launcher, also `⌘K`), `1`–`5` and `⌘⌥1`–`⌘⌥5`
- * (the tabs), `⌘1`–`⌘9` / `⌃1`–`⌃9` (Focus' Nth session), `Escape` (close the session) and `?` / `⌘/` (this list), plus OpenCode's
+ * Each tab's keys (`agents-tab.tsx`, `projects-grid.tsx`, `stats-page.tsx`), plus the shell's:
+ * `n` (the launcher, also `⌘K`), `1`–`4` and `⌘⌥1`–`⌘⌥4` (the tabs), `⌘1`–`⌘9` / `⌃1`–`⌃9`
+ * (Agents' Nth session), `Escape` (close the session) and `?` / `⌘/` (this list), plus OpenCode's
  * own palette in the chat (`⌘P`).
  */
 export const keyHints: Readonly<Record<VltraScreen, ReadonlyArray<KeyHint>>> = {
-  focus: [
-    { keys: 'j k', label: 'move' },
-    { keys: '↵', label: 'open' },
-    { keys: 'h ⌘D', label: 'done' },
-    { keys: 's', label: 'snooze' },
-    { keys: 'n ⌘K', label: 'new' },
-    { keys: '⌘1–9 ⌃1–9', label: 'Nth session (Focus)' },
-    { keys: '1 2 3 4 5 ⌘⌥1–5', label: 'tabs' },
-    { keys: 'i ⌘I', label: 'type in the chat' },
-    { keys: 'esc', label: 'close the session' },
-    { keys: '⌘P', label: "OpenCode's palette (in the chat)" },
-    { keys: '? ⌘/', label: 'shortcuts' }
-  ],
   agents: [
     { keys: 'j k', label: 'move' },
-    { keys: '← →', label: 'column' },
-    { keys: '↵', label: 'open' },
+    { keys: '↵', label: 'open, or fold a section' },
     { keys: 'h ⌘D', label: 'done' },
     { keys: 's', label: 'snooze' },
     { keys: 'n ⌘K', label: 'new' },
     { keys: '/', label: 'filter' },
-    { keys: '⌘1–9 ⌃1–9', label: 'Nth session (Focus)' },
-    { keys: '1 2 3 4 5 ⌘⌥1–5', label: 'tabs' },
+    { keys: '⌘1–9 ⌃1–9', label: 'Nth session (Agents)' },
+    { keys: '1 2 3 4 ⌘⌥1–4', label: 'tabs' },
     { keys: 'i ⌘I', label: 'type in the chat' },
     { keys: 'esc', label: 'close the session' },
     { keys: '⌘P', label: "OpenCode's palette (in the chat)" },
@@ -45,8 +31,8 @@ export const keyHints: Readonly<Record<VltraScreen, ReadonlyArray<KeyHint>>> = {
     { keys: 'j k', label: 'session' },
     { keys: '↵', label: 'open' },
     { keys: 'n ⌘K', label: 'new' },
-    { keys: '⌘1–9 ⌃1–9', label: 'Nth session (Focus)' },
-    { keys: '1 2 3 4 5 ⌘⌥1–5', label: 'tabs' },
+    { keys: '⌘1–9 ⌃1–9', label: 'Nth session (Agents)' },
+    { keys: '1 2 3 4 ⌘⌥1–4', label: 'tabs' },
     { keys: 'i ⌘I', label: 'type in the chat' },
     { keys: 'esc', label: 'close the session' },
     { keys: '⌘P', label: "OpenCode's palette (in the chat)" },
@@ -56,21 +42,20 @@ export const keyHints: Readonly<Record<VltraScreen, ReadonlyArray<KeyHint>>> = {
     { keys: '[ ]', label: 'shorter / longer range' },
     { keys: '/', label: 'filter' },
     { keys: 'n ⌘K', label: 'new' },
-    { keys: '⌘1–9 ⌃1–9', label: 'Nth session (Focus)' },
-    { keys: '1 2 3 4 5 ⌘⌥1–5', label: 'tabs' },
+    { keys: '⌘1–9 ⌃1–9', label: 'Nth session (Agents)' },
+    { keys: '1 2 3 4 ⌘⌥1–4', label: 'tabs' },
     { keys: 'esc', label: 'close the session' },
     { keys: '? ⌘/', label: 'shortcuts' }
   ],
   settings: [
     { keys: 'n ⌘K', label: 'new' },
-    { keys: '⌘1–9 ⌃1–9', label: 'Nth session (Focus)' },
-    { keys: '1 2 3 4 5 ⌘⌥1–5', label: 'tabs' },
+    { keys: '⌘1–9 ⌃1–9', label: 'Nth session (Agents)' },
+    { keys: '1 2 3 4 ⌘⌥1–4', label: 'tabs' },
     { keys: '? ⌘/', label: 'shortcuts' }
   ]
 }
 
 const tabNames: Readonly<Record<VltraScreen, string>> = {
-  focus: 'Focus',
   agents: 'Agents',
   projects: 'Projects',
   stats: 'Stats',

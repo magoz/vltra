@@ -13,7 +13,7 @@ const webLink = (id: string) => {
   return row.links.web
 }
 
-// Every tab shows the open session itself; Projects' split here (the board's: agents-board.test).
+// Every tab shows the open session itself; Projects' split here (Agents' pane: agents-tab.test).
 const renderDashboard = () =>
   render(<TestDashboard live={live} now={now} actions={fakeActions().actions} screen="projects" />)
 

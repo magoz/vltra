@@ -230,7 +230,7 @@ export function WithActions({
 const noLauncher: Launcher = { list: undefined, open: () => undefined, reload: () => undefined }
 
 const staticNav: VltraNav = {
-  screen: 'focus',
+  screen: 'agents',
   project: undefined,
   period: defaultStatsPeriod,
   href: (screen, project) => vltraHref(screen, { project }),
@@ -300,7 +300,7 @@ export function TestDashboard({
   live,
   now,
   actions,
-  screen: initialScreen = 'focus',
+  screen: initialScreen = 'agents',
   project: initialProject,
   session,
   navigations = []
@@ -316,7 +316,7 @@ export function TestDashboard({
   const [selected, setSelected] = useState<string | undefined>(session)
 
   const [place, setPlace] = useState<VltraPlace>(() =>
-    moveTo({ screen: 'focus', project: undefined }, initialScreen, initialProject)
+    moveTo({ screen: 'agents', project: undefined }, initialScreen, initialProject)
   )
 
   const [period, setPeriod] = useState<StatsPeriod>(defaultStatsPeriod)
@@ -351,7 +351,7 @@ export function TestDashboard({
     },
     openSession: sessionID => {
       navigations.push({ kind: 'open', session: sessionID })
-      setPlace({ screen: 'focus', project: undefined })
+      setPlace({ screen: 'agents', project: undefined })
       setSelected(sessionID)
     }
   }

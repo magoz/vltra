@@ -78,8 +78,8 @@ Priority: blocked > working > finished > handled.
     watches: OpenCode unloading one pauses them without a `changed`), and applies `changed`.
     A watch past its next check or deadline by 2 minutes is **overdue**: the row is stuck,
     `"PR 288 CI" overdue 5m`.
-  - On the board a waiting row has a grey half-filled marker, sorts after the rows the agent
-    runs in Working, and counts in the header: `10 working (4 waiting)`.
+  - In Agents' Working section a waiting row has a grey half-filled marker, sorts after the rows
+    the agent runs, and counts in the header: `10 working (4 waiting)`.
   - Labels: `waiting on pnpm test · 4m`, `waiting on "PR 288 CI" · 12m`, `waiting on "sync" ·
     next wake in 12m`, `waiting on 2 things · 12m`; the tooltip has each wait's next check and
     deadline.
@@ -100,7 +100,7 @@ Priority: blocked > working > finished > handled.
 - **Snooze** (finished sessions only): `metadata.vltra.snoozed = { idle, until }`, the run it was
   set on and when it ends. Not a state: like stuck, it is computed with the clock (`isSnoozed`):
   a finished row whose latest run is the snoozed one, before `until`, leaves the needs-me list
-  (Focus, the board's Need you, the `need you` count) for Focus' collapsed **Snoozed · N**
+  (Agents' list, the `need you` count) for Agents' docked **Snoozed · N**
   section (soonest first, `tomorrow 9:00` / `Thu 9:00` / `Dec 3 9:00`, Snooze (the picker again; its Undo
   restores the earlier snooze), Wake), and Projects says
   `snoozed · Thu 9:00`. It comes back by itself at `until` (no server event: the clock), or
@@ -193,64 +193,62 @@ events; on any disconnect, repeat. Pin OpenCode 2.0.20 and test against a real
 
 ## Clients
 
-**Web (desktop + phone):** one full-width page with five tabs in the URL: **Focus**
-(plain `/`), **Agents** (the board, `?view=agents`), **Projects** (`?view=projects`; the old
-`/projects` redirects), **Stats** (`?view=stats`) and **Settings** (`?view=settings`), `1`–`5`. One page on purpose: tabs switch in place, instantly,
+**Web (desktop + phone):** one full-width page with four tabs in the URL: **Agents**
+(plain `/`; the old `?view=agents` and `?view=board`, from before Focus and the board merged, open
+it too), **Projects** (`?view=projects`; the old `/projects` redirects), **Stats**
+(`?view=stats`) and **Settings** (`?view=settings`), `1`–`4`. One page on purpose: tabs switch in place, instantly,
 and Next's Cache Components never keeps a hidden copy of another page alive. Desktop: the tabs sit
 in the header, which also carries the count line (`6 need you · 17 working (5 waiting, 7 subagents) · 2 stuck`;
 every part only when any, so absence says zero; subagents counting those running now) and a
 condensed usage line from the optional [`usage`](https://github.com/magoz/usage) dashboard (`Claude 45% · Codex 96% · Go 34% left`: each
 subscription's % left of its longest window (weekly, Go's monthly), red at 10% or less, details on hover). Phone: no
-header; a bottom tab bar `Focus | Agents | Projects | Stats | ⚙ | +` (⚙ is Settings), plus a slim `reconnecting…` line on top
+header; a bottom tab bar `Agents | Projects | Stats | ⚙ | +` (⚙ is Settings), plus a slim `reconnecting…` line on top
 only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
-- **Two views of the sessions** (`?view=agents` for the board; Focus is the default, so plain `/`
-  is Focus):
-  - **Focus (default)**: a left sidebar with only the needs-me list, one list with no headings
-    and no project filter (blocked first, newest wait first, each badged `blocked`; then
-    finished, newest first, with Handled; rows are just project, title, the worktree with its PR (and the issues it closes) and
-    age, no asks or answer excerpts, since the chat has them), and the selected session open
-    inline in the rest of the page: its chat, the same panel as the splits. Nothing selected: a
-    quiet empty state. Handling the open session opens the next needs-me session, so triage is
-    `h`, `h`, `h`. Working and handled sessions are not listed (they are on Agents; the desktop
-    count line still counts them). The list marks the open session only; `j`/`k` show a cursor
-    until another session opens, so nothing else ever looks selected.
-  - **Agents**: the three-column kanban below, split with the open session's chat. Its own tab
-    (`2`); the view lives in the URL so links and the back button keep it.
-- **Agents = a kanban by state** across all projects, columns `Need you | Working | Done`.
-  Cards are minimal, like Focus' rows: project, title and age, the worktree with its PR, a red mark for
-  failures; asks, answers and live activity are left to the chat. Need you: blocked first
-  (newest wait first, each with a `blocked` badge), then finished (newest first, **✔ Done**, undo
-  toast). Working: stuck first, with the stuck label. Done column: last 24h only, then
-  "N more → Projects"; cards offer Reopen. No drag and drop (columns show state; actions are buttons and
-  keys). No "handle all". A project filter (`?project=`, chip with ×) narrows the board to one
-  project. Opening a session splits the screen: its chat docks on the right (at most 52rem) and the
-  three columns narrow beside it, still clickable, so you can keep clicking cards and watching the
-  chat.
+- **Agents = every session in one sidebar, the open one beside it** (it was two tabs: Focus, the
+  needs-me list, and Agents, a kanban `Need you | Working | Done` whose split left the chat narrow;
+  merged, the chat always gets the rest of the page). The sidebar (26rem, fixed) from the top:
+  - A row with the project filter (`?project=`, a select with a funnel, `/` opens it, narrowing
+    everything below) and `+ New session n` (the launcher; named for what it makes, so it does
+    not read as "new project").
+  - **Provisioning**: the launcher's launches while they set up or failed.
+  - The sessions that need me, one list with no heading: blocked first (newest wait first, each
+    badged `blocked`), then finished (newest first, **✔ Done**, undo toast). Rows are project,
+    title, the worktree with its PR (and the issues it closes) and age, a red mark for failures;
+    no asks, answer excerpts or live activity, since the chat has them.
+  - Docked at the foot of the sidebar, **Working · N** (stuck first, with the stuck label; its
+    header also says `N stuck` in red, so a folded section hides none), **Snoozed · N** (only
+    while any) and **Done** (`last 24h · N`, Reopen on each, then "N more → Projects"). Each is a
+    header with its count; at most one is open (opening one folds the other; remembered in this
+    browser, none at first), its rows under its header, scrolling within 60% of the sidebar so the
+    list above keeps the rest.
+  The selected session is open in the rest of the page: its chat. Nothing selected: a quiet empty
+  state. Handling the open session opens the next needs-me session, so triage is `h`, `h`, `h`.
+  The list marks the open session only; `j`/`k` show a cursor until another session opens, so
+  nothing else ever looks selected. No drag and drop, no "handle all".
 - **Projects = a grid of project cards** (2–3 columns desktop, 1 on the phone), ordered by
   latest activity, "Other" (sessions outside any repository, each showing its directory)
   last. Card header: name + counts; clicking it opens Agents filtered to that project. Inside,
   worktrees are sections listing needs-me and working sessions; handled ones fold into
   "N handled · last 2h", expandable in place (Reopen there). No time limit yet (maybe 30 days
-  later). Opening a session splits the page like the board: its chat docks on the right and the
+  later). Opening a session splits the page: its chat docks on the right and the
   grid drops a column when it gets too narrow, its cards still clickable. **Delete** on a card
   header removes all its sessions in OpenCode for good (OpenCode has no project delete, so the
   card goes with its last session), to clear out old projects: disabled while any session there
   is working or blocked, behind a confirmation with the count; files and branches stay.
-- **Phone**: focus mode is the needs-me list; tapping a session opens its chat full screen
-  (✔ Done in its toolbar opens the next needs-me session), back returns to the list. Agents
-  shows one column at a time via a segmented control (`Need you 6 · Working 5 · Done`),
-  opening on Need you when it has cards. Swipe left on a finished card marks
-  it handled (focus mode's list has no ✔ Done button on the phone, only the swipe) (no horizontal column scrolling, so the gesture stays unambiguous).
-- **Keyboard (Mac)**: `1` / `2` / `3` (or `⌘⌥1`–`⌘⌥3`, also inside the chat) the tabs; `⌘1`–`⌘9` (or `⌃1`–`⌃9`)
-  open Focus' Nth session from anywhere, inside the chat too; `⌘D` marks the open session done (undo: the toast's button, no key); opening a
-  chat puts the caret in its composer (desktop), and `i` / `⌘I` put it back after `Esc`. Focus: `j`/`k` move through the list, `Enter`
-  opens the session on the right, `h` handled (the next needs-me session opens). Agents: `j`/`k` (`↓`/`↑`) within a column, `←`/`→` between columns, `h` handled (and the
-  next card), `Enter` opens the chat, `Esc` closes it, `/` focuses the project
-  filter; focus starts on the first needs-me card. Projects: arrows move between cards, `j`/`k`
-  within a card, `Enter` on a card opens its filtered board. No key answers asks: that happens in
+- **Phone**: Agents is the same list, its sections after it; tapping a session opens its chat
+  full screen (✔ Done in its toolbar opens the next needs-me session), back returns to the list.
+  Swipe left on a finished row marks it handled (the list has no ✔ Done button on the phone, only
+  the swipe).
+- **Keyboard (Mac)**: `1`–`4` (or `⌘⌥1`–`⌘⌥4`, also inside the chat) the tabs; `⌘1`–`⌘9` (or `⌃1`–`⌃9`)
+  open the Nth session of Agents' list (as it shows, filtered) from anywhere, inside the chat too; `⌘D` marks the open session done (undo: the toast's button, no key); opening a
+  chat puts the caret in its composer (desktop), and `i` / `⌘I` put it back after `Esc`. Agents: `j`/`k` (`↓`/`↑`) move through the list, then the docked
+  headers and the open section's rows; `Enter` opens the session on the right (on a header: folds
+  it), `h` handled (the next needs-me session opens), `s` snooze, `/` the project filter, `Esc`
+  closes the session. Projects: arrows move between cards, `j`/`k`
+  within a card, `Enter` on a card opens Agents filtered to it. No key answers asks: that happens in
   the chat.
 
-Tap a session for its panel (next to the tab: Focus' pane, a split on Agents and Projects; full
+Tap a session for its panel (next to the tab: Agents' pane, a split on Projects and Stats; full
 screen on the phone): the session's chat, nothing else (no Summary tab; messages, changes, the
 prompt and subagents are all in the chat):
 - **The chat** → OpenCode's own web UI on the same server, framed, verified deep link
@@ -261,7 +259,7 @@ prompt and subagents are all in the chat):
   not while typing, `⌘K`, `⌘/` and Vltra's `⌘` chords always (OpenCode's palette is `⌘P`), `Esc` leaves the chat). OpenCode's own auth stays: a one-time
   `opencode pair --url https://<vltra host>` per browser (30-day cookie); Vltra never adds the
   password.
-- **Toolbar**: only what Vltra adds: ✔ Done (phone only; on desktop the card beside it has it) / Reopen, open the chat in a new tab, and
+- **Toolbar**: only what Vltra adds: ✔ Done (phone only; on desktop the row beside it has it) / Reopen, open the chat in a new tab, and
   **Open in terminal** (Mac only) → `ocb://session/<id>`, handled by a tiny URL-scheme app (in
   the author's dotfiles) that opens a new Ghostty window running `ocb -s <id>` (`ocb`: a wrapper
   that runs the `opencode` TUI against the remote server).
@@ -271,13 +269,13 @@ prompt and subagents are all in the chat):
 **Launcher and worktrees (web; the terminal plugin uses the same Vltra routes):** a
 sessionizer for agents. Everything that touches disk runs on the host; clients only call Vltra and
 OpenCode.
-- **Open it**: header **New** + `n` / `⌘K` (palette), phone **+** in the tab bar, **+** on each
+- **Open it**: header **New**, Agents' `+ New session`, `n` / `⌘K` (palette), phone **+** in the tab bar, **+** on each
   Projects card (repo preselected). Type to fuzzy-match repos and their worktrees, most recent
   agent activity first. The bar under the list spells out what the highlighted row starts: `↵ New
   session in <repo · branch>` and `⇧↵ New worktree in <repo>…` (on the phone: tap a row, then an
   action in the bar).
 - **New session** (`Enter`) → a new empty session in that repo or worktree, no new worktree,
-  opened in focus mode. The launcher never resumes the latest session (the sidebar and Projects
+  opened in Agents. The launcher never resumes the latest session (the sidebar and Projects
   do that).
 - **New worktree** (`Shift+Enter`) → describe the task; Vltra suggests a conventional branch (`feat/` `fix/`
   `chore/` `docs/` + short kebab, via OpenCode `generate.text`, falling back to a slug; always
@@ -349,11 +347,11 @@ OpenCode's state as Vltra already projects it; no notification state of its own.
 - **What**: a root session that starts needing me: **blocked** (a permission or question, its own
   or a subagent's), or a run that **finished** (a new `idle`; reopening a handled run is no news).
   Taken from consecutive snapshots of the store (`notify.ts`), so subagent asks, auto-handled
-  stops and folders gone count as on the board.
+  stops and folders gone count as in Agents.
 - **When**: after a grace period, checked again against the vltra of that moment: still blocked
   after 45 s; the same run still finished, not handled and not opened (`viewed < idle`) after
   2 min. Handling or opening it in front of me first means no push. What comes due within 5 s of
-  the first goes out as one summary (`3 sessions need you`, opening Focus); one session goes out
+  the first goes out as one summary (`3 sessions need you`, opening Agents); one session goes out
   as itself (OpenCode's titles: `Permission required`, `Response ready`, `Session error`; body
   `project · title`), tagged with its id so a later one replaces it, and opens it.
 - **No record of what was sent**: the notifier diffs snapshot pairs in memory (`notifier.ts`);

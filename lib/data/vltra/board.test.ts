@@ -1,15 +1,14 @@
 import { describe, expect, it } from '@effect/vitest'
 import {
   applyChange,
-  boardColumns,
+  agentsSections,
   boardRow,
-  buildAgentsBoard,
+  buildAgentsList,
   buildNeedsMe,
   buildProjectCards,
   cardSections,
   fromSnapshot,
   handledWindow,
-  initialColumn,
   needsMeOrder,
   nextNeedsMe,
   otherProjectID,
@@ -17,7 +16,7 @@ import {
   withOverrides,
   worktreeLabel
 } from '@/lib/data/vltra/board'
-import type { AgentsBoard, BoardRow, LiveVltra } from '@/lib/data/vltra/board'
+import type { AgentsList, BoardRow, LiveVltra } from '@/lib/data/vltra/board'
 import { worktreeAt } from '@/lib/data/vltra/checkouts'
 import { fromSnapshot as modelFromSnapshot } from '@/lib/data/vltra/model'
 import type { OpenCodeSnapshot } from '@/lib/data/vltra/model'
@@ -100,14 +99,16 @@ const live = liveOf(sessions, {
   ]
 })
 
-const board = buildAgentsBoard(live, now, undefined)
+const agents = buildAgentsList(live, now, undefined)
 
-const columnIDs = (agents: AgentsBoard) =>
-  Object.fromEntries(boardColumns.map(column => [column, ids(agents.columns[column])]))
+const sectionIDs = (list: AgentsList) => ({
+  needsYou: ids(list.needsYou),
+  ...Object.fromEntries(agentsSections.map(section => [section, ids(list.sections[section])]))
+})
 
-describe('agents board', () => {
-  it('puts every root session in its column: Need you is blocked, then finished', () => {
-    expect(columnIDs(board)).toEqual({
+describe('agents list', () => {
+  it('puts every root session in its section: Need you is blocked, then finished', () => {
+    expect(sectionIDs(agents)).toEqual({
       needsYou: [
         'ses_wait_short',
         'ses_wait_long',
@@ -117,12 +118,13 @@ describe('agents board', () => {
         'ses_done_old'
       ],
       working: ['ses_run'],
+      snoozed: [],
       handled: ['ses_handled_recent', 'ses_handled_wt', 'ses_box']
     })
   })
 
   it('shows handled sessions active in the last 24h, newest first, and counts the rest', () => {
-    const agents = buildAgentsBoard(
+    const recent = buildAgentsList(
       liveOf([
         sessionRecord('ses_edge', handled(now - handledWindow)),
         sessionRecord('ses_past', handled(now - handledWindow - 1)),
@@ -133,8 +135,8 @@ describe('agents board', () => {
       undefined
     )
 
-    expect(ids(agents.columns.handled)).toEqual(['ses_new', 'ses_edge'])
-    expect(agents.olderHandled).toBe(2)
+    expect(ids(recent.sections.handled)).toEqual(['ses_new', 'ses_edge'])
+    expect(recent.olderHandled).toBe(2)
   })
 
   it('puts stuck working sessions first, then the newest session first', () => {
@@ -147,7 +149,7 @@ describe('agents board', () => {
       { running: ['ses_old', 'ses_new', 'ses_oldest'] }
     )
 
-    expect(ids(buildAgentsBoard(running, now, undefined).columns.working)).toEqual([
+    expect(ids(buildAgentsList(running, now, undefined).sections.working)).toEqual([
       'ses_new',
       'ses_old',
       'ses_oldest'
@@ -165,48 +167,44 @@ describe('agents board', () => {
       })
     }
 
-    expect(ids(buildAgentsBoard(retrying, now, undefined).columns.working)).toEqual([
+    expect(ids(buildAgentsList(retrying, now, undefined).sections.working)).toEqual([
       'ses_oldest',
       'ses_new',
       'ses_old'
     ])
   })
 
-  it('narrows every column, and the older-handled count, to one project', () => {
-    const vltraOnly = buildAgentsBoard(live, now, 'prj_vltra')
+  it('narrows every section, and the older-handled count, to one project', () => {
+    const vltraOnly = buildAgentsList(live, now, 'prj_vltra')
 
-    expect(columnIDs(vltraOnly)).toEqual({
+    expect(sectionIDs(vltraOnly)).toEqual({
       needsYou: ['ses_wait_short', 'ses_wait_long', 'ses_fail', 'ses_done', 'ses_done_old'],
       working: ['ses_run'],
+      snoozed: [],
       handled: ['ses_handled_recent', 'ses_handled_wt']
     })
     expect(vltraOnly.olderHandled).toBe(1)
-    expect(columnIDs(buildAgentsBoard(live, now, 'prj_box'))).toMatchObject({
+    expect(sectionIDs(buildAgentsList(live, now, 'prj_box'))).toMatchObject({
       needsYou: [],
       handled: ['ses_box']
     })
-    expect(buildAgentsBoard(live, now, 'prj_box').olderHandled).toBe(0)
+    expect(buildAgentsList(live, now, 'prj_box').olderHandled).toBe(0)
   })
 
   it("files OpenCode's global project under Other", () => {
-    expect(columnIDs(buildAgentsBoard(live, now, otherProjectID))).toEqual({
+    expect(sectionIDs(buildAgentsList(live, now, otherProjectID))).toEqual({
       needsYou: ['ses_tmp'],
       working: [],
+      snoozed: [],
       handled: []
     })
-    expect(columnIDs(buildAgentsBoard(live, now, 'global')).needsYou).toEqual([])
+    expect(sectionIDs(buildAgentsList(live, now, 'global')).needsYou).toEqual([])
     expect(projectName(live, otherProjectID)).toBe('Other')
     expect(projectName(live, 'prj_box')).toBe('box')
   })
-
-  it('opens the phone on Need you when it has cards, else Working', () => {
-    expect(initialColumn(board)).toBe('needsYou')
-    expect(initialColumn(buildAgentsBoard(live, now, 'prj_box'))).toBe('working')
-    expect(initialColumn(buildAgentsBoard(live, now, otherProjectID))).toBe('needsYou')
-  })
 })
 
-describe('needs me (focus mode)', () => {
+describe('needs me', () => {
   it('lists blocked (newest wait first), then finished (newest first), nothing else', () => {
     const needsMe = buildNeedsMe(live, undefined, now)
 
@@ -220,8 +218,8 @@ describe('needs me (focus mode)', () => {
       'ses_done',
       'ses_done_old'
     ])
-    // The board's Need you column is the same list.
-    expect(board.columns.needsYou).toEqual(needsMeOrder(needsMe))
+    // The Agents list is the same list.
+    expect(agents.needsYou).toEqual(needsMeOrder(needsMe))
   })
 
   it('narrows to one project', () => {
@@ -403,10 +401,8 @@ describe('optimistic overrides', () => {
     )
 
     expect(optimistic.rows.get('ses_done')).toMatchObject({ state: 'handled', handled: done.idle })
-    expect(ids(buildAgentsBoard(optimistic, now, undefined).columns.needsYou)).not.toContain(
-      'ses_done'
-    )
-    expect(ids(buildAgentsBoard(optimistic, now, undefined).columns.handled)).toContain('ses_done')
+    expect(ids(buildAgentsList(optimistic, now, undefined).needsYou)).not.toContain('ses_done')
+    expect(ids(buildAgentsList(optimistic, now, undefined).sections.handled)).toContain('ses_done')
 
     const { live: updated } = applyChange(live, {
       initial: false,

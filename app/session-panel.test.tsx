@@ -234,18 +234,18 @@ describe('session panel', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
-  it('has no chat for a session that is not on the board', () => {
+  it('has no chat for a session Vltra does not list', () => {
     renderPanel(undefined)
 
     expect(screen.getByRole('heading', { name: 'ses_1' })).toBeTruthy()
     expect(
-      screen.getByText('This session is not on the board, so Vltra has no OpenCode link for it.')
+      screen.getByText('This session is not listed in Vltra, so Vltra has no OpenCode link for it.')
     ).toBeTruthy()
     expect(document.querySelector('iframe')).toBeNull()
     expect(screen.queryByRole('link')).toBeNull()
   })
 
-  it('closes once its session leaves the board (archived, deleted), not for one never on it', () => {
+  it('closes once its session leaves the list (archived, deleted), not for one never on it', () => {
     const { onClose } = renderPanel(undefined)
 
     expect(onClose).not.toHaveBeenCalled()

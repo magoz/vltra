@@ -36,7 +36,7 @@ export function useSnoozePicker(): SnoozePicker {
 
 /**
  * The snooze picker for what is inside: one dialog, opened by `pick` (a card's or the toolbar's
- * Snooze, the `s` key). It snoozes through the nearest `HandledProvider`, so inside Focus the next
+ * Snooze, the `s` key). It snoozes through the nearest `HandledProvider`, so inside Agents the next
  * session opens, as after Done.
  */
 export function SnoozeProvider({ children }: { readonly children: ReactNode }) {

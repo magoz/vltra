@@ -1,8 +1,8 @@
 import { describe, expect, it } from '@effect/vitest'
 import {
-  buildAgentsBoard,
-  focusList,
+  buildAgentsList,
   fromSnapshot as liveFromSnapshot,
+  needsYouList,
   snoozedList,
   withOverrides
 } from '@/lib/data/vltra/board'
@@ -75,16 +75,17 @@ describe('snooze', () => {
     expect(isSnoozed(rowOf(scenario, 'ses_asking'), baseTime)).toBe(false)
   })
 
-  it('leaves the needs-me list (Focus, the board) for the Snoozed list, and comes back', () => {
+  it('leaves the needs-me list for the Snoozed section, and comes back', () => {
     const live = liveOf(scenario)
 
-    expect(ids(focusList(live, baseTime))).toEqual(['ses_asking', 'ses_new_run', 'ses_plain'])
-    expect(ids(buildAgentsBoard(live, baseTime, undefined).columns.needsYou)).not.toContain(
-      'ses_snoozed'
-    )
+    expect(ids(needsYouList(live, baseTime))).toEqual(['ses_asking', 'ses_new_run', 'ses_plain'])
+    expect(ids(buildAgentsList(live, baseTime, undefined).needsYou)).not.toContain('ses_snoozed')
     expect(ids(snoozedList(live, baseTime))).toEqual(['ses_snoozed'])
+    expect(ids(buildAgentsList(live, baseTime, undefined).sections.snoozed)).toEqual([
+      'ses_snoozed'
+    ])
 
-    expect(ids(focusList(live, until))).toContain('ses_snoozed')
+    expect(ids(needsYouList(live, until))).toContain('ses_snoozed')
     expect(snoozedList(live, until)).toEqual([])
   })
 
@@ -143,7 +144,7 @@ describe('snooze', () => {
 
     const snoozed = withOverrides(live, new Map([['ses_1', { base, target: 'snoozed', until }]]))
 
-    expect(ids(focusList(snoozed, baseTime))).toEqual([])
+    expect(ids(needsYouList(snoozed, baseTime))).toEqual([])
     expect(ids(snoozedList(snoozed, baseTime))).toEqual(['ses_1'])
 
     const sleeping = snoozed.rows.get('ses_1')
@@ -153,6 +154,6 @@ describe('snooze', () => {
     const live2 = { ...live, rows: new Map([['ses_1', sleeping]]) }
     const awake = withOverrides(live2, new Map([['ses_1', { base: sleeping, target: 'awake' }]]))
 
-    expect(ids(focusList(awake, baseTime))).toEqual(['ses_1'])
+    expect(ids(needsYouList(awake, baseTime))).toEqual(['ses_1'])
   })
 })

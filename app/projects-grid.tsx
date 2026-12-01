@@ -209,7 +209,7 @@ const gridColumns = (grid: HTMLElement | null) => {
 
 /**
  * The Projects page (DESIGN.md "Clients" → Web): a grid of project cards by latest activity,
- * "Other" last. The header opens the Agents board (`?view=agents`) filtered to the project, its +
+ * "Other" last. The header opens Agents filtered to the project, its +
  * the launcher's new-worktree step for the repository; worktree sections list needs-me and working
  * sessions under the branch, owner (`pi`), PR state and Retire (Vltra/OpenCode worktrees), and the
  * repository's other branch worktrees follow without sessions; handled ones fold into "N handled ·

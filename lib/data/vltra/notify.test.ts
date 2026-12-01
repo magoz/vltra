@@ -184,7 +184,7 @@ describe('push message', () => {
     })
   })
 
-  it('several: one summary that opens Focus', () => {
+  it('several: one summary that opens Agents', () => {
     const done = notice(
       apply(working, ended('ses_a', finishedAt)),
       Attention.Finished({ sessionID: 'ses_a', idle: finishedAt })

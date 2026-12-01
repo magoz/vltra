@@ -18,7 +18,7 @@ export type SessionSelection = {
 export type VltraNav = {
   /** The tab (`?view=`). */
   readonly screen: VltraScreen
-  /** The filter of Focus, Agents and Stats (`?project=`, a `projectKey`); never set on Projects. */
+  /** The filter of Agents and Stats (`?project=`, a `projectKey`); never set on Projects. */
   readonly project: string | undefined
   /** Stats' range (`?range=` / `?from=&to=`); the default on the other tabs. */
   readonly period: StatsPeriod
@@ -30,7 +30,7 @@ export type VltraNav = {
   readonly setProject: (project: string | undefined) => void
   /** Changes Stats' range in place (replaces the history entry). */
   readonly setPeriod: (period: StatsPeriod) => void
-  /** Opens a session on the Focus tab, unfiltered (the launcher's landing): pushes an entry. */
+  /** Opens a session on the Agents tab, unfiltered (the launcher's landing): pushes an entry. */
   readonly openSession: (sessionID: string) => void
 }
 

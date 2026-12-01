@@ -44,7 +44,7 @@ function useMarkViewed(sessionID: string, row: BoardRow['row'] | undefined) {
 
 /**
  * `⌘D` marks the open session done when it is finished (or only waits on background scripts),
- * like its `✔ Done` (so in Focus the next
+ * like its `✔ Done` (so in Agents the next
  * session opens); in the chat too, even while typing (`forwardChatKeys`). The shell's
  * `useCommandKeys` takes the key from the browser either way.
  */
@@ -292,21 +292,21 @@ function Location({ item }: { readonly item: BoardRow }) {
 }
 
 /**
- * How long a session that left the board keeps its panel: an archive in the chat can reach Vltra
+ * How long a session that left Vltra's list keeps its panel: an archive in the chat can reach Vltra
  * before `useFollowChat` sees OpenCode move to its next tab, which then opens instead.
  */
 const goneGrace = 1000
 
 /**
- * Closes the panel when its session leaves the board while open (archived in the chat with no
- * other tab for OpenCode to move to, deleted), after `goneGrace`. One never on the board (a deep
+ * Closes the panel when its session leaves Vltra's list while open (archived in the chat with no
+ * other tab for OpenCode to move to, deleted), after `goneGrace`. One never listed (a deep
  * link) keeps the panel and its note.
  */
-function useCloseWhenGone(sessionID: string, onBoard: boolean, onClose: () => void) {
+function useCloseWhenGone(sessionID: string, listed: boolean, onClose: () => void) {
   const seen = useRef<string | undefined>(undefined)
 
   useEffect(() => {
-    if (onBoard) {
+    if (listed) {
       seen.current = sessionID
 
       return
@@ -320,12 +320,12 @@ function useCloseWhenGone(sessionID: string, onBoard: boolean, onClose: () => vo
     }, goneGrace)
 
     return () => window.clearTimeout(timer)
-  }, [sessionID, onBoard, onClose])
+  }, [sessionID, listed, onClose])
 }
 
 type SessionPanelProps = {
   readonly sessionID: string
-  /** The row, when the session is on the board. */
+  /** The row, when Vltra lists the session. */
   readonly item: BoardRow | undefined
   readonly onClose: () => void
 }
@@ -334,7 +334,7 @@ type SessionPanelProps = {
  * A session's panel: OpenCode's chat (its web UI in an iframe) under one slim toolbar (phone back
  * button, state, title and where it runs, Handled or Reopen, open in the terminal or a new tab, close). Messages,
  * asks, follow-ups and Stop all happen in the chat. It fills its container: the split beside the
- * board and Projects (`SessionSplit`), or focus mode's pane (full screen on the phone either way).
+ * Projects and Stats (`SessionSplit`), or Agents' pane (full screen on the phone either way).
  * Callers keep it mounted across sessions (no `key`), so a new session moves the one chat frame
  * (`OpenCodeChat`) instead of starting OpenCode again; closing drops it.
  */
@@ -384,7 +384,7 @@ export function SessionPanel({ sessionID, item, onClose }: SessionPanelProps) {
       </div>
       {row === undefined ? (
         <p className="text-muted-foreground p-4">
-          This session is not on the board, so Vltra has no OpenCode link for it.
+          This session is not listed in Vltra, so Vltra has no OpenCode link for it.
         </p>
       ) : (
         <OpenCodeChat sessionID={sessionID} url={row.links.web} title={title} onClose={onClose} />
@@ -394,7 +394,7 @@ export function SessionPanel({ sessionID, item, onClose }: SessionPanelProps) {
 }
 
 /**
- * The open session (`?session=`) docked beside a page (the board, Projects): its chat on the right
+ * The open session (`?session=`) docked beside a page (Projects, Stats): its chat on the right
  * from `lg`, `min(52rem, 42vw)` wide, while the page narrows beside it and stays clickable; full
  * screen below `lg`. Nothing when no session is open.
  */

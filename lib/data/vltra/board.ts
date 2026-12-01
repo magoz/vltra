@@ -14,8 +14,8 @@ import type {
 } from '@/lib/data/vltra/types'
 
 // The dashboard's client-side view of the vltra: a flat row map kept live from `vltra.changed`
-// events, and the two pages derived from it (DESIGN.md "Clients"): the Agents page (its focus
-// mode's needs-me list, its board's columns by state) and the Projects grid (one card per
+// events, and the two pages derived from it (DESIGN.md "Clients"): the Agents tab (the needs-me
+// list, then its Working, Snoozed and Done sections) and the Projects grid (one card per
 // project). Pure, so it runs (and is tested) anywhere.
 
 export type ProjectInfo = { readonly name: string; readonly directory: string }
@@ -196,17 +196,22 @@ export const projectName = (live: LiveVltra, id: string): string =>
 
 const hour = 60 * 60 * 1000
 
-/** The Agents board's Handled column shows sessions active within this window. */
+/** The Agents tab's Done section shows sessions active within this window. */
 export const handledWindow = 24 * hour
 
-/** The Agents board's columns, left to right; the first needs me (blocked, then finished). */
-export const boardColumns = ['needsYou', 'working', 'handled'] as const
+/**
+ * The Agents tab's sections below the needs-me list, docked at the foot of its sidebar, one open
+ * at a time, top to bottom.
+ */
+export const agentsSections = ['working', 'snoozed', 'handled'] as const
 
-export type BoardColumn = (typeof boardColumns)[number]
+export type AgentsSection = (typeof agentsSections)[number]
 
-export type AgentsBoard = {
-  readonly columns: Readonly<Record<BoardColumn, ReadonlyArray<BoardRow>>>
-  /** Handled sessions older than `handledWindow` (not on the board): "N more → Projects". */
+/** The Agents tab's sidebar: the needs-me list, then its docked sections. */
+export type AgentsList = {
+  readonly needsYou: ReadonlyArray<BoardRow>
+  readonly sections: Readonly<Record<AgentsSection, ReadonlyArray<BoardRow>>>
+  /** Handled sessions older than `handledWindow` (not listed): "N more → Projects". */
   readonly olderHandled: number
 }
 
@@ -217,7 +222,7 @@ const allRows = (live: LiveVltra) => Array.from(live.rows.values(), row => board
 const projectRows = (live: LiveVltra, project: string | undefined) =>
   allRows(live).filter(item => project === undefined || projectKey(live, item.row) === project)
 
-/** The sessions that need me: the board's Need you column, and focus mode's list. */
+/** The sessions that need me: the Agents tab's list. */
 export type NeedsMe = {
   readonly blocked: ReadonlyArray<BoardRow>
   readonly finished: ReadonlyArray<BoardRow>
@@ -238,26 +243,35 @@ const needsMeOf = (rows: ReadonlyArray<BoardRow>, now: number): NeedsMe => ({
 export const buildNeedsMe = (live: LiveVltra, project: string | undefined, now: number): NeedsMe =>
   needsMeOf(projectRows(live, project), now)
 
-/** Needs-me order (focus mode's list, the board's Need you column): blocked, then finished. */
+/** Needs-me order (the Agents tab's list): blocked, then finished. */
 export const needsMeOrder = (needsMe: NeedsMe): ReadonlyArray<BoardRow> => [
   ...needsMe.blocked,
   ...needsMe.finished
 ]
 
-/** Focus' list: every session that needs me (no project filter), in needs-me order. */
-export const focusList = (live: LiveVltra, now: number): ReadonlyArray<BoardRow> =>
-  needsMeOrder(buildNeedsMe(live, undefined, now))
+/** The Agents tab's list, narrowed to `project` when given: every session that needs me. */
+export const needsYouList = (
+  live: LiveVltra,
+  now: number,
+  project?: string
+): ReadonlyArray<BoardRow> => needsMeOrder(buildNeedsMe(live, project, now))
 
-/** The sessions snoozed as of `now` (focus mode's Snoozed section), the soonest back first. */
-export const snoozedList = (live: LiveVltra, now: number): ReadonlyArray<BoardRow> =>
-  allRows(live)
+const snoozedOf = (rows: ReadonlyArray<BoardRow>, now: number) =>
+  rows
     .filter(item => isSnoozed(item.row, now))
     .toSorted((left, right) => (left.row.snoozedUntil ?? 0) - (right.row.snoozedUntil ?? 0))
 
+/** The sessions snoozed as of `now` (the Snoozed section), the soonest back first. */
+export const snoozedList = (
+  live: LiveVltra,
+  now: number,
+  project?: string
+): ReadonlyArray<BoardRow> => snoozedOf(projectRows(live, project), now)
+
 /**
- * The session focus mode opens once `id` is handled, from `list` (the needs-me order as it was
- * before handling): the one after it, else the one before it (it was last); the first when `id`
- * was not listed (opened from elsewhere). Undefined when nothing else is left.
+ * The session the Agents tab opens once `id` is handled, from `list` (the needs-me order as it
+ * was before handling): the one after it, else the one before it (it was last); the first when
+ * `id` was not listed (opened from elsewhere). Undefined when nothing else is left.
  */
 export const nextNeedsMe = (list: ReadonlyArray<BoardRow>, id: string): BoardRow | undefined => {
   const index = list.findIndex(item => item.row.id === id)
@@ -268,41 +282,39 @@ export const nextNeedsMe = (list: ReadonlyArray<BoardRow>, id: string): BoardRow
 }
 
 /**
- * The Agents board as of `now`, narrowed to `project` (a `projectKey`) when given:
+ * The Agents tab's sidebar as of `now`, narrowed to `project` (a `projectKey`) when given:
  * - needs you: `buildNeedsMe` in `needsMeOrder` (blocked, then finished, newest first);
  * - working: stuck first, then those the agent runs, then those that only wait (`isWaiting`),
  *   each the newest session first (`created`, which never moves, so live activity does not
- *   reshuffle the column);
+ *   reshuffle the section);
+ * - snoozed: `snoozedList`'s order, the soonest back first;
  * - handled: active within `handledWindow`, newest first; the rest only counted.
  */
-export const buildAgentsBoard = (
+export const buildAgentsList = (
   live: LiveVltra,
   now: number,
   project: string | undefined
-): AgentsBoard => {
+): AgentsList => {
   const rows = projectRows(live, project)
   const inState = (state: VltraState) => rows.filter(item => item.row.state === state)
   const handled = inState('handled')
   const recent = handled.filter(item => now - item.row.activeAt <= handledWindow)
 
   return {
-    columns: {
-      needsYou: needsMeOrder(needsMeOf(rows, now)),
+    needsYou: needsMeOrder(needsMeOf(rows, now)),
+    sections: {
       working: inState('working').toSorted(
         (left, right) =>
           Number(isStuck(right.row, now)) - Number(isStuck(left.row, now)) ||
           Number(isWaiting(left.row)) - Number(isWaiting(right.row)) ||
           right.row.created - left.row.created
       ),
+      snoozed: snoozedOf(rows, now),
       handled: recent.toSorted(newestFirst)
     },
     olderHandled: handled.length - recent.length
   }
 }
-
-/** The phone shows one column: Need you when it has cards, else Working. */
-export const initialColumn = (board: AgentsBoard): BoardColumn =>
-  board.columns.needsYou.length > 0 ? 'needsYou' : 'working'
 
 /** A worktree section of a project card: its needs-me and working sessions. */
 export type CardSection = {

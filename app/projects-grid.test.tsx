@@ -85,18 +85,18 @@ describe('project cards', () => {
     expect(within(projectCard('box')).getByRole('link', { name: 'box' })).toBeTruthy()
   })
 
-  it('opens the board (board mode) filtered to the project from the card header', () => {
+  it('opens Agents filtered to the project from the card header', () => {
     const { navigations } = renderGrid()
     const header = within(projectCard('vltra')).getByRole('link', { name: /^vltra/ })
 
-    expect(header.getAttribute('href')).toBe('/?view=agents&project=prj_vltra')
+    expect(header.getAttribute('href')).toBe('/?project=prj_vltra')
 
     fireEvent.click(header)
 
     expect(navigations).toEqual([{ kind: 'show', screen: 'agents', project: 'prj_vltra' }])
-    expect(testLocation()).toBe('/?view=agents&project=prj_vltra')
-    expect(screen.getByRole('button', { name: 'Clear the vltra filter' })).toBeTruthy()
-    expect(rowIDs(screen.getByRole('region', { name: 'Done' }))).toEqual(['ses_handled'])
+    expect(testLocation()).toBe('/?project=prj_vltra')
+    expect(screen.getByRole('combobox', { name: 'Project filter' }).textContent).toBe('vltra')
+    expect(screen.getByRole('region', { name: 'Done' }).textContent).toContain('last 24h · 1')
   })
 
   it('folds handled sessions into "N done · last 2h", expandable in place, with Reopen', async () => {
@@ -201,7 +201,7 @@ describe('keyboard', () => {
     expect(cursorRow()).toBe('ses_wait_new')
   })
 
-  it('opens the focused session with Enter, else the card board', () => {
+  it('opens the focused session with Enter, else Agents filtered to the card', () => {
     const { navigations } = renderGrid()
 
     press('j')
@@ -214,6 +214,6 @@ describe('keyboard', () => {
     press('Enter')
 
     expect(navigations).toEqual([{ kind: 'show', screen: 'agents', project: 'prj_box' }])
-    expect(screen.getByRole('button', { name: 'Clear the box filter' })).toBeTruthy()
+    expect(screen.getByRole('combobox', { name: 'Project filter' }).textContent).toBe('box')
   })
 })

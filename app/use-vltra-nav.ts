@@ -85,7 +85,7 @@ export function useVltraNav(): VltraNav {
 
   const openSession = useCallback(
     (sessionID: string) =>
-      window.history.pushState(null, '', vltraHref('focus', { session: sessionID })),
+      window.history.pushState(null, '', vltraHref('agents', { session: sessionID })),
     []
   )
 

@@ -4,40 +4,39 @@ import type { VltraPlace } from '@/app/vltra-href'
 import { StatsPeriod } from '@/lib/data/vltra/stats-period'
 
 describe('vltra URLs', () => {
-  it('reads the tab from ?view=: board or projects, else Agents (focus)', () => {
+  it('reads the tab from ?view=: projects, stats or settings, else Agents', () => {
+    expect(screenOf(null)).toBe('agents')
+    // The board's and Focus' old names, for old links: both are Agents now.
     expect(screenOf('agents')).toBe('agents')
-    // The Agents tab's old name, for old links.
     expect(screenOf('board')).toBe('agents')
+    expect(screenOf('focus')).toBe('agents')
+    expect(screenOf('kanban')).toBe('agents')
     expect(screenOf('projects')).toBe('projects')
     expect(screenOf('stats')).toBe('stats')
     expect(screenOf('settings')).toBe('settings')
-    expect(screenOf(null)).toBe('focus')
-    expect(screenOf('focus')).toBe('focus')
-    expect(screenOf('kanban')).toBe('focus')
   })
 
   it('keeps every tab on the one page, Agents without a param', () => {
-    expect(vltraHref('focus', {})).toBe('/')
-    expect(vltraHref('agents', {})).toBe('/?view=agents')
+    expect(vltraHref('agents', {})).toBe('/')
     expect(vltraHref('projects', {})).toBe('/?view=projects')
   })
 
-  it('keeps the open session on every tab and the filter on Agents and Board only', () => {
-    expect(vltraHref('focus', { project: 'prj_vltra', session: 'ses_1' })).toBe(
+  it('keeps the open session on every tab and the filter on Agents and Stats only', () => {
+    expect(vltraHref('agents', { project: 'prj_vltra', session: 'ses_1' })).toBe(
       '/?project=prj_vltra&session=ses_1'
     )
-    expect(vltraHref('agents', { project: 'prj_vltra', session: 'ses_1' })).toBe(
-      '/?view=agents&project=prj_vltra&session=ses_1'
+    expect(vltraHref('stats', { project: 'prj_vltra', session: 'ses_1' })).toBe(
+      '/?view=stats&project=prj_vltra&session=ses_1'
     )
     expect(vltraHref('projects', { project: 'prj_vltra', session: 'ses_1' })).toBe(
       '/?view=projects&session=ses_1'
     )
   })
 
-  it('moves between tabs: the filter stays between Agents and Board, Projects has none', () => {
-    const filtered: VltraPlace = { screen: 'focus', project: 'prj_vltra' }
+  it('moves between tabs: the filter stays between Agents and Stats, Projects has none', () => {
+    const filtered: VltraPlace = { screen: 'agents', project: 'prj_vltra' }
 
-    expect(moveTo(filtered, 'agents')).toEqual({ screen: 'agents', project: 'prj_vltra' })
+    expect(moveTo(filtered, 'stats')).toEqual({ screen: 'stats', project: 'prj_vltra' })
     expect(moveTo(filtered, 'projects')).toEqual({ screen: 'projects', project: undefined })
     expect(moveTo(filtered, 'settings')).toEqual({ screen: 'settings', project: undefined })
     expect(vltraHref('settings', { project: 'prj_vltra' })).toBe('/?view=settings')
@@ -45,12 +44,13 @@ describe('vltra URLs', () => {
       screen: 'agents',
       project: undefined
     })
-    // A given filter wins (the Projects card headers open their board).
+    // A given filter wins (the Projects card headers open Agents filtered).
     expect(moveTo({ screen: 'projects', project: undefined }, 'agents', 'prj_box')).toEqual({
       screen: 'agents',
       project: 'prj_box'
     })
   })
+
   it("keeps Stats' range on Stats only, the default left out", () => {
     const days = StatsPeriod.Days({ from: '2026-10-01', to: '2026-10-03' })
 
@@ -63,7 +63,7 @@ describe('vltra URLs', () => {
     expect(vltraHref('stats', { period: StatsPeriod.Preset({ preset: '7d' }) })).toBe(
       '/?view=stats'
     )
-    expect(vltraHref('agents', { period: days })).toBe('/?view=agents')
+    expect(vltraHref('agents', { period: days })).toBe('/')
     expect(moveTo({ screen: 'agents', project: 'prj_vltra' }, 'stats')).toEqual({
       screen: 'stats',
       project: 'prj_vltra'

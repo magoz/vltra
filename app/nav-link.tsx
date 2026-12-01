@@ -6,7 +6,7 @@ import type { VltraScreen } from '@/app/vltra-href'
 import { isPlainClick } from '@/app/session-row'
 
 /**
- * A link to a tab (Focus or Agents optionally filtered to `project`), keeping the open session: a
+ * A link to a tab (Agents or Stats optionally filtered to `project`), keeping the open session: a
  * real link (new tab, copy) whose plain click switches in place through `nav.show`. The
  * dashboard is one page, so there is nothing to prefetch or navigate.
  */

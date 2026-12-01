@@ -86,7 +86,7 @@ export const stillNeeded = (attention: Attention, snapshot: VltraSnapshot): Noti
   return needed ? { attention, row, project: boardRow(live, row).project } : undefined
 }
 
-/** The open session in Focus: what a tap on a notification shows. */
+/** The open session in Agents: what a tap on a notification shows. */
 export const sessionUrl = (sessionID: string) => `/?${new URLSearchParams({ session: sessionID })}`
 
 /** OpenCode's own notification titles (its web UI's), so both say the same. */
@@ -109,7 +109,7 @@ const summaryLines = 4
 
 /**
  * One push for whatever came due together: a single session as itself (tagged with its id, so a
- * later one replaces it), several as one summary that opens Focus.
+ * later one replaces it), several as one summary that opens Agents.
  */
 export const pushMessage = (notices: ReadonlyArray<Notice>): PushMessage | undefined => {
   const [first, ...rest] = notices

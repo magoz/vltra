@@ -314,11 +314,10 @@ type Tab = {
 }
 
 /**
- * The tabs, the same on desktop (header) and phone (bottom bar): Focus, Agents (the board),
- * Projects, Stats, Settings (a gear on the phone, where five words do not fit).
+ * The tabs, the same on desktop (header) and phone (bottom bar): Agents, Projects, Stats, Settings
+ * (a gear on the phone, where four words and + do not fit).
  */
 const tabs: ReadonlyArray<Tab> = [
-  { screen: 'focus', label: 'Focus' },
   { screen: 'agents', label: 'Agents' },
   { screen: 'projects', label: 'Projects' },
   { screen: 'stats', label: 'Stats' },
@@ -326,7 +325,7 @@ const tabs: ReadonlyArray<Tab> = [
   { screen: 'settings', label: 'Settings', mark: '\u2699\uFE0E' }
 ]
 
-/** Focus | Agents | Projects | Stats | Settings: header tabs on desktop. */
+/** Agents | Projects | Stats | Settings: header tabs on desktop. */
 function HeaderTabs({ screen }: { readonly screen: VltraScreen }) {
   return (
     <nav aria-label="Pages" className="flex self-stretch">
@@ -345,7 +344,7 @@ function HeaderTabs({ screen }: { readonly screen: VltraScreen }) {
 }
 
 /**
- * Focus | Agents | Projects | Stats | ⚙ | +: the phone's bottom tab bar (no header there;
+ * Agents | Projects | Stats | ⚙ | +: the phone's bottom tab bar (no header there;
  * `ConnectionLine` shows only while reconnecting); + opens the launcher, full screen.
  */
 export function BottomTabs({
@@ -427,7 +426,7 @@ export function VltraHeader({
       <div className="flex items-center self-stretch">
         <h1 className="mr-6 flex items-center self-stretch">
           <NavLink
-            screen="focus"
+            screen="agents"
             className="focus-visible:ring-ring/50 flex items-center self-stretch outline-none focus-visible:ring-[3px] focus-visible:ring-inset"
           >
             <Logo />

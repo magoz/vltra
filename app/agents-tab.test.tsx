@@ -5,14 +5,15 @@ import type { NavCall } from '@/app/testing/dashboard-fixtures'
 import { vltraLive, now, rowIDs } from '@/app/testing/vltra-scenario'
 import type { LiveVltra } from '@/lib/data/vltra/board'
 
-const renderFocus = (
+const renderAgents = (
   options: {
     readonly project?: string
     readonly session?: string
     readonly live?: LiveVltra
+    readonly failWith?: string
   } = {}
 ) => {
-  const actions = fakeActions()
+  const actions = fakeActions(options.failWith)
   const navigations: Array<NavCall> = []
   const live = options.live ?? vltraLive()
 
@@ -80,6 +81,38 @@ const iframe = () => pane().querySelector('iframe')
 const cursorID = () =>
   list().querySelector('li[data-cursor="true"]')?.getAttribute('data-session') ?? undefined
 
+/** A docked section (Working, Snoozed, Done). */
+const section = (name: string) => screen.getByRole('region', { name })
+
+/** A docked section's header, which folds it. */
+const toggle = (name: string) => {
+  const found = section(name).querySelector('button[aria-expanded]')
+
+  if (!(found instanceof HTMLElement)) throw new Error(`no header for ${name}`)
+
+  return found
+}
+
+const sectionNames = () =>
+  Array.from(document.querySelectorAll('section[data-section]'), item =>
+    item.getAttribute('aria-label')
+  )
+
+/** Any session row on the page: the list's or a docked section's. */
+const card = (id: string) => {
+  const found = document.querySelector(`main li[data-session="${id}"]`)
+
+  if (!(found instanceof HTMLElement)) throw new Error(`no card ${id}`)
+
+  return found
+}
+
+/** The keyboard cursor anywhere in the sidebar: a session row's id. */
+const anyCursorID = () =>
+  document.querySelector('main li[data-cursor="true"]')?.getAttribute('data-session') ?? undefined
+
+const projectPicker = () => screen.getByRole('combobox', { name: 'Project filter' })
+
 const press = (key: string, target: Element = document.body) => fireEvent.keyDown(target, { key })
 
 /** The desktop header's tab `name`. */
@@ -97,6 +130,8 @@ const tabBar = () => {
 const tab = (name: string) => within(tabBar()).getByRole('link', { name })
 
 beforeEach(() => {
+  // Which docked section is open is kept in this browser: every test starts with none.
+  window.localStorage.clear()
   // The launcher loads its list; answer with nothing.
   vi.stubGlobal(
     'fetch',
@@ -109,19 +144,21 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('focus mode', () => {
-  it('is the default: the needs-me list and a quiet right side, no board', () => {
-    renderFocus()
+describe('agents', () => {
+  it('is the default: the needs-me list, the docked sections folded, a quiet right side', () => {
+    renderAgents()
 
-    expect(screen.queryByRole('tablist', { name: 'Columns' })).toBeNull()
-    expect(screen.queryByRole('region', { name: 'Working' })).toBeNull()
-    expect(headerTab('Focus').getAttribute('aria-current')).toBe('page')
+    expect(headerTab('Agents').getAttribute('aria-current')).toBe('page')
+    // Snoozed only shows while something is snoozed.
+    expect(sectionNames()).toEqual(['Working', 'Done'])
+    expect(toggle('Working').getAttribute('aria-expanded')).toBe('false')
+    expect(toggle('Done').getAttribute('aria-expanded')).toBe('false')
     expect(within(pane()).getByText('Pick a session on the left')).toBeTruthy()
     expect(testLocation()).toBe('/')
   })
 
   it('lists only blocked, then finished, each newest first', () => {
-    renderFocus()
+    renderAgents()
 
     expect(rowIDs(list())).toEqual(['ses_wait_new', 'ses_wait_old', 'ses_done_new', 'ses_done_old'])
     // One list: no headings, no filter; blocked rows carry the badge.
@@ -146,15 +183,32 @@ describe('focus mode', () => {
     )
   })
 
-  it("ignores Agents' project filter: everything that needs me", () => {
-    renderFocus({ project: 'other' })
+  it('narrows the list and every section to the filtered project', () => {
+    renderAgents({ project: 'prj_box' })
 
-    expect(rowIDs(list())).toEqual(['ses_wait_new', 'ses_wait_old', 'ses_done_new', 'ses_done_old'])
-    expect(screen.queryByRole('button', { name: 'Clear the Other filter' })).toBeNull()
+    expect(projectPicker().textContent).toBe('box')
+    expect(rowIDs(list())).toEqual([])
+    expect(within(list()).getByText('Nothing needs you.')).toBeTruthy()
+    expect(toggle('Working').textContent).toContain('0')
+
+    fireEvent.click(toggle('Done'))
+
+    expect(rowIDs(section('Done'))).toEqual(['ses_box'])
+  })
+
+  it('starts a new session from beside the filter, not a new project', () => {
+    renderAgents()
+
+    const button = screen.getByRole('button', { name: /New session/ })
+
+    expect(button.textContent).toBe('New sessionn')
+    fireEvent.click(button)
+
+    expect(screen.getByRole('dialog')).toBeTruthy()
   })
 
   it('opens a clicked row inline: its OpenCode chat, no Summary tab', () => {
-    const { live, calls } = renderFocus()
+    const { live, calls } = renderAgents()
 
     open('Done old')
 
@@ -174,14 +228,14 @@ describe('focus mode', () => {
   })
 
   it('shows a session opened from elsewhere inline, even when it is not listed', () => {
-    const { live } = renderFocus({ session: 'ses_busy' })
+    const { live } = renderAgents({ session: 'ses_busy' })
 
     expect(rowIDs(list())).not.toContain('ses_busy')
     expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_busy'))
   })
 
   it('opens the next session when the open one is handled, then the empty state', async () => {
-    const { live, calls } = renderFocus({ live: finishedOnly() })
+    const { live, calls } = renderAgents({ live: finishedOnly() })
 
     expect(within(pane()).getByText('Pick a session on the left')).toBeTruthy()
 
@@ -208,7 +262,7 @@ describe('focus mode', () => {
   })
 
   it('leaves the open session alone when another row is handled', () => {
-    const { live } = renderFocus()
+    const { live } = renderAgents()
 
     open('Done new')
     fireEvent.click(within(row('ses_done_old')).getByRole('button', { name: 'Done' }))
@@ -241,7 +295,7 @@ describe('focus mode', () => {
   })
 
   it("handles from the chat's toolbar (phone) and opens the next session", async () => {
-    const { live, calls } = renderFocus({ live: finishedOnly() })
+    const { live, calls } = renderAgents({ live: finishedOnly() })
 
     open('Done old')
     fireEvent.click(within(pane()).getByRole('button', { name: 'Done' }))
@@ -254,7 +308,7 @@ describe('focus mode', () => {
   })
 
   it('goes back to the list from a full-screen session (phone)', () => {
-    renderFocus()
+    renderAgents()
 
     expect(pane().className).toContain('max-lg:hidden')
 
@@ -267,38 +321,183 @@ describe('focus mode', () => {
   })
 })
 
+describe('sections', () => {
+  it('docks Working, Snoozed and Done under the list, one open at a time, remembered', () => {
+    renderAgents()
+
+    // A folded Working still says what is stuck.
+    expect(toggle('Working').textContent).toBe('▸ Working2 stuck3')
+    expect(toggle('Done').textContent).toBe('▸ Donelast 24h · 3')
+
+    fireEvent.click(toggle('Working'))
+
+    expect(rowIDs(section('Working'))).toEqual(['ses_run', 'ses_retry', 'ses_busy'])
+    expect(within(card('ses_retry')).getByText('feat-x')).toBeTruthy()
+    expect(within(card('ses_retry')).getByText('retrying (2×, rate limited)')).toBeTruthy()
+    expect(within(card('ses_run')).getByText('quiet 15m')).toBeTruthy()
+
+    fireEvent.click(toggle('Done'))
+
+    expect(toggle('Working').getAttribute('aria-expanded')).toBe('false')
+    expect(rowIDs(section('Working'))).toEqual([])
+    expect(rowIDs(section('Done'))).toEqual(['ses_tmp', 'ses_handled', 'ses_box'])
+    // Other sessions go by their directory.
+    expect(within(card('ses_tmp')).getByText('scratch')).toBeTruthy()
+
+    cleanup()
+    renderAgents()
+
+    expect(toggle('Done').getAttribute('aria-expanded')).toBe('true')
+
+    fireEvent.click(toggle('Done'))
+
+    expect(toggle('Done').getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('moves a session to Done with a toast, and Undo brings it back', async () => {
+    const { calls } = renderAgents()
+
+    fireEvent.click(toggle('Done'))
+    fireEvent.click(within(card('ses_done_new')).getByRole('button', { name: 'Done' }))
+
+    expect(rowIDs(list())).toEqual(['ses_wait_new', 'ses_wait_old', 'ses_done_old'])
+    expect(rowIDs(section('Done'))).toEqual(['ses_tmp', 'ses_done_new', 'ses_handled', 'ses_box'])
+
+    // Sonner's toasts outlive a test: take this session's.
+    const toast = await waitFor(() => {
+      const found = Array.from(document.querySelectorAll('[data-sonner-toast]')).find(item =>
+        item.textContent?.includes('Done new')
+      )
+
+      if (!(found instanceof HTMLElement)) throw new Error('no toast for Done new')
+
+      return found
+    })
+
+    fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }))
+
+    await waitFor(() =>
+      expect(calls()).toEqual([
+        { action: 'markHandled', input: { sessionID: 'ses_done_new' } },
+        { action: 'reopen', input: { sessionID: 'ses_done_new' } }
+      ])
+    )
+    expect(rowIDs(list())).toEqual(['ses_wait_new', 'ses_wait_old', 'ses_done_new', 'ses_done_old'])
+  })
+
+  it('puts a session back and says why when marking done fails', async () => {
+    renderAgents({ failWith: 'OpenCode is not reachable' })
+
+    fireEvent.click(within(card('ses_done_new')).getByRole('button', { name: 'Done' }))
+
+    expect(await screen.findByText('Could not mark done: OpenCode is not reachable')).toBeTruthy()
+    expect(rowIDs(list())).toContain('ses_done_new')
+  })
+
+  it('reopens a done session into the list', async () => {
+    const { calls } = renderAgents()
+
+    fireEvent.click(toggle('Done'))
+    fireEvent.click(within(card('ses_handled')).getByRole('button', { name: 'Reopen' }))
+
+    expect(rowIDs(list())).toEqual([
+      'ses_wait_new',
+      'ses_wait_old',
+      'ses_done_new',
+      'ses_handled',
+      'ses_done_old'
+    ])
+    await waitFor(() =>
+      expect(calls()).toEqual([{ action: 'reopen', input: { sessionID: 'ses_handled' } }])
+    )
+  })
+
+  it('keeps Done to the last 24h and links the rest to Projects', () => {
+    const { navigations } = renderAgents()
+
+    fireEvent.click(toggle('Done'))
+
+    // ses_ancient (30 days) is left out.
+    const more = within(section('Done')).getByRole('link', { name: '1 more → Projects' })
+
+    expect(more.getAttribute('href')).toBe('/?view=projects')
+
+    fireEvent.click(more)
+
+    expect(navigations).toEqual([{ kind: 'show', screen: 'projects', project: undefined }])
+    expect(screen.getByRole('region', { name: 'vltra' })).toBeTruthy()
+  })
+
+  it('opens a working session from its section', () => {
+    const { live } = renderAgents()
+
+    fireEvent.click(toggle('Working'))
+    fireEvent.click(within(card('ses_busy')).getByRole('link', { name: 'Busy run' }))
+
+    expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_busy'))
+    expect(card('ses_busy').querySelector('[data-selected="true"]')).not.toBeNull()
+  })
+})
+
+describe('project filter', () => {
+  it('filters from the picker, which / opens on its search', async () => {
+    const { navigations } = renderAgents()
+
+    expect(projectPicker().textContent).toBe('All projects')
+
+    press('/')
+
+    const search = await screen.findByRole('combobox', { name: 'Search projects' })
+
+    await waitFor(() => expect(document.activeElement).toBe(search))
+    // Typing in the search leaves the list's keys alone, and narrows the projects.
+    press('j', search)
+    expect(cursorID()).toBeUndefined()
+    fireEvent.change(search, { target: { value: 'oth' } })
+    expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Other'])
+
+    fireEvent.click(screen.getByRole('option', { name: 'Other' }))
+
+    expect(navigations).toEqual([{ kind: 'filter', project: 'other' }])
+    expect(projectPicker().textContent).toBe('Other')
+    expect(rowIDs(list())).toEqual([])
+
+    fireEvent.click(toggle('Done'))
+
+    expect(rowIDs(section('Done'))).toEqual(['ses_tmp'])
+
+    fireEvent.click(projectPicker())
+    fireEvent.click(await screen.findByRole('option', { name: 'All projects' }))
+
+    expect(rowIDs(list())).toEqual(['ses_wait_new', 'ses_wait_old', 'ses_done_new', 'ses_done_old'])
+  })
+})
+
 describe('tabs', () => {
-  it('switches Focus ↔ Agents in place, keeping the filter and the open session', () => {
-    const { navigations } = renderFocus({ project: 'prj_vltra', session: 'ses_done_old' })
+  it('switches in place, keeping the open session; Projects has no filter', () => {
+    const { navigations } = renderAgents({ project: 'prj_vltra', session: 'ses_done_old' })
+
+    fireEvent.click(headerTab('Projects'))
+
+    expect(testLocation()).toBe('/?view=projects&session=ses_done_old')
+    // On Projects, the session is the split's chat beside the cards.
+    expect(within(pane()).getByRole('heading', { name: 'Done old' })).toBeTruthy()
+    expect(headerTab('Projects').getAttribute('aria-current')).toBe('page')
 
     fireEvent.click(headerTab('Agents'))
 
-    expect(screen.getByRole('region', { name: 'Working' })).toBeTruthy()
-    expect(screen.queryByText('Blocked')).toBeNull()
-    expect(testLocation()).toBe('/?view=agents&project=prj_vltra&session=ses_done_old')
-    // On the board, the session is the split's chat beside the columns.
-    expect(within(pane()).getByRole('heading', { name: 'Done old' })).toBeTruthy()
-    expect(headerTab('Agents').getAttribute('aria-current')).toBe('page')
-
-    // `b` no longer toggles Focus ↔ Agents.
-    press('b')
-
-    expect(screen.getByRole('region', { name: 'Working' })).toBeTruthy()
-
-    fireEvent.click(headerTab('Focus'))
-
-    expect(screen.queryByRole('region', { name: 'Working' })).toBeNull()
-    expect(testLocation()).toBe('/?project=prj_vltra&session=ses_done_old')
+    expect(testLocation()).toBe('/?session=ses_done_old')
+    expect(rowIDs(list())).toContain('ses_done_old')
     expect(navigations).toEqual([
-      { kind: 'show', screen: 'agents', project: 'prj_vltra' },
-      { kind: 'show', screen: 'focus', project: 'prj_vltra' }
+      { kind: 'show', screen: 'projects', project: undefined },
+      { kind: 'show', screen: 'agents', project: undefined }
     ])
   })
 
-  it('the logo opens Focus in place, keeping the open session', () => {
-    const { navigations } = renderFocus({ session: 'ses_done_old' })
+  it('the logo opens Agents in place, keeping the open session', () => {
+    const { navigations } = renderAgents({ session: 'ses_done_old' })
 
-    press('3')
+    press('2')
 
     const logo = headerTab('Vltra')
 
@@ -308,45 +507,32 @@ describe('tabs', () => {
     fireEvent.click(logo)
 
     expect(testLocation()).toBe('/?session=ses_done_old')
-    expect(headerTab('Focus').getAttribute('aria-current')).toBe('page')
-    expect(navigations.at(-1)).toEqual({ kind: 'show', screen: 'focus' })
+    expect(headerTab('Agents').getAttribute('aria-current')).toBe('page')
+    expect(navigations.at(-1)).toEqual({ kind: 'show', screen: 'agents' })
   })
 
-  it('switches with 1 / 2 / 3, all on the one page', () => {
-    const { navigations } = renderFocus({ project: 'prj_vltra' })
-
-    expect(screen.queryByRole('group', { name: 'Agents view' })).toBeNull()
+  it('switches with 1 / 2, all on the one page', () => {
+    const { navigations } = renderAgents({ project: 'prj_vltra' })
 
     press('2')
-
-    expect(screen.getByRole('region', { name: 'Working' })).toBeTruthy()
-    expect(testLocation()).toBe('/?view=agents&project=prj_vltra')
-
-    press('3')
 
     expect(testLocation()).toBe('/?view=projects')
     expect(headerTab('Projects').getAttribute('aria-current')).toBe('page')
-    // From Projects, Focus and Agents start unfiltered.
-    expect(headerTab('Agents').getAttribute('href')).toBe('/?view=agents')
-
-    press('2')
-
-    expect(screen.getByRole('region', { name: 'Working' })).toBeTruthy()
+    // From Projects, Agents starts unfiltered.
+    expect(headerTab('Agents').getAttribute('href')).toBe('/')
 
     press('1')
 
-    expect(screen.queryByRole('region', { name: 'Working' })).toBeNull()
+    expect(rowIDs(list())).toEqual(['ses_wait_new', 'ses_wait_old', 'ses_done_new', 'ses_done_old'])
     expect(testLocation()).toBe('/')
     expect(navigations).toEqual([
-      { kind: 'show', screen: 'agents', project: 'prj_vltra' },
       { kind: 'show', screen: 'projects', project: undefined },
-      { kind: 'show', screen: 'agents', project: undefined },
-      { kind: 'show', screen: 'focus', project: undefined }
+      { kind: 'show', screen: 'agents', project: undefined }
     ])
   })
 
-  it('⌘1–⌘9 (or ⌃1–⌃9) open the Nth session of the list, from any tab; ⌘⌥1–⌘⌥3 switch tabs', () => {
-    renderFocus()
+  it('⌘1–⌘9 (or ⌃1–⌃9) open the Nth session of the list, from any tab; ⌘⌥1–⌘⌥4 switch tabs', () => {
+    renderAgents()
 
     const chord = (code: string, altKey = false) =>
       fireEvent.keyDown(document.body, { key: code.slice(-1), code, metaKey: true, altKey })
@@ -357,14 +543,14 @@ describe('tabs', () => {
 
     chord('Digit2', true)
 
-    expect(testLocation()).toBe('/?view=agents&session=ses_done_new')
+    expect(testLocation()).toBe('/?view=projects&session=ses_done_new')
 
-    // From another tab, the Nth session opens in Focus.
+    // From another tab, the Nth session opens in Agents.
     chord('Digit1')
 
     expect(testLocation()).toBe('/?session=ses_wait_new')
 
-    chord('Digit3', true)
+    chord('Digit2', true)
 
     expect(testLocation()).toBe('/?view=projects&session=ses_wait_new')
 
@@ -388,15 +574,17 @@ describe('tabs', () => {
     expect(testLocation()).toBe('/?session=ses_done_new')
   })
 
-  it("switches with the phone's tabs, keeping the filter between Focus and Agents", () => {
-    const { navigations } = renderFocus({ project: 'prj_vltra' })
+  it('⌘N counts the list as it shows, filtered', () => {
+    renderAgents({ project: 'prj_box' })
 
-    expect(tab('Focus').getAttribute('aria-current')).toBe('page')
+    fireEvent.keyDown(document.body, { key: '1', code: 'Digit1', metaKey: true })
 
-    fireEvent.click(tab('Agents'))
+    expect(testLocation()).toBe('/?project=prj_box')
+  })
 
-    expect(screen.getByRole('region', { name: 'Working' })).toBeTruthy()
-    expect(testLocation()).toBe('/?view=agents&project=prj_vltra')
+  it("switches with the phone's tabs", () => {
+    const { navigations } = renderAgents({ project: 'prj_vltra' })
+
     expect(tab('Agents').getAttribute('aria-current')).toBe('page')
 
     fireEvent.click(tab('Projects'))
@@ -404,22 +592,62 @@ describe('tabs', () => {
     expect(testLocation()).toBe('/?view=projects')
     expect(tab('Projects').getAttribute('aria-current')).toBe('page')
 
-    // Focus is the needs-me list, whichever tab was showing last.
-    fireEvent.click(tab('Focus'))
+    fireEvent.click(tab('Agents'))
 
-    expect(screen.queryByRole('region', { name: 'Working' })).toBeNull()
     expect(testLocation()).toBe('/')
     expect(navigations).toEqual([
-      { kind: 'show', screen: 'agents', project: 'prj_vltra' },
       { kind: 'show', screen: 'projects', project: undefined },
-      { kind: 'show', screen: 'focus', project: undefined }
+      { kind: 'show', screen: 'agents', project: undefined }
     ])
   })
 })
 
 describe('keyboard', () => {
+  it('j / k go on into the docked headers; Enter folds one, then j reaches its rows', () => {
+    const { live } = renderAgents()
+
+    for (const _ of [1, 2, 3, 4]) press('j')
+
+    expect(cursorID()).toBe('ses_done_old')
+
+    press('j')
+
+    expect(toggle('Working').getAttribute('data-cursor')).toBe('true')
+    expect(anyCursorID()).toBeUndefined()
+
+    press('Enter')
+
+    expect(toggle('Working').getAttribute('aria-expanded')).toBe('true')
+
+    press('j')
+
+    expect(anyCursorID()).toBe('ses_run')
+
+    press('Enter')
+
+    expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_run'))
+  })
+
+  it('ignores the keys while typing and with modifiers', () => {
+    const { calls } = renderAgents()
+    const input = document.createElement('textarea')
+
+    document.body.append(input)
+
+    try {
+      press('j', input)
+      press('h', input)
+      fireEvent.keyDown(document.body, { key: 'j', metaKey: true })
+
+      expect(anyCursorID()).toBeUndefined()
+      expect(calls()).toEqual([])
+    } finally {
+      input.remove()
+    }
+  })
+
   it('j / k move a cursor, Enter opens on the right (the cursor gives way), Escape clears', () => {
-    const { live } = renderFocus()
+    const { live } = renderAgents()
 
     // Nothing is marked until the keys move.
     expect(cursorID()).toBeUndefined()
@@ -448,7 +676,7 @@ describe('keyboard', () => {
   })
 
   it('h marks the focused finished session handled and opens the next', async () => {
-    const { live, calls } = renderFocus()
+    const { live, calls } = renderAgents()
 
     // Blocked sessions are answered, not handled.
     press('h')
@@ -469,7 +697,7 @@ describe('keyboard', () => {
   })
 
   it('h handles the open session when the focused row is blocked', async () => {
-    const { live, calls } = renderFocus({ session: 'ses_done_old' })
+    const { live, calls } = renderAgents({ session: 'ses_done_old' })
 
     // Only the open session is marked; the keys start from it.
     expect(cursorID()).toBeUndefined()
@@ -489,7 +717,7 @@ describe('keyboard', () => {
   })
 
   it('⌘D marks the open session done and opens the next, not a blocked one', async () => {
-    const { live, calls } = renderFocus({ session: 'ses_done_new' })
+    const { live, calls } = renderAgents({ session: 'ses_done_new' })
 
     // `fireEvent` is false once the default is prevented.
     const commandD = () =>
@@ -514,7 +742,7 @@ describe('snooze', () => {
   const dialog = () => screen.getByRole('dialog')
 
   it('a row snoozes until a day: it leaves the list for Snoozed, and the next opens', async () => {
-    const { live, calls } = renderFocus({ live: finishedOnly(), session: 'ses_done_old' })
+    const { live, calls } = renderAgents({ live: finishedOnly(), session: 'ses_done_old' })
 
     fireEvent.click(within(row('ses_done_old')).getByRole('button', { name: 'Snooze' }))
 
@@ -558,7 +786,7 @@ describe('snooze', () => {
   })
 
   it("s opens the picker for the open finished session; 2 picks Monday; the toast's Undo wakes it", async () => {
-    const { calls } = renderFocus({ session: 'ses_done_new' })
+    const { calls } = renderAgents({ session: 'ses_done_new' })
 
     press('s')
     fireEvent.keyDown(dialog(), { key: '2' })
@@ -584,7 +812,7 @@ describe('snooze', () => {
   })
 
   it('a day of the calendar at a time of my own', async () => {
-    const { calls } = renderFocus({ session: 'ses_done_new' })
+    const { calls } = renderAgents({ session: 'ses_done_new' })
 
     press('s')
 
@@ -627,7 +855,7 @@ describe('snooze', () => {
   })
 
   it('a time alone snoozes until it next comes: today while ahead, else tomorrow', async () => {
-    const { calls } = renderFocus({ session: 'ses_done_new' })
+    const { calls } = renderAgents({ session: 'ses_done_new' })
 
     const clock = (at: Date) =>
       `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
@@ -669,7 +897,7 @@ describe('snooze', () => {
       vi.useRealTimers()
     })
 
-    const { calls } = renderFocus({
+    const { calls } = renderAgents({
       live: { ...live, rows: new Map(live.rows).set(old.id, { ...old, snoozedUntil: until }) }
     })
 
@@ -713,7 +941,7 @@ describe('snooze', () => {
   })
 
   it('a blocked session cannot be snoozed', () => {
-    renderFocus({ session: 'ses_wait_new' })
+    renderAgents({ session: 'ses_wait_new' })
 
     press('s')
 

@@ -2,7 +2,7 @@ import { Data } from 'effect'
 import type { VltraScreen } from '@/app/vltra-href'
 
 /**
- * Vltra's `⌘` chords: `⌘1`–`⌘9` (or `Ctrl+1`–`Ctrl+9`) the Nth session of Focus' list, `⌘⌥1`–`⌘⌥5` a tab, `⌘D` the open
+ * Vltra's `⌘` chords: `⌘1`–`⌘9` (or `Ctrl+1`–`Ctrl+9`) the Nth session of Agents' list, `⌘⌥1`–`⌘⌥4` a tab, `⌘D` the open
  * session done, `⌘I` into the chat's composer. They work everywhere but dialogs, in the OpenCode chat
  * too, even while typing.
  */
@@ -15,7 +15,7 @@ export type CommandKey = Data.TaggedEnum<{
 
 export const CommandKey = Data.taggedEnum<CommandKey>()
 
-const tabs: ReadonlyArray<VltraScreen> = ['focus', 'agents', 'projects', 'stats', 'settings']
+const tabs: ReadonlyArray<VltraScreen> = ['agents', 'projects', 'stats', 'settings']
 
 type ChordEvent = Pick<KeyboardEvent, 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>
 

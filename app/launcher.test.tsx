@@ -43,7 +43,7 @@ const renderDashboard = (
       now={now}
       actions={actions.actions}
       navigations={navigations}
-      screen={options.screen ?? 'focus'}
+      screen={options.screen ?? 'agents'}
     />
   )
 
@@ -95,6 +95,8 @@ const openPalette = async () => {
 }
 
 beforeEach(() => {
+  // Agents' open section is kept in this browser: every test starts with none.
+  window.localStorage.clear()
   vi.stubGlobal('fetch', vi.fn(launcherFetch()))
 })
 
@@ -369,20 +371,17 @@ describe('pending launches', () => {
     updatedAt: now
   })
 
-  it('show in focus mode as Provisioning above the list, shaped like cards; failures red with dismiss', () => {
+  it('show on Agents as Provisioning above the list, shaped like cards; failures red with dismiss', () => {
     const { calls } = renderDashboard({ live: withLaunches([launch(), failed]) })
 
-    const sidebar = screen.getByRole('region', { name: 'Need you' })
+    const provisioning = screen.getByRole('region', { name: 'Provisioning' })
 
-    expect(
-      within(sidebar)
-        .getAllByRole('heading')
-        .map(heading => heading.textContent)
-    ).toEqual(['Provisioning2'])
+    expect(within(provisioning).getByRole('heading').textContent).toBe('Provisioning2')
     // Above the sessions that need me.
-    expect(within(sidebar).getByRole('list', { name: 'Sessions' })).toBeTruthy()
-
-    const provisioning = within(sidebar).getByRole('region', { name: 'Provisioning' })
+    expect(
+      provisioning.compareDocumentPosition(screen.getByRole('region', { name: 'Need you' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
     const [first, second] = within(provisioning).getAllByRole('listitem')
 
     expect(first?.textContent).toContain('vltra · feat/palette')
@@ -395,16 +394,6 @@ describe('pending launches', () => {
     fireEvent.click(within(provisioning).getByRole('button', { name: 'Dismiss fix/broken' }))
 
     expect(calls()).toEqual([{ action: 'dismissLaunch', input: { id: 'launch-2' } }])
-  })
-
-  it('show in the Working column on the board', () => {
-    renderDashboard({ screen: 'agents', live: withLaunches([launch()]) })
-
-    const working = screen.getByRole('region', { name: 'Working' })
-
-    expect(within(working).getByRole('list', { name: 'Launches' }).textContent).toContain(
-      'vltra · feat/palette'
-    )
   })
 
   it('leave once ready: the launch is its session now, listed like any other', () => {
@@ -474,6 +463,8 @@ describe('pending launches', () => {
 describe('cards', () => {
   it("link a worktree session's PR and the issues it closes, right of the worktree", async () => {
     renderDashboard({ screen: 'agents' })
+    // Working sessions are in their docked section.
+    fireEvent.click(screen.getByRole('button', { name: /Working/ }))
 
     const retry = document.querySelector('li[data-session="ses_retry"]')
 

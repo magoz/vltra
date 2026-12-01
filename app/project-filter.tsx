@@ -1,5 +1,6 @@
 'use client'
 
+import { FunnelIcon } from 'lucide-react'
 import { useImperativeHandle, useMemo, useState } from 'react'
 import type { Ref } from 'react'
 import { useVltra } from '@/app/vltra-context'
@@ -26,14 +27,18 @@ type ProjectOption = { readonly id: string | null; readonly name: string }
 const allProjects: ProjectOption = { id: null, name: 'All projects' }
 
 /**
- * The Agents and Stats pages' project filter (`?project=`): a searchable select (`/` opens it,
- * type to narrow the projects) and, while filtered, a chip with ×.
+ * The Agents and Stats tabs' project filter (`?project=`): a searchable select (`/` opens it,
+ * type to narrow the projects). `labelled` (Stats): `Project` before it and, while filtered, a
+ * chip with ×. `bare` (Agents' sidebar): a funnel inside the select, which takes the width, so it
+ * reads as a filter and not as a noun its neighbours could borrow.
  */
 export function ProjectFilter({
   filterRef,
+  variant = 'labelled',
   className
 }: {
   readonly filterRef: Ref<ProjectFilterHandle>
+  readonly variant?: 'labelled' | 'bare'
   readonly className?: string
 }) {
   const { view, nav } = useVltra()
@@ -51,6 +56,7 @@ export function ProjectFilter({
 
   const items = useMemo(() => [allProjects, ...options], [options])
   const current = options.find(project => project.id === nav.project)
+  const bare = variant === 'bare'
 
   return (
     <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-2', className)}>
@@ -64,12 +70,23 @@ export function ProjectFilter({
         onOpenChange={setOpen}
         autoHighlight
       >
-        <div className="flex items-center gap-2">
-          <ComboboxLabel>Project</ComboboxLabel>
-          <ComboboxTrigger className="max-w-56">
-            <ComboboxValue />
+        {bare ? (
+          <ComboboxTrigger aria-label="Project filter" className="w-full">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <FunnelIcon aria-hidden="true" className="text-muted-foreground size-3 shrink-0" />
+              <span className="min-w-0 truncate">
+                <ComboboxValue />
+              </span>
+            </span>
           </ComboboxTrigger>
-        </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <ComboboxLabel>Project</ComboboxLabel>
+            <ComboboxTrigger className="max-w-56">
+              <ComboboxValue />
+            </ComboboxTrigger>
+          </div>
+        )}
         <ComboboxContent aria-label="Projects">
           <ComboboxSearch placeholder="Search projects" aria-label="Search projects" />
           <ComboboxEmpty>No matching projects.</ComboboxEmpty>
@@ -82,7 +99,7 @@ export function ProjectFilter({
           </ComboboxList>
         </ComboboxContent>
       </Combobox>
-      {current === undefined ? null : (
+      {bare || current === undefined ? null : (
         <span className="border-foreground flex items-center gap-1 border py-0.5 pr-0.5 pl-2 text-xs">
           {current.name}
           <button

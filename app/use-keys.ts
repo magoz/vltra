@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react'
 
 /**
- * The dashboard's keys (desktop). Each page binds its own; the shell binds the tabs' `1`–`5`,
+ * The dashboard's keys (desktop). Each page binds its own; the shell binds the tabs' `1`–`4`,
  * and `n`, `?`, `Escape` (`⌘K` and `⌘/` are the shell's own listeners). Keys pressed in the
  * OpenCode chat that it does not own reach here too (`forwardChatKeys`).
  */
