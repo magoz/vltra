@@ -96,23 +96,23 @@ describe('keyboard shortcuts (Settings)', () => {
 
     expect(keyButton('Move down').textContent).toBe('Press a key…')
 
-    // Taken by the recorder: `o` does not open the launcher meanwhile.
-    press('o')
+    // Taken by the recorder: `c` does not open the launcher meanwhile.
+    press('c')
 
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(keyButton('Move down').textContent).toBe('o')
+    expect(keyButton('Move down').textContent).toBe('c')
     expect(keyButton('New session').textContent).toBe('j')
     expect(note()).toBe('New session moved to j')
     await waitFor(() =>
       expect(saves()).toEqual([
-        { action: 'saveSettings', input: { keymap: { down: 'o', new: 'j' } } }
+        { action: 'saveSettings', input: { keymap: { down: 'c', new: 'j' } } }
       ])
     )
 
-    // On Agents, `o` moves now and `j` opens the launcher.
+    // On Agents, `c` moves now and `j` opens the launcher.
     pressKey('a')
     expect(testLocation()).toBe('/')
-    pressKey('o')
+    pressKey('c')
     expect(testLocation()).toBe('/?session=ses_wait_new')
     pressKey('j')
     expect(await screen.findByRole('dialog')).toBeTruthy()

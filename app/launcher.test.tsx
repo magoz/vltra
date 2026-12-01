@@ -91,7 +91,7 @@ const filter = () => within(palette()).getByRole('textbox', { name: /filter/i })
 const loaded = () => waitFor(() => expect(options().length).toBeGreaterThan(1))
 
 const openPalette = async () => {
-  pressKey('o')
+  pressKey('c')
   await loaded()
 }
 
@@ -107,7 +107,7 @@ afterEach(() => {
 })
 
 describe('launcher palette', () => {
-  it('opens on o with repositories by activity and their worktrees, the first one offering its actions', async () => {
+  it('opens on c with repositories by activity and their worktrees, the first one offering its actions', async () => {
     renderDashboard()
 
     expect(screen.queryByRole('dialog')).toBeNull()
