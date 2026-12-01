@@ -5,7 +5,8 @@
 // `autoFocusComposer`, which asks `isHoldingFocus` first, and OpenCode, which focuses its composer
 // whenever its session changes (`session/composer/focus.tsx`) and, same-origin, pulls the focus
 // into the frame. The hold puts it back. A click, `i` (`focusComposer`) or the next session
-// ends it. One page, one keyboard: module state.
+// ends it. A session opened with a click, or with a `⌘` / `⌃` chord (the installed app's `⌃3`,
+// pressed to go on typing), gets the caret as usual. One page, one keyboard: module state.
 
 /** How long after a key a session it opens counts as opened from the keyboard. */
 const keyWindow = 1000
@@ -13,8 +14,8 @@ const keyWindow = 1000
 /** How long the hold lasts at most: OpenCode waits up to 10 s for its composer. */
 const holdTimeout = 10_000
 
-/** When the last key and the last click came. */
-const last = { key: 0, pointer: 0 }
+/** When the last plain key came, and the last click or `⌘` / `⌃` chord (which give the caret). */
+const last = { key: 0, caret: 0 }
 
 let tracking = false
 
@@ -23,8 +24,15 @@ export const trackInput = () => {
   if (tracking) return
 
   tracking = true
-  window.addEventListener('keydown', () => (last.key = Date.now()), { capture: true })
-  window.addEventListener('pointerdown', () => (last.pointer = Date.now()), { capture: true })
+  window.addEventListener(
+    'keydown',
+    event => {
+      if (event.metaKey || event.ctrlKey) last.caret = Date.now()
+      else last.key = Date.now()
+    },
+    { capture: true }
+  )
+  window.addEventListener('pointerdown', () => (last.caret = Date.now()), { capture: true })
 }
 
 let release: (() => void) | undefined
@@ -50,7 +58,7 @@ export const holdFocusFromKeyboard = (frame: HTMLIFrameElement): (() => void) =>
   const now = Date.now()
   const before = document.activeElement
 
-  if (now - last.key > keyWindow || last.pointer > last.key || before === frame) {
+  if (now - last.key > keyWindow || last.caret > last.key || before === frame) {
     return () => undefined
   }
 

@@ -284,7 +284,8 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   key (macOS's `⌃` text keys in the chat go), `⌘` (`Ctrl` elsewhere) leaves the reserved ones
   (`⌘A`, `⌘P`…); `⌘K`, `⌘/`, the leader keep theirs. A session
   opened from the keyboard keeps the focus in Vltra (`keyboard-focus.ts`, `holdFocusFromKeyboard`
-  in the session panel: a key within 1 s before, no click since, focus not in the chat; Vltra's
+  in the session panel: a plain key within 1 s before, no click or `⌘` / `⌃` chord since (those
+  give the caret, e.g. the app's `⌃3`), focus not in the chat; Vltra's
   auto-focus skips it and, as OpenCode focuses its composer on every session change and pulls
   the focus into the same-origin frame, the focus goes back; until a click, `i` or 10 s), so the
   next key stays Vltra's; one opened with a click gets the caret. Shell: `a` / `p` / `t` / `,`

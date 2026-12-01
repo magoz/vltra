@@ -261,7 +261,8 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   nothing of the browser's to keep) adds `⌘` / `⌃` + a key as the leader then the key, typing or
   not: `⌘3` the 3rd entry, `⌘J` down, `⌃H` done, `⌃A` Agents. `⌘` leaves the editing and
   browser keys (`⌘A`, `⌘C`, `⌘P` OpenCode's palette…) and macOS keeps `⌘H`, `⌘N`, `⌘T`, `⌘W`;
-  `⌃` takes every key (its text keys in the chat, `⌃A`, `⌃E`, `⌃K`…, go). In a tab, none of it. No key answers asks: that happens in
+  `⌃` takes every key (its text keys in the chat, `⌃A`, `⌃E`, `⌃K`…, go). A session opened with
+  a chord gets the caret, to go on typing (unlike a plain key's). In a tab, none of it. No key answers asks: that happens in
   the chat. Every key above can be changed in Settings; Enter, Esc, the arrows and `1`–`9` are
   fixed.
 

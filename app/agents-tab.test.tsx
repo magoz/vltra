@@ -684,9 +684,16 @@ describe('tabs', () => {
     )
     expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_done_old'))
 
-    // No browser tabs in the app: Ctrl+1 is the first session.
+    // No browser tabs in the app: Ctrl+1 is the first session, which gets the caret (no hold).
     expect(fireEvent.keyDown(field, { key: '1', code: 'Digit1', ctrlKey: true })).toBe(false)
     expect(testLocation()).toBe('/?session=ses_wait_new')
+
+    const frame = iframe()
+
+    if (frame === null) throw new Error('no chat')
+
+    frame.focus()
+    expect(document.activeElement).toBe(frame)
 
     // Ctrl+A stays select all (off the Mac, Ctrl edits): Agents is `a` or ⌘G a there.
     expect(fireEvent.keyDown(field, { key: 'a', code: 'KeyA', ctrlKey: true })).toBe(true)
