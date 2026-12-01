@@ -80,7 +80,6 @@ function TopRow({ filterRef }: { readonly filterRef: Ref<ProjectFilterHandle> })
       <ProjectFilter filterRef={filterRef} variant="bare" className="min-w-0 flex-1" />
       <Button
         variant="outline"
-        size="sm"
         onClick={() => launcher.open()}
         title="New session: in a repo, or a new worktree (n, ⌘K)"
         className="shrink-0 max-lg:hidden"
