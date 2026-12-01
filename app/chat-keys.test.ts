@@ -113,6 +113,61 @@ describe('forwardChatKeys', () => {
     expect(document.activeElement).not.toBe(chatFrame.frame)
   })
 
+  it("keeps Escape from OpenCode's Stop: from the composer it leaves the chat instead", () => {
+    const { frameDocument } = chatFrame
+
+    frameDocument.querySelector('[role="dialog"]')?.remove()
+
+    const composer = frameDocument.createElement('div')
+
+    composer.dataset['component'] = 'composer-editor'
+    composer.contentEditable = 'true'
+    frameDocument.body.append(composer)
+
+    const opencode: Array<string> = []
+
+    // OpenCode's keybinds listen on its document in the capture phase (`command.tsx`).
+    frameDocument.addEventListener('keydown', event => opencode.push(event.key), { capture: true })
+    chatFrame.frame.focus()
+
+    const event = chatFrame.press('Escape', composer)
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(opencode).toEqual([])
+    expect(document.activeElement).not.toBe(chatFrame.frame)
+
+    // While composing (IME), and with an overlay of OpenCode's open, Escape is the chat's.
+    chatFrame.press('Escape', composer, { isComposing: true })
+
+    const menu = frameDocument.createElement('div')
+
+    menu.setAttribute('role', 'listbox')
+    frameDocument.body.append(menu)
+    chatFrame.press('Escape', composer)
+
+    // Another field of OpenCode's (a rename, a search) keeps it too.
+    menu.remove()
+    chatFrame.press('Escape', frameDocument.querySelector('textarea') ?? undefined)
+
+    expect(opencode).toEqual(['Escape', 'Escape', 'Escape'])
+  })
+
+  it('after the leader, Escape from the composer goes to Vltra (cancel)', () => {
+    const { frameDocument } = chatFrame
+
+    frameDocument.querySelector('[role="dialog"]')?.remove()
+
+    const composer = frameDocument.createElement('div')
+
+    composer.dataset['component'] = 'composer-editor'
+    composer.contentEditable = 'true'
+    frameDocument.body.append(composer)
+    awaitNextKey('leader')
+    chatFrame.press('Escape', composer)
+
+    expect(chatFrame.vltra).toEqual(['Escape'])
+  })
+
   it("gives Vltra ⌘K and ⌘/ even while typing; ⌘P (OpenCode's palette) stays the chat's", () => {
     const textarea = chatFrame.frameDocument.querySelector('textarea')
 

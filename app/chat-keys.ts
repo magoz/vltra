@@ -47,6 +47,25 @@ const isBrowserTabKey = (event: KeyboardEvent) =>
   /^Digit[1-9]$/.test(event.code)
 
 /**
+ * An Escape OpenCode would spend stopping the session (its `prompt.stop`, bound to the composer):
+ * pressed in the composer, or with nothing focused, and no overlay of its own open (its dialogs,
+ * menus, the composer's suggestion list), which still get theirs. Not while composing (IME).
+ */
+const isStopEscape = (event: KeyboardEvent, frameDocument: Document) => {
+  if (event.key !== 'Escape' || event.isComposing) return false
+
+  if (frameDocument.querySelector(overlaySelector) !== null) return false
+
+  const active = frameDocument.activeElement
+
+  return (
+    active === null ||
+    active === frameDocument.body ||
+    active.closest('[data-component="composer-editor"]') !== null
+  )
+}
+
+/**
  * Whether a key pressed in the chat stays with it: while typing or in one of its overlays, the
  * scroll keys (they scroll the timeline), `Enter` on a control, and `Escape` (the chat's first;
  * unused, it leaves the chat). Elements come from the frame's realm, so `instanceof` would fail
@@ -76,7 +95,8 @@ export const chatOwnsKey = (
  * is replayed on Vltra's document, where `useKeys` and the launcher's listener see it, and when
  * Vltra takes it (`preventDefault`) the chat never does. Listens on the frame's window in the
  * capture phase, ahead of OpenCode's own document listeners (its type-to-focus composer, its
- * keybinds), which never see the browser's tab keys (`isBrowserTabKey`). An `Escape` the chat leaves unused (back on the window, not `defaultPrevented`)
+ * keybinds), which never see the browser's tab keys (`isBrowserTabKey`) nor an Escape that would
+ * stop the session (`isStopEscape`; OpenCode's Stop button does). An `Escape` the chat leaves unused (back on the window, not `defaultPrevented`)
  * moves focus out of the frame to Vltra, where the next `Escape` closes the session. A
  * cross-origin frame (no `contentDocument`) is left alone. Returns the cleanup; a new document in
  * the frame needs a new call. `keymap` reads the user's shortcuts as they are at each key.
@@ -93,6 +113,16 @@ export function forwardChatKeys(
   const onKey = (event: KeyboardEvent) => {
     if (isBrowserTabKey(event)) {
       event.stopImmediatePropagation()
+
+      return
+    }
+
+    // Never a stopped turn by accident: the Escape leaves the chat instead, as an unused one does
+    // (the next closes the session). The leader's Escape (cancel) goes on to Vltra below.
+    if (awaitedKey() === undefined && isStopEscape(event, frameDocument)) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      frame.blur()
 
       return
     }
