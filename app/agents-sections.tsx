@@ -32,8 +32,10 @@ export const sectionKey = (section: AgentsSection): string => `section:${section
 export const shownSections = (list: AgentsList): ReadonlyArray<AgentsSection> =>
   agentsSections.filter(section => section !== 'snoozed' || list.sections.snoozed.length > 0)
 
+// `outline-solid` too: the header's `outline-none` sets Tailwind's outline style to none, which
+// `outline` alone keeps (it reads `--tw-outline-style`).
 const cursorOutline =
-  'lg:data-[cursor=true]:outline-attention lg:data-[cursor=true]:outline lg:data-[cursor=true]:-outline-offset-1'
+  'lg:data-[cursor=true]:outline-attention lg:data-[cursor=true]:outline lg:data-[cursor=true]:outline-solid lg:data-[cursor=true]:-outline-offset-1'
 
 /** A snoozed session: when it comes back, Snooze (the picker again) and Wake (back now). */
 function SnoozedRow({ item, cursor }: { readonly item: BoardRow; readonly cursor: boolean }) {
