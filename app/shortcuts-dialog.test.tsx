@@ -43,7 +43,7 @@ describe('shortcuts', () => {
       's snooze',
       '/ filter',
       'i type in the chat',
-      'u d scroll the chat',
+      'u d G scroll the chat, latest',
       'n new session',
       '1–9 Nth session (Agents)',
       'a p t , tabs',

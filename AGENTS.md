@@ -297,6 +297,9 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   `?`; no hints line), `u` / `d` scroll the open chat's conversation half a page (vim's
   `⌃U` / `⌃D`; `chat-scroll.ts`, `scrollChat`: OpenCode's `session-timeline-scroll` viewport, a
   wheel event first so OpenCode takes it for the user's and stops following a streaming reply),
+  `G` to the latest (`scrollChatToEnd`: OpenCode's "Jump to latest" button when shown, clicked
+  with `detail: 1` so it does not focus the composer, which also follows the reply again; else
+  to the end),
   `i` puts the caret in the chat's composer (`useChatKeys`;
   `chat-composer.ts`, which also focuses it once when a chat loads, on a fine pointer, unless a
   Vltra field or dialog has focus), `e` on Projects and Stats marks the open finished session

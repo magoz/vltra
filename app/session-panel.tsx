@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { autoFocusComposer, focusComposer } from '@/app/chat-composer'
 import { useChatFrame } from '@/app/chat-keys'
-import { scrollChat } from '@/app/chat-scroll'
+import { scrollChat, scrollChatToEnd } from '@/app/chat-scroll'
 import { holdFocusFromKeyboard } from '@/app/keyboard-focus'
 import { ChatMove, chatMove, showInChat } from '@/app/chat-navigation'
 import { useCloseDoneTabs } from '@/app/chat-tabs'
@@ -60,7 +60,7 @@ function useDoneKey(row: BoardRow['row'] | undefined) {
 
 /**
  * `i` (the user's `insert`) puts the caret in the chat's composer (back after `Escape`); `u` / `d`
- * scroll its conversation half a page (`scrollChat`). While typing, after the leader. Not in
+ * scroll its conversation half a page (`scrollChat`), `G` to the latest (`scrollChatToEnd`). While typing, after the leader. Not in
  * dialogs.
  */
 function useChatKeys(frame: RefObject<HTMLIFrameElement | null>) {
@@ -73,7 +73,10 @@ function useChatKeys(frame: RefObject<HTMLIFrameElement | null>) {
       if (frame.current !== null) focusComposer(frame.current)
     },
     scrollUp: () => scroll(-1),
-    scrollDown: () => scroll(1)
+    scrollDown: () => scroll(1),
+    scrollEnd: () => {
+      if (frame.current !== null) scrollChatToEnd(frame.current)
+    }
   })
 }
 

@@ -22,3 +22,34 @@ export const scrollChat = (frame: HTMLIFrameElement, direction: 1 | -1): boolean
 
   return true
 }
+
+/** OpenCode's "Jump to latest" (English UI), shown once the conversation is scrolled up. */
+const jumpSelector = 'button[aria-label="Jump to latest"]'
+
+/**
+ * Scrolls the chat's conversation to the latest message, vim's `G`, and follows a reply again:
+ * OpenCode's own "Jump to latest" when it shows (a click with `detail: 1`, as a mouse's; from the
+ * keyboard, `detail: 0`, it would also put the caret in the composer), else to the end, as the
+ * user's scroll. False when there is no conversation.
+ */
+export const scrollChatToEnd = (frame: HTMLIFrameElement): boolean => {
+  const frameDocument = frame.contentDocument
+  const viewport = frameDocument?.querySelector<HTMLElement>(timelineSelector)
+
+  if (frameDocument === null || frameDocument === undefined) return false
+
+  if (viewport === null || viewport === undefined) return false
+
+  const jump = frameDocument.querySelector<HTMLElement>(jumpSelector)
+
+  if (jump !== null && jump.closest('[inert]') === null) {
+    jump.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+
+    return true
+  }
+
+  viewport.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true }))
+  viewport.scrollTo({ top: viewport.scrollHeight })
+
+  return true
+}

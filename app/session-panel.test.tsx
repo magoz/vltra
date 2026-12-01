@@ -181,6 +181,45 @@ describe('session panel', () => {
     expect(wheels).toEqual([-1, 1])
   })
 
+  it('G scrolls the chat to the latest: OpenCode\'s "Jump to latest" when it shows, else the end', () => {
+    renderPanel(workingRow())
+
+    const frameDocument = document.querySelector('iframe')?.contentDocument
+
+    if (frameDocument === null || frameDocument === undefined) throw new Error('no frame document')
+
+    frameDocument.open()
+    frameDocument.write(
+      '<!doctype html><body><div data-slot="session-timeline-scroll"><div class="scroll-view__viewport"></div></div><div inert><button aria-label="Jump to latest"></button></div></body>'
+    )
+    frameDocument.close()
+
+    const viewport = frameDocument.querySelector<HTMLElement>('.scroll-view__viewport')
+    const jump = frameDocument.querySelector<HTMLElement>('button')
+
+    if (viewport === null || jump === null) throw new Error('no timeline')
+
+    const ends: Array<number | undefined> = []
+    const clicks: Array<number> = []
+
+    Object.defineProperty(viewport, 'scrollHeight', { value: 5000 })
+    viewport.scrollTo = (options?: ScrollToOptions | number) => {
+      ends.push(Predicate.isNumber(options) ? undefined : options?.top)
+    }
+
+    jump.addEventListener('click', event => clicks.push(event.detail))
+
+    // At the end already (the button hidden): to the end.
+    fireEvent.keyDown(document.body, { key: 'G', shiftKey: true })
+    expect(ends).toEqual([5000])
+
+    // Scrolled up: OpenCode's button, as a mouse's click (no caret in the composer).
+    jump.parentElement?.removeAttribute('inert')
+    fireEvent.keyDown(document.body, { key: 'G', shiftKey: true })
+    expect(clicks).toEqual([1])
+    expect(ends).toEqual([5000])
+  })
+
   it('offers Done (phone only; desktop has the card), not Reopen, for a finished run', async () => {
     const { calls } = renderPanel(doneRow())
 

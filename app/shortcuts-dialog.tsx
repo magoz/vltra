@@ -40,8 +40,12 @@ export const keyHints = (screen: VltraScreen, keymap: Keymap): KeyHints => {
 
   const close = { keys: 'esc', label: 'close the session' }
   const insert = { keys: key('insert'), label: 'type in the chat' }
-  const scroll = { keys: key('scrollUp', 'scrollDown'), label: 'scroll the chat' }
   const palette = { keys: '⌘P', label: "OpenCode's palette (in the chat)" }
+
+  const scroll = {
+    keys: key('scrollUp', 'scrollDown', 'scrollEnd'),
+    label: 'scroll the chat, latest'
+  }
 
   switch (screen) {
     case 'agents':
