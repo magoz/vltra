@@ -44,7 +44,7 @@ describe('shortcuts', () => {
       '/ filter',
       'i type in the chat',
       'u d G scroll the chat, latest',
-      'n new session',
+      'o new session',
       '1–9 Nth session (Agents)',
       'a p t , tabs',
       '? shortcuts'

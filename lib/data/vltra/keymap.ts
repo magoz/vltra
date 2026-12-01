@@ -44,7 +44,7 @@ export const defaultKeys: Readonly<Record<KeyAction, string>> = {
   up: 'k',
   done: 'e',
   snooze: 's',
-  new: 'n',
+  new: 'o',
   insert: 'i',
   scrollUp: 'u',
   scrollDown: 'd',

@@ -208,7 +208,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   Stacks keep three series and "rest" (more grey shades are hard to tell apart); heatmaps use
   five even ink steps (`inkLevel`) and hover tips (`HeatTips`: cells' `data-tip`). No cost: OpenCode prices subscription models at $0.
 - **Launcher** (DESIGN.md "Launcher and worktrees"; `launcher-dialog.tsx`, state in the shell,
-  `launcher-context.tsx`): header **New**, `n` and `⌘K`/`Ctrl+K` on any page (in the chat too;
+  `launcher-context.tsx`): header **New**, `o` and `⌘K`/`Ctrl+K` on any page (in the chat too;
   OpenCode's palette stays on `⌘P` / `⌘⇧P`, which on a session page is the same dialog as its
   `⌘K`), the phone tab bar's
   **+** (full screen), and each Projects card's **+** (new-worktree step, repo preselected). The list
@@ -291,7 +291,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   next key stays Vltra's; one opened with a click gets the caret. Shell: `a` / `p` / `t` / `,`
   the tabs (`goAgents`…), `1`–`9` on Agents the Nth entry its
   sidebar shows, as `j`/`k` step (rows, the docked headers, the open section's rows; Agents
-  binds it), from another tab the Nth session that needs you (unfiltered, opened in Agents), `n` the launcher (also `⌘K` /
+  binds it), from another tab the Nth session that needs you (unfiltered, opened in Agents), `o` the launcher (vim's "open"; also `⌘K` /
   `Ctrl+K`, `isLauncherKey`, its own listener), `?` the tab's keys (also `⌘/`, `isHelpKey`;
   `shortcuts-dialog.tsx`, `keyHints`: the keys, then the others; also the header's
   `?`; no hints line), `u` / `d` scroll the open chat's conversation half a page (vim's

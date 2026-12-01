@@ -250,7 +250,7 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   it shows (the headers and an open section's rows count, as `j`/`k` step; from another tab, the
   Nth session that needs you); `a` / `p` / `t` / `,` the tabs; `e` done (undo: the toast's button, no
   key), `s` snooze, `u` / `d` scroll the open chat half a page and `G` to the latest (vim's `⌃U` / `⌃D` / `G`; in its
-  composer, OpenCode's own PageUp / PageDown page it too), `i` puts the caret in the chat's composer, `n` new, `/` the project filter,
+  composer, OpenCode's own PageUp / PageDown page it too), `i` puts the caret in the chat's composer, `o` new (vim's "open"; `n` is vim's next), `/` the project filter,
   `?` the keys. Agents: `j`/`k` open the next or previous session through the list, then the
   docked headers and the open section's rows; `e` the open one, and the next needs-me opens.
   Projects: `j`/`k` within a card. Esc after the leader cancels, a key that means nothing is
@@ -306,7 +306,7 @@ prompt and subagents are all in the chat):
 **Launcher and worktrees (web; the terminal plugin uses the same Vltra routes):** a
 sessionizer for agents. Everything that touches disk runs on the host; clients only call Vltra and
 OpenCode.
-- **Open it**: header **New**, Agents' `+ New session`, `n` / `⌘K` (palette), phone **+** in the tab bar, **+** on each
+- **Open it**: header **New**, Agents' `+ New session`, `o` / `⌘K` (palette), phone **+** in the tab bar, **+** on each
   Projects card (repo preselected). Type to fuzzy-match repos and their worktrees, most recent
   agent activity first. The bar under the list spells out what the highlighted row starts: `↵ New
   session in <repo · branch>` and `⇧↵ New worktree in <repo>…` (on the phone: tap a row, then an
