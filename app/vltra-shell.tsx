@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { isHelpKey, isLauncherKey } from '@/app/command-keys'
+import { trackInput } from '@/app/keyboard-focus'
 import { useLeaderKeys } from '@/app/leader-keys'
 import { useVltraActions } from '@/app/vltra-actions'
 import { VltraProvider } from '@/app/vltra-context'
@@ -177,6 +178,7 @@ export function VltraShell({
   useShellShortcuts(openLauncher, () => setShortcutsOpen(true))
 
   useLeaderKeys()
+  useEffect(() => trackInput(), [])
 
   useKeys({
     new: () => openLauncher(),

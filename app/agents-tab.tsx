@@ -19,7 +19,7 @@ import { useKeymap } from '@/app/use-settings'
 import { useVltra } from '@/app/vltra-context'
 import { Button } from '@/components/ui/button'
 import { boardRow, buildAgentsList, nextNeedsMe, pendingLaunches } from '@/lib/data/vltra/board'
-import { leaderLabel, pressLabel, shortcutLabel } from '@/lib/data/vltra/keymap'
+import { shortcutLabel } from '@/lib/data/vltra/keymap'
 import type { AgentsList, AgentsSection, BoardRow } from '@/lib/data/vltra/board'
 import { canMarkDone } from '@/lib/data/vltra/state'
 import { cn } from '@/lib/utils'
@@ -66,7 +66,7 @@ function EmptyPane({ empty }: { readonly empty: boolean }) {
       </p>
       <p className="text-xs">
         <kbd className="text-foreground">
-          {leaderLabel(keymap)} {shortcutLabel(keymap, 'down')} {shortcutLabel(keymap, 'up')}
+          {shortcutLabel(keymap, 'down')} {shortcutLabel(keymap, 'up')}
         </kbd>{' '}
         move · <kbd className="text-foreground">↵</kbd> open
       </p>
@@ -88,13 +88,13 @@ function TopRow({ filterRef }: { readonly filterRef: Ref<ProjectFilterHandle> })
       <Button
         variant="outline"
         onClick={() => launcher.open()}
-        title={`New session: in a repo, or a new worktree (${pressLabel(keymap, 'launcher')}, ${pressLabel(keymap, 'new')})`}
+        title={`New session: in a repo, or a new worktree (${shortcutLabel(keymap, 'launcher')}, ${shortcutLabel(keymap, 'new')})`}
         className="shrink-0 max-lg:hidden"
       >
         <PlusIcon aria-hidden="true" />
         New session
         <kbd aria-hidden="true" className="text-muted-foreground font-mono">
-          {pressLabel(keymap, 'launcher')}
+          {shortcutLabel(keymap, 'launcher')}
         </kbd>
       </Button>
     </div>

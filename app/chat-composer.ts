@@ -1,5 +1,7 @@
 'use client'
 
+import { isHoldingFocus, releaseFocus } from '@/app/keyboard-focus'
+
 /** OpenCode's prompt editor (v2.0.20 `composer/editor/editor.tsx`), a contenteditable. */
 const composerSelector = '[data-component="composer-editor"][contenteditable="true"]'
 
@@ -21,6 +23,7 @@ export const focusComposer = (frame: HTMLIFrameElement): boolean => {
 
   if (composer === undefined || frameWindow === null) return false
 
+  releaseFocus()
   frameWindow.focus()
   composer.focus()
 
@@ -36,10 +39,11 @@ export const focusComposer = (frame: HTMLIFrameElement): boolean => {
 
 /**
  * Whether opening a chat may take the keyboard: a desktop (a fine pointer; on a phone it would
- * pop the keyboard up), and Vltra itself is not busy with it (a field, a dialog).
+ * pop the keyboard up), not opened from the keyboard (`isHoldingFocus`), and Vltra itself is not
+ * busy with it (a field, a dialog).
  */
 const mayAutoFocus = () => {
-  if (!window.matchMedia('(pointer: fine)').matches) return false
+  if (!window.matchMedia('(pointer: fine)').matches || isHoldingFocus()) return false
 
   const active = document.activeElement
 

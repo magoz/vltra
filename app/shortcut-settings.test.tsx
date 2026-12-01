@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { pressKey } from '@/app/testing/keys'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
 import { vltraLive, now } from '@/app/testing/vltra-scenario'
@@ -26,7 +26,7 @@ const section = () => screen.getByRole('region', { name: 'Keyboard shortcuts' })
 
 /** A key's button, after the leader ("New session" and "Shortcuts" are chords too, in the ⌘ list). */
 const keyButton = (label: string) =>
-  within(within(section()).getByRole('list', { name: 'After the leader' })).getByRole('button', {
+  within(within(section()).getByRole('list', { name: 'Keys' })).getByRole('button', {
     name: new RegExp(`^${label}: .*\\. Change$`)
   })
 
@@ -50,10 +50,12 @@ afterEach(() => {
 })
 
 describe('keyboard shortcuts (Settings)', () => {
-  it('lists every action with its key: after the leader, then the ⌘ chords', () => {
+  it('lists every action with its key, then the ⌘ chords', () => {
     renderSettings()
 
-    expect(within(section()).getByRole('heading', { name: 'After the leader (⌘G)' })).toBeTruthy()
+    expect(
+      within(section()).getByRole('heading', { name: 'Keys (while typing, after ⌘G)' })
+    ).toBeTruthy()
     expect(keyButton('Move down').textContent).toBe('j')
     expect(keyButton('Shortcuts').textContent).toBe('?')
     expect(keyButton('Stats tab').textContent).toBe('t')
@@ -175,16 +177,18 @@ describe('keyboard shortcuts (Settings)', () => {
   it("the shortcuts list shows the user's keys", async () => {
     renderSettings({ keymap: { help: 'm', down: 'n', new: 'j', goAgents: 'o', leader: 'Quote' } })
 
-    const leader = () => press("'", { code: 'Quote', metaKey: true })
+    const field = document.createElement('textarea')
 
-    // ⌘G is no longer the leader.
-    pressKey('o')
+    document.body.append(field)
+    onTestFinished(() => field.remove())
+
+    // While typing, ⌘G is no longer the leader; ⌘' is.
+    pressKey('o', field)
     expect(testLocation()).toBe('/?view=settings')
 
-    leader()
-    press('o')
+    fireEvent.keyDown(field, { key: "'", code: 'Quote', metaKey: true })
+    fireEvent.keyDown(field, { key: 'o' })
     expect(testLocation()).toBe('/')
-    leader()
     press('m')
 
     const dialog = await screen.findByRole('dialog', { name: 'Keys · Agents' })

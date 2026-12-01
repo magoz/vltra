@@ -9,7 +9,6 @@ import {
   rebind,
   resetShortcut,
   leaderLabel,
-  pressLabel,
   resolveKeymap,
   shortcutLabel
 } from '@/lib/data/vltra/keymap'
@@ -35,7 +34,7 @@ const rebound = (result: Rebind) =>
   })
 
 describe('keymap', () => {
-  it('starts on the defaults: keys after the leader by character, chords by physical key', () => {
+  it('starts on the defaults: keys by character, chords by physical key', () => {
     expect(actionForKey(defaultKeymap, 'j')).toBe('down')
     expect(actionForKey(defaultKeymap, '?')).toBe('help')
     expect(actionForKey(defaultKeymap, 'x')).toBeUndefined()
@@ -50,8 +49,6 @@ describe('keymap', () => {
     expect(shortcutLabel(defaultKeymap, 'launcher')).toBe('⌘K')
     expect(shortcutLabel(defaultKeymap, 'snooze')).toBe('s')
     expect(leaderLabel(defaultKeymap)).toBe('⌘G')
-    expect(pressLabel(defaultKeymap, 'done')).toBe('⌘G h')
-    expect(pressLabel(defaultKeymap, 'launcher')).toBe('⌘K')
   })
 
   it('takes ⌘ or Ctrl (⌃ on the Mac) for the chords, never both or with ⌥', () => {
@@ -82,7 +79,8 @@ describe('keymap', () => {
     expect(actionForKey(keymap, 's')).toBe('snooze')
     expect(shortcutLabel(keymap, 'launcher')).toBe('⌘K')
     expect(actionForChord(keymap, chord('Quote', "'"))).toBe('leader')
-    expect(pressLabel(keymap, 'goStats')).toBe("⌘' y")
+    expect(leaderLabel(keymap)).toBe("⌘'")
+    expect(actionForKey(keymap, 'y')).toBe('goStats')
   })
 
   it('says why a binding cannot be used', () => {

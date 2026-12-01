@@ -516,15 +516,10 @@ describe('tabs', () => {
     expect(navigations.at(-1)).toEqual({ kind: 'show', screen: 'agents' })
   })
 
-  it('switches with the leader (⌘G, ⌃G) then a tab key, all on the one page', () => {
+  it('switches with a tab key, or the leader (⌘G, ⌃G) then one, all on the one page', () => {
     const { navigations } = renderAgents({ project: 'prj_vltra' })
 
-    // A key on its own does nothing.
-    expect(plain('p')).toBe(true)
-    expect(testLocation()).toBe('/?project=prj_vltra')
-
-    expect(pressLeader()).toBe(false)
-    press('p')
+    expect(plain('p')).toBe(false)
 
     expect(testLocation()).toBe('/?view=projects')
     expect(headerTab('Projects').getAttribute('aria-current')).toBe('page')
@@ -534,12 +529,11 @@ describe('tabs', () => {
     // A key that means nothing is swallowed; Escape cancels.
     expect(press('x')).toBe(false)
     pressLeader()
-    plain('Escape')
-    plain('a')
+    expect(plain('Escape')).toBe(false)
     expect(testLocation()).toBe('/?view=projects')
 
     // ⌃G on the Mac, Ctrl+G elsewhere.
-    pressLeader(document.body, { ctrlKey: true })
+    expect(pressLeader(document.body, { ctrlKey: true })).toBe(false)
     plain('a')
 
     expect(rowIDs(list())).toEqual(['ses_wait_new', 'ses_wait_old', 'ses_done_new', 'ses_done_old'])
@@ -550,14 +544,10 @@ describe('tabs', () => {
     ])
   })
 
-  it('the leader then 1–9 opens the Nth session of the list, from any tab', () => {
+  it('1–9 open the Nth session of the list, from any tab', () => {
     renderAgents()
 
-    // On its own a digit does nothing.
     plain('3')
-    expect(testLocation()).toBe('/')
-
-    press('3')
 
     expect(testLocation()).toBe('/?session=ses_done_new')
 
@@ -639,6 +629,27 @@ describe('tabs', () => {
     expect(press('x', field)).toBe(false)
   })
 
+  it('a session opened from the keyboard keeps the focus off the chat; one clicked gets it', () => {
+    renderAgents()
+
+    plain('3')
+
+    const frame = iframe()
+
+    if (frame === null) throw new Error('no chat')
+
+    // OpenCode (or the auto-focus) takes the focus as its composer shows: it comes back.
+    frame.focus()
+    expect(document.activeElement).not.toBe(frame)
+
+    const row = within(list()).getByRole('link', { name: 'Wait old' })
+
+    fireEvent.pointerDown(row)
+    open('Wait old')
+    frame.focus()
+    expect(document.activeElement).toBe(frame)
+  })
+
   it('the leader waits 1.5s for its key', () => {
     vi.useFakeTimers({ toFake: ['Date'], now })
     onTestFinished(() => {
@@ -704,7 +715,7 @@ describe('keyboard', () => {
     expect(iframe()?.getAttribute('src')).toBe(webLink(live, 'ses_retry'))
   })
 
-  it('ignores keys without the leader, and with modifiers', () => {
+  it('ignores the keys while typing (but after the leader) and with modifiers', () => {
     const { calls } = renderAgents({ session: 'ses_done_new' })
     const input = document.createElement('textarea')
 
@@ -713,8 +724,6 @@ describe('keyboard', () => {
     try {
       plain('j', input)
       plain('h', input)
-      plain('j')
-      plain('h')
       fireEvent.keyDown(document.body, { key: 'j', metaKey: true })
 
       expect(anyCursorID()).toBeUndefined()

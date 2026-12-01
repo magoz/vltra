@@ -192,9 +192,9 @@ export function ShortcutSettings() {
             : 'Press the new key; Escape cancels.')}
       </p>
       <h4 className="text-muted-foreground border-t px-3 pt-2 pb-1 text-xs">
-        After the leader ({leaderLabel(keymap)})
+        Keys (while typing, after {leaderLabel(keymap)})
       </h4>
-      <ul aria-label="After the leader">{keyActions.map(row)}</ul>
+      <ul aria-label="Keys">{keyActions.map(row)}</ul>
       <h4 className="text-muted-foreground border-t px-3 pt-2 pb-1 text-xs">With ⌘ (or Ctrl)</h4>
       <ul aria-label="With ⌘">{chordActions.map(row)}</ul>
       <p className="text-muted-foreground border-t px-3 py-2 text-xs">

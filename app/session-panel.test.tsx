@@ -101,7 +101,7 @@ describe('session panel', () => {
     expect(screen.getByText('vltra')).toBeTruthy()
   })
 
-  it("the leader then i puts the caret in the chat's composer", () => {
+  it("i (the leader first while typing) puts the caret in the chat's composer", () => {
     // A phone pointer: no auto-focus on load, only the keys.
     vi.stubGlobal('matchMedia', () => ({ matches: false }))
     renderPanel(workingRow())
@@ -121,16 +121,24 @@ describe('session panel', () => {
 
     if (editor === null) throw new Error('no editor')
 
-    // On its own, `i` does nothing.
     fireEvent.keyDown(document.body, { key: 'i' })
-    expect(frameDocument.activeElement).not.toBe(editor)
-
-    pressKey('i')
 
     expect(frameDocument.activeElement).toBe(editor)
 
     editor.blur()
     expect(frameDocument.activeElement).not.toBe(editor)
+
+    // From a Vltra field, the leader first.
+    const field = document.createElement('input')
+
+    document.body.append(field)
+    fireEvent.keyDown(field, { key: 'i' })
+    expect(frameDocument.activeElement).not.toBe(editor)
+    pressKey('i', field)
+    field.remove()
+
+    expect(frameDocument.activeElement).toBe(editor)
+    editor.blur()
 
     // ⌘I stays the browser's.
     expect(fireEvent.keyDown(document.body, { key: 'i', code: 'KeyI', metaKey: true })).toBe(true)

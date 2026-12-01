@@ -196,7 +196,7 @@ events; on any disconnect, repeat. Pin OpenCode 2.0.20 and test against a real
 **Web (desktop + phone):** one full-width page with four tabs in the URL: **Agents**
 (plain `/`; the old `?view=agents` and `?view=board`, from before Focus and the board merged, open
 it too), **Projects** (`?view=projects`; the old `/projects` redirects), **Stats**
-(`?view=stats`) and **Settings** (`?view=settings`), `⌘G a` / `⌘G p` / `⌘G t` / `⌘G ,`. One page on purpose: tabs switch in place, instantly,
+(`?view=stats`) and **Settings** (`?view=settings`), `a` / `p` / `t` / `,`. One page on purpose: tabs switch in place, instantly,
 and Next's Cache Components never keeps a hidden copy of another page alive. Desktop: the tabs sit
 in the header, which also carries the count line (`6 need you · 17 working (5 waiting, 7 subagents) · 2 stuck`;
 every part only when any, so absence says zero; subagents counting those running now) and a
@@ -207,7 +207,7 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
 - **Agents = every session in one sidebar, the open one beside it** (it was two tabs: Focus, the
   needs-me list, and Agents, a kanban `Need you | Working | Done` whose split left the chat narrow;
   merged, the chat always gets the rest of the page). The sidebar (26rem, fixed) from the top:
-  - A row with the project filter (`?project=`, a select with a funnel, `⌘G /` opens it, narrowing
+  - A row with the project filter (`?project=`, a select with a funnel, `/` opens it, narrowing
     everything below) and `+ New session ⌘K` (the launcher; named for what it makes, so it does
     not read as "new project").
   - **Provisioning**: the launcher's launches while they set up or failed.
@@ -240,19 +240,20 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   full screen (✔ Done in its toolbar opens the next needs-me session), back returns to the list.
   Swipe left on a finished row marks it handled (the list has no ✔ Done button on the phone, only
   the swipe).
-- **Keyboard (Mac)**: one leader, **`⌘G`** (or `⌃G`; `Ctrl+G` off the Mac), then a key, typing
-  or not. The chat's composer takes the focus whenever a session opens, so I am nearly always
-  typing and single keys would type; a leader that works everywhere is one map to learn
-  (researched: web apps never take `⌘1`–`⌘9` / `Ctrl+1`–`Ctrl+9`, the browser's tabs, and
-  `Ctrl+Alt` is AltGr on most non-US layouts; `⌘G` costs only Chrome's find next on this page,
-  which pages may take). After it: `1`–`9` open the Nth session of Agents' list (as it shows,
+- **Keyboard (Mac)**: single keys when not typing; while typing (the chat's composer, a field),
+  the leader **`⌘G`** (or `⌃G`; `Ctrl+G` off the Mac) first, one map to learn (researched: web
+  apps never take `⌘1`–`⌘9` / `Ctrl+1`–`Ctrl+9`, the browser's tabs, and `Ctrl+Alt` is AltGr on
+  most non-US layouts; `⌘G` costs only Chrome's find next on this page, which pages may take).
+  A session opened from the keyboard leaves the focus in the list, so triage stays on the keys
+  (`3`, `h`, `j`, Enter); one opened with a click puts the caret in its composer (OpenCode
+  focuses it too, and Vltra takes the focus back after a key). The keys: `1`–`9` open the Nth session of Agents' list (as it shows,
   filtered) from any tab; `a` / `p` / `t` / `,` the tabs; `h` done (undo: the toast's button, no
   key), `s` snooze, `i` puts the caret in the chat's composer, `n` new, `/` the project filter,
   `?` the keys. Agents: `j`/`k` move through the list, then the docked headers and the open
   section's rows; `h` takes the cursor's session first, and the next needs-me session opens.
   Projects: `j`/`k` within a card. Esc after the leader cancels, a key that means nothing is
   swallowed (never typed), and it waits 1.5 s (OpenCode's and GitHub's timeout); no hint popup.
-  On their own: `Esc` closes the session, `Enter` opens (Agents' cursor; on a header: folds it;
+  Also: `Esc` closes the session, `Enter` opens (Agents' cursor; on a header: folds it;
   a Projects card opens Agents filtered to it), `↓`/`↑` move (Agents), the arrows move between
   cards (Projects); `⌘K` (launcher) and `⌘/` (keys) work while typing too. Nothing else takes a
   browser key (`⌘D`, `⌘I`, `⌘1`–`⌘9` are the browser's). No key answers asks: that happens in
@@ -263,18 +264,18 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
 user's settings, one set for every device since I use several computers: snooze's wake time and
 the keyboard shortcuts. They live in `$XDG_STATE_HOME/vltra/settings.json`
 (`VLTRA_SETTINGS_FILE`; `settings.dev.json` under `next dev`; mode 0600): only the shortcuts
-that differ from the defaults (action → the character for keys after the leader, the physical key for
+that differ from the defaults (action → the character for keys, the physical key for
 `⌘` chords) and `wakeTime` (`HH:MM`). Missing means the defaults; an unreadable file is kept
 aside (`.broken`) and the defaults start over. The page gets them with the snapshot (so the first
 keys are already mine) and reads them again whenever it comes back to the front (another device
 may have changed them); a change saves the whole set at once (put back, with a toast, if the save
 fails). A wake time a browser kept before moved to the server on its next open.
-- **Keyboard shortcuts**: a list of actions with their keys: those after the leader, then the
+- **Keyboard shortcuts**: a list of actions with their keys, then the
   `⌘` chords (the leader among them). `1`–`9` cannot be an action's (they open sessions). Click a
   key, press the new one (Esc cancels); a key another action has swaps the two, and a note says
   which moved where. A chord needs ⌘ (or Ctrl) and a letter or punctuation key; the browser's
   (`⌘A C F L N P Q R T V W X Z`, `⌘P` being OpenCode's palette) are refused. Reset per action
-  and Reset all. The `?` list, the buttons' hints (`Mark done (⌘G h)`) and `+ New session ⌘K`
+  and Reset all. The `?` list, the buttons' hints (`Mark done (h)`) and `+ New session ⌘K`
   show the current keys.
 
 Tap a session for its panel (next to the tab: Agents' pane, a split on Projects and Stats; full

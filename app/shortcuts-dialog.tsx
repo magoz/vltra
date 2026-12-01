@@ -8,17 +8,17 @@ import type { Keymap, ShortcutAction } from '@/lib/data/vltra/keymap'
 
 type KeyHint = { readonly keys: string; readonly label: string }
 
-/** A tab's keys: those after the leader, and those pressed on their own. */
+/** A tab's keys (on their own, or after the leader while typing), and the others. */
 type KeyHints = {
-  readonly afterLeader: ReadonlyArray<KeyHint>
-  readonly direct: ReadonlyArray<KeyHint>
+  readonly keys: ReadonlyArray<KeyHint>
+  readonly also: ReadonlyArray<KeyHint>
 }
 
 /**
  * Each tab's keys (`agents-tab.tsx`, `projects-grid.tsx`, `stats-page.tsx`), plus the shell's:
- * after the leader, `new` (the launcher), the tabs, `1`–`9` (Agents' Nth session) and `help`
- * (this list); on their own, `Escape` (close the session), the launcher's and this list's chords
- * and OpenCode's own palette in the chat (`⌘P`). The user's keys (`keymap`); Enter, Escape, the
+ * `new` (the launcher), the tabs, `1`–`9` (Agents' Nth session) and `help` (this list), on their
+ * own or after the leader while typing; then `Escape` (close the session), the launcher's and
+ * this list's chords and OpenCode's own palette in the chat (`⌘P`). The user's keys (`keymap`); Enter, Escape, the
  * arrows and `1`–`9` are fixed.
  */
 export const keyHints = (screen: VltraScreen, keymap: Keymap): KeyHints => {
@@ -44,7 +44,7 @@ export const keyHints = (screen: VltraScreen, keymap: Keymap): KeyHints => {
   switch (screen) {
     case 'agents':
       return {
-        afterLeader: [
+        keys: [
           { keys: key('down', 'up'), label: 'move' },
           { keys: key('done'), label: 'done' },
           { keys: key('snooze'), label: 'snooze' },
@@ -52,7 +52,7 @@ export const keyHints = (screen: VltraScreen, keymap: Keymap): KeyHints => {
           insert,
           ...shell
         ],
-        direct: [
+        also: [
           { keys: '↵', label: 'open, or fold a section' },
           { keys: '↓ ↑', label: 'move' },
           close,
@@ -62,8 +62,8 @@ export const keyHints = (screen: VltraScreen, keymap: Keymap): KeyHints => {
       }
     case 'projects':
       return {
-        afterLeader: [{ keys: key('down', 'up'), label: 'session' }, insert, ...shell],
-        direct: [
+        keys: [{ keys: key('down', 'up'), label: 'session' }, insert, ...shell],
+        also: [
           { keys: '← → ↑ ↓', label: 'card' },
           { keys: '↵', label: 'open' },
           close,
@@ -73,15 +73,15 @@ export const keyHints = (screen: VltraScreen, keymap: Keymap): KeyHints => {
       }
     case 'stats':
       return {
-        afterLeader: [
+        keys: [
           { keys: key('shorterRange', 'longerRange'), label: 'shorter / longer range' },
           { keys: key('filter'), label: 'filter' },
           ...shell
         ],
-        direct: [close, ...chords]
+        also: [close, ...chords]
       }
     case 'settings':
-      return { afterLeader: shell, direct: chords }
+      return { keys: shell, also: chords }
   }
 }
 
@@ -113,7 +113,7 @@ function HintList({
   )
 }
 
-/** The tab's keys (desktop), opened with the leader then `?`, `⌘/` or the header's `?`. */
+/** The tab's keys (desktop), opened with `?`, `⌘/` or the header's `?`. */
 export function ShortcutsDialog({
   screen,
   open,
@@ -130,13 +130,12 @@ export function ShortcutsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="top-[12vh] left-1/2 w-[22rem] -translate-x-1/2 gap-3 p-4">
         <DialogTitle>Keys · {tabNames[screen]}</DialogTitle>
-        <h3 className="text-muted-foreground text-xs">
-          After <kbd className="text-foreground font-mono">{leaderLabel(keymap)}</kbd>, typing or
-          not
-        </h3>
-        <HintList label="After the leader" hints={hints.afterLeader} />
-        <h3 className="text-muted-foreground border-t pt-3 text-xs">On their own</h3>
-        <HintList label="On their own" hints={hints.direct} />
+        <p className="text-muted-foreground text-xs">
+          While typing, <kbd className="text-foreground font-mono">{leaderLabel(keymap)}</kbd> first
+        </p>
+        <HintList label="Keys" hints={hints.keys} />
+        <h3 className="text-muted-foreground border-t pt-3 text-xs">Also</h3>
+        <HintList label="Also" hints={hints.also} />
       </DialogContent>
     </Dialog>
   )

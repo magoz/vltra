@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { autoFocusComposer, focusComposer } from '@/app/chat-composer'
 import { useChatFrame } from '@/app/chat-keys'
+import { holdFocusFromKeyboard } from '@/app/keyboard-focus'
 import { ChatMove, chatMove, showInChat } from '@/app/chat-navigation'
 import { useCloseDoneTabs } from '@/app/chat-tabs'
 import { useVltra } from '@/app/vltra-context'
@@ -44,7 +45,7 @@ function useMarkViewed(sessionID: string, row: BoardRow['row'] | undefined) {
 /**
  * `h` (the user's `done`) marks the open session done when it is finished (or only waits on
  * background scripts), like its `✔ Done`, on Projects and Stats; Agents binds its own (the cursor's
- * session first, then the next opens). After the leader, like every action (`leader-keys.ts`).
+ * session first, then the next opens). While typing, after the leader (`leader-keys.ts`).
  */
 function useDoneKey(row: BoardRow['row'] | undefined) {
   const { markHandled } = useHandled()
@@ -66,6 +67,20 @@ function useInsertKeys(frame: RefObject<HTMLIFrameElement | null>) {
       if (frame.current !== null) focusComposer(frame.current)
     }
   })
+}
+
+/**
+ * A session opened from the keyboard leaves the focus in Vltra, away from the chat's composer
+ * (`holdFocusFromKeyboard`), so the next key is Vltra's; one opened with a click gets the caret.
+ */
+function useKeyboardFocusHold(frame: RefObject<HTMLIFrameElement | null>, sessionID: string) {
+  useEffect(() => {
+    const element = frame.current
+
+    if (element === null) return
+
+    return holdFocusFromKeyboard(element)
+  }, [frame, sessionID])
 }
 
 /**
@@ -169,6 +184,7 @@ function OpenCodeChat({
   readonly onClose: () => void
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
+  useKeyboardFocusHold(frame, sessionID)
   const loaded = useChatFrame(frame)
   const [src] = useState(url)
 

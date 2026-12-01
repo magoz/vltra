@@ -1,15 +1,15 @@
 // The dashboard's customizable shortcuts (Settings → Keyboard shortcuts): what each action is
 // bound to, kept as the user's overrides of the defaults in the settings file, so every device
-// gets them. Every action is the leader (`⌘G`, or `⌃G`; `Ctrl+G` off the Mac) then a key: the
-// chat's composer has the focus nearly always (it takes it whenever a session opens), so a key on
-// its own would type. The keys after the leader are read by the character they type (`event.key`:
-// `j`, `?`); the chords by the physical key (`event.code`: `KeyG`), since Option and some layouts
-// change the character. Escape, Enter, the arrows and `1`–`9` (the Nth session, after the leader)
-// are fixed; `⌘1`–`⌘9` / `Ctrl+1`–`Ctrl+9` stay the browser's (its tabs). Pure.
+// gets them. Each action is a key, on its own when you are not typing; while you type (the chat,
+// a field) the leader (`⌘G`, or `⌃G`; `Ctrl+G` off the Mac) comes first. Keys are read by the
+// character they type (`event.key`: `j`, `?`); the chords by the physical key (`event.code`:
+// `KeyG`), since Option and some layouts change the character. Escape, Enter, the arrows and
+// `1`–`9` (the Nth session) are fixed; `⌘1`–`⌘9` / `Ctrl+1`–`Ctrl+9` stay the browser's (its
+// tabs). Pure.
 
 import { Data } from 'effect'
 
-/** Actions on the key after the leader (no modifiers; Shift only as part of the character). */
+/** Actions on a key (no modifiers; Shift only as part of the character, like `?`). */
 export const keyActions = [
   'down',
   'up',
@@ -75,7 +75,7 @@ export const shortcutLabels: Readonly<Record<ShortcutAction, string>> = {
   goSettings: 'Settings tab',
   shorterRange: 'Shorter range (Stats)',
   longerRange: 'Longer range (Stats)',
-  leader: 'Leader: then a key above',
+  leader: 'Leader: a key above, while typing',
   launcher: 'New session',
   helpChord: 'Shortcuts'
 }
@@ -83,7 +83,7 @@ export const shortcutLabels: Readonly<Record<ShortcutAction, string>> = {
 /** The user's bindings that differ from the defaults, as the settings file keeps them. */
 export type KeymapOverrides = { readonly [Action in ShortcutAction]?: string }
 
-/** Every action's binding: the keys after the leader by character, chords by physical key. */
+/** Every action's binding: keys by character, chords by physical key. */
 export type Keymap = {
   readonly keys: Readonly<Record<KeyAction, string>>
   readonly chords: Readonly<Record<ChordAction, string>>
@@ -97,7 +97,7 @@ export const isChordAction = (action: string): action is ChordAction =>
 
 const allActions: ReadonlyArray<ShortcutAction> = [...keyActions, ...chordActions]
 
-/** `1`–`9`, which open the Nth session (after the leader). */
+/** `1`–`9`, which open the Nth session. */
 export const sessionDigit = (key: string): number | undefined =>
   /^[1-9]$/.test(key) ? Number(key) - 1 : undefined
 
@@ -142,7 +142,7 @@ const reservedChords: ReadonlyArray<string> = [
   'KeyZ'
 ]
 
-/** Why `key` cannot follow the leader, if it cannot: one visible character, not `1`–`9`. */
+/** Why `key` cannot be an action's, if it cannot: one visible character, not `1`–`9`. */
 export const keyProblem = (key: string): string | undefined =>
   Array.from(key).length !== 1 || key.trim() === ''
     ? 'Press a single key'
@@ -188,7 +188,7 @@ export const defaultKeymap: Keymap = resolveKeymap({})
 export const bindingOf = (keymap: Keymap, action: ShortcutAction): string =>
   isChordAction(action) ? keymap.chords[action] : keymap.keys[action]
 
-/** The action `key` (an `event.key`, after the leader) runs, if any. */
+/** The action `key` (an `event.key`) runs, if any. */
 export const actionForKey = (keymap: Keymap, key: string): KeyAction | undefined =>
   keyActions.find(action => keymap.keys[action] === key)
 
@@ -218,20 +218,14 @@ export const actionForChord = (keymap: Keymap, event: ChordEvent): ChordAction |
 /** A chord as it reads: `⌘K`, `⌘/`, `⌘G`. */
 const chordLabel = (code: string) => `⌘${(chordChar(code) ?? code).toUpperCase()}`
 
-/** `action`'s own binding, as it reads: `j`, `?` (after the leader), `⌘K`, `⌘G`. */
+/** `action`'s binding, as it reads: `j`, `?`, `⌘K`, `⌘G`. */
 export const shortcutLabel = (keymap: Keymap, action: ShortcutAction): string =>
   isChordAction(action) ? chordLabel(keymap.chords[action]) : keymap.keys[action]
 
 /** The leader, as it reads: `⌘G`. */
 export const leaderLabel = (keymap: Keymap): string => chordLabel(keymap.chords.leader)
 
-/** How to press `action`, as hints show it: `⌘G h`, `⌘K`. */
-export const pressLabel = (keymap: Keymap, action: ShortcutAction): string =>
-  isChordAction(action)
-    ? shortcutLabel(keymap, action)
-    : `${leaderLabel(keymap)} ${keymap.keys[action]}`
-
-/** Keys after the leader clash among themselves, chords among themselves. */
+/** Keys clash among themselves, chords among themselves. */
 const sameKind = (left: ShortcutAction, right: ShortcutAction) =>
   isChordAction(left) === isChordAction(right)
 
