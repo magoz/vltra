@@ -253,7 +253,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 - Rows order by `activeAt` (run times), never OpenCode's `time.updated`, which handled-marker
   writes bump.
 - The web says **Done** for handled: the outlined `✔ Done` button (`handled-button.tsx`, "Mark done
-  (h)"), Agents' Done section, the "Done" toast, "N done · last 2h" in Projects, the `done`
+  (⌘G h)"), Agents' Done section, the "Done" toast, "N done · last 2h" in Projects, the `done`
   state label. Code, the stored marker (`metadata.vltra.handled`), the API and the plugin keep
   "handled".
 - Handled / Undo / Reopen (`use-handled.tsx`, provided by the shell): applied at once as
@@ -312,7 +312,8 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   chat's keys (`useChatFrame` / `forwardChatKeys` in `chat-keys.ts`: a capture listener on the
   frame's window replays each key on Vltra's document unless the chat owns it: typing, its
   overlays, scroll keys, `Enter` on a control; `⌘K`, `⌘/` and the `⌘` chords are always Vltra's,
-  `⌘P` OpenCode's; `Escape` goes to the chat
+  `⌘P` OpenCode's, `⌘1`–`⌘9` / `Ctrl+1`–`Ctrl+9` kept from OpenCode's tab strip and left to
+  the browser (`isBrowserTabKey`); `Escape` goes to the chat
   first and an unused one moves focus to Vltra, where the next closes the session). Every
   session opened leaves a tab in OpenCode's own tab strip (browser localStorage; its server knows
   nothing of tabs), so done sessions leave it (`useCloseDoneTabs` in `chat-tabs.ts`): once the chat
