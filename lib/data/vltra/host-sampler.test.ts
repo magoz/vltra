@@ -10,9 +10,11 @@ import {
   topOf
 } from '@/lib/data/vltra/host-sampler'
 import type { HostSample } from '@/lib/data/vltra/host-sampler'
+import type { HistoryPoint } from '@/lib/data/vltra/host-history'
 import { VltraStore, makeVltraStore } from '@/lib/data/vltra/store'
 import { webUrl } from '@/lib/data/vltra/testing/fixtures'
 import { makeFakeDocker } from '@/lib/services/docker/testing/fake-docker'
+import { makeFakeHostHistoryFile } from '@/lib/services/host-history/testing/fake-host-history'
 import type { ScopeReading, ScopesReading } from '@/lib/services/host/service'
 import { makeFakeHost, quietHost, scopeReading } from '@/lib/services/host/testing/fake-host'
 import { makeFakeRepos } from '@/lib/services/repos/testing/fake-repos'
@@ -146,7 +148,9 @@ describe('the compact hour', () => {
 describe('the sampler', () => {
   const store = Layer.effect(VltraStore, makeVltraStore(webUrl))
 
-  const start = (setup: { readonly dockerDown?: boolean } = {}) =>
+  const start = (
+    setup: { readonly dockerDown?: boolean; readonly saved?: ReadonlyArray<HistoryPoint> } = {}
+  ) =>
     Effect.gen(function* () {
       const host = yield* makeFakeHost(
         Option.some(quietHost),
@@ -165,16 +169,19 @@ describe('the sampler', () => {
       if (setup.dockerDown === true) yield* fakeDocker.setUnavailable('unreachable')
 
       const repos = yield* makeFakeRepos([])
+      const historyFile = yield* makeFakeHostHistoryFile(setup.saved)
 
       const context = yield* Layer.build(
         HostSamplerLive.pipe(
-          Layer.provide(Layer.mergeAll(host.layer, fakeDocker.layer, repos.layer, store))
+          Layer.provide(
+            Layer.mergeAll(host.layer, fakeDocker.layer, repos.layer, store, historyFile.layer)
+          )
         )
       )
 
       const sampler = Context.get(context, HostSampler)
 
-      return { host, sampler }
+      return { host, sampler, historyFile }
     })
 
   it.effect('samples at once, a second later, then every 10 s, keeping each point', () =>
@@ -226,6 +233,96 @@ describe('the sampler', () => {
         yield* TestClock.adjust('1 second')
 
         expect(Option.getOrUndefined(yield* sampler.latest)?.scopes[0]?.labels).toEqual({})
+      })
+    )
+  )
+
+  const point = (at: number): HistoryPoint => ({
+    at,
+    cores: 3,
+    load: 4,
+    memory: 16 * gib,
+    memoryTotal: 72 * gib,
+    stall: 0,
+    top: []
+  })
+
+  it.effect('starts from the saved hour, dropping points over an hour old', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const now = 10 * 60 * 60_000
+
+        yield* TestClock.setTime(now)
+
+        const { sampler } = yield* start({
+          saved: [point(now - 61 * 60_000), point(now - 5 * 60_000), point(now - 60_000)]
+        })
+
+        expect((yield* sampler.history).map(item => item.at)).toEqual([
+          now - 5 * 60_000,
+          now - 60_000
+        ])
+      })
+    )
+  )
+
+  it.effect('saves the hour once a minute when it has a new point, and when stopped', () =>
+    Effect.gen(function* () {
+      const historyFile = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const started = yield* start()
+
+          yield* TestClock.adjust('10 millis')
+          yield* started.host.setScopes(Option.some(reading(1000, 32_000_000, [])))
+          yield* TestClock.adjust('1 second')
+
+          expect(yield* started.historyFile.saves).toEqual([])
+
+          yield* TestClock.adjust('59 seconds')
+
+          const [first, ...rest] = yield* started.historyFile.saves
+
+          expect(rest).toEqual([])
+          expect(first?.at(-1)?.at).toBe(1000)
+
+          // The same reading again: nothing new, nothing written.
+          yield* TestClock.adjust('1 minute')
+
+          expect(yield* started.historyFile.saves).toHaveLength(1)
+
+          yield* started.host.setScopes(Option.some(reading(130_000, 42_000_000, [])))
+          yield* TestClock.adjust('10 seconds')
+
+          return started.historyFile
+        })
+      )
+
+      const saves = yield* historyFile.saves
+
+      expect(saves).toHaveLength(2)
+      expect(saves.at(-1)?.at(-1)?.at).toBe(130_000)
+    })
+  )
+
+  it.effect("saves at once when asked (the signal's flush), only a point not saved yet", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { host, sampler, historyFile } = yield* start()
+
+        yield* TestClock.adjust('10 millis')
+        yield* sampler.save
+
+        // Nothing sampled yet: nothing written.
+        expect(yield* historyFile.saves).toEqual([])
+
+        yield* host.setScopes(Option.some(reading(1000, 32_000_000, [])))
+        yield* TestClock.adjust('1 second')
+        yield* sampler.save
+        yield* sampler.save
+
+        expect((yield* historyFile.saves).map(points => points.map(item => item.at))).toEqual([
+          [1000]
+        ])
       })
     )
   )

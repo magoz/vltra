@@ -3,6 +3,7 @@ import {
   byMinute,
   historyLength,
   hostHistory,
+  recentPoints,
   remember,
   spikes
 } from '@/lib/data/vltra/host-history'
@@ -37,6 +38,26 @@ describe('the hour kept', () => {
     expect(next).toHaveLength(historyLength)
     expect(next[0]?.at).toBe(1)
     expect(next.at(-1)?.at).toBe(historyLength)
+  })
+
+  it('drops points over an hour older than the new one (a gap while Vltra was down)', () => {
+    const next = remember([point(now - 61 * minute), point(now - 59 * minute)], point(now))
+
+    expect(next.map(item => item.at)).toEqual([now - 59 * minute, now])
+  })
+
+  it('keeps of the saved points the last hour only, oldest first, none from the future', () => {
+    const saved = [
+      point(now - 30 * minute),
+      point(now - 61 * minute),
+      point(now - 2 * minute),
+      point(now + minute)
+    ]
+
+    expect(recentPoints(saved, now).map(item => item.at)).toEqual([
+      now - 30 * minute,
+      now - 2 * minute
+    ])
   })
 })
 

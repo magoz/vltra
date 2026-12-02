@@ -9,6 +9,7 @@ import { VltraStore, makeVltraStore } from '@/lib/data/vltra/store'
 import { baseTime, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
 import type { RepoCheckout } from '@/lib/data/vltra/types'
 import { makeFakeDocker } from '@/lib/services/docker/testing/fake-docker'
+import { makeFakeHostHistoryFile } from '@/lib/services/host-history/testing/fake-host-history'
 import type { CgroupReading, ScopesReading } from '@/lib/services/host/service'
 import { makeFakeHost, quietHost, scopeReading } from '@/lib/services/host/testing/fake-host'
 import { emptySnapshot } from '@/lib/services/opencode/testing/fake-opencode'
@@ -113,7 +114,8 @@ describe('loading', () => {
     const host = yield* makeFakeHost(Option.some(quietHost), Option.some(scopes(0, 0)))
     const docker = yield* makeFakeDocker()
     const fakeRepos = yield* makeFakeRepos(checkouts)
-    const base = Layer.mergeAll(host.layer, docker.layer, fakeRepos.layer, store)
+    const historyFile = yield* makeFakeHostHistoryFile()
+    const base = Layer.mergeAll(host.layer, docker.layer, fakeRepos.layer, store, historyFile.layer)
     const context = yield* Layer.build(Layer.provideMerge(HostSamplerLive, base))
 
     return { host, fakeRepos, context }

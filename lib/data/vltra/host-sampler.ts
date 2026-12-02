@@ -1,5 +1,5 @@
 import { Clock, Context, Duration, Effect, Layer, Option, Ref, Schedule } from 'effect'
-import { remember } from '@/lib/data/vltra/host-history'
+import { recentPoints, remember } from '@/lib/data/vltra/host-history'
 import type { HistoryPoint } from '@/lib/data/vltra/host-history'
 import { topCommands } from '@/lib/data/vltra/host-history'
 import { dockerId, sampledLabels, scopeLabel } from '@/lib/data/vltra/host-usage'
@@ -7,6 +7,7 @@ import type { HostSampleInput, ScopeSample } from '@/lib/data/vltra/host-usage'
 import { VltraStore } from '@/lib/data/vltra/store'
 import type { RepoCheckout } from '@/lib/data/vltra/types'
 import { Docker } from '@/lib/services/docker/service'
+import { HostHistoryFile } from '@/lib/services/host-history/service'
 import { Host } from '@/lib/services/host/service'
 import type { HostReading, ScopeReading, ScopesReading } from '@/lib/services/host/service'
 import { Repos } from '@/lib/services/repos/service'
@@ -14,7 +15,9 @@ import { Repos } from '@/lib/services/repos/service'
 // The host sampler (DESIGN.md "Host"): every 10 s it reads each leaf cgroup's counters
 // (`Host.scopes`) and the machine (`Host.reading`), turns CPU time into cores since the previous
 // sample, labels Docker containers, and keeps the latest sample and the last hour (compact). The
-// panel reads it instantly: no walk on request. Forked in the runtime from boot.
+// panel reads it instantly: no walk on request. Forked in the runtime from boot. The hour is saved
+// (`HostHistoryFile`) at most once a minute, on the shutdown signal and when the runtime stops, and
+// loaded at boot, so a restart keeps it.
 
 /** The latest sample, with the machine's reading taken with it. */
 export type HostSample = HostSampleInput & { readonly reading: HostReading }
@@ -24,6 +27,11 @@ export type HostSamplerOperations = {
   readonly latest: Effect.Effect<Option.Option<HostSample>>
   /** The last hour, oldest first. */
   readonly history: Effect.Effect<ReadonlyArray<HistoryPoint>>
+  /**
+   * Saves the hour now when it has a point not saved yet (failures logged). Synchronous with the
+   * live file, so the signal handler runs it before Next can exit (`flushVltra`).
+   */
+  readonly save: Effect.Effect<void>
   /**
    * The launcher's checkouts (`Repos.list` with OpenCode's project folders), to place commands:
    * the last list at once, refreshed in the background once a minute old.
@@ -49,6 +57,9 @@ const labelsEvery = 60_000
 
 /** The checkouts' list is refreshed when older than this. */
 const checkoutsEvery = 60_000
+
+/** The hour is saved at most this often (only when it has a new point). */
+export const saveEvery = Duration.minutes(1)
 
 /**
  * Cores each cgroup used between two readings (CPU µs per wall µs). A cgroup new since `before`
@@ -156,11 +167,19 @@ export const makeHostSampler = Effect.gen(function* () {
   const docker = yield* Docker
   const repos = yield* Repos
   const store = yield* VltraStore
+  const historyFile = yield* HostHistoryFile
   const scope = yield* Effect.scope
 
   const previous = yield* Ref.make<ScopesReading | undefined>(undefined)
   const latest = yield* Ref.make(Option.none<HostSample>())
-  const history = yield* Ref.make<ReadonlyArray<HistoryPoint>>([])
+
+  // The hour saved before a restart: the minutes Vltra was down simply stay empty.
+  const history = yield* Ref.make(
+    recentPoints(yield* historyFile.load, yield* Clock.currentTimeMillis)
+  )
+
+  /** The latest point's time when last saved (or loaded): nothing new, nothing written. */
+  const savedAt = yield* Ref.make((yield* Ref.get(history)).at(-1)?.at)
   const labels = yield* Ref.make<Labels>({ at: undefined, byId: new Map() })
   const checkouts = yield* Ref.make<Checkouts | undefined>(undefined)
   const refreshing = yield* Ref.make(false)
@@ -276,6 +295,27 @@ export const makeHostSampler = Effect.gen(function* () {
     return cached.list
   })
 
+  const save = Effect.gen(function* () {
+    const points = yield* Ref.get(history)
+    const at = points.at(-1)?.at
+
+    if (at === undefined || at === (yield* Ref.get(savedAt))) return
+
+    yield* historyFile.save(points)
+    yield* Ref.set(savedAt, at)
+  }).pipe(
+    Effect.catchTag('HostHistoryStoreError', error =>
+      Effect.logWarning('Host history not saved', error.message)
+    ),
+    Effect.withSpan('host.history.save')
+  )
+
+  // Added before the fibers below, so it runs after they stop (a scope's finalizers run last
+  // first) and has every point. Usually `flushVltra` saved at the signal already: nothing new.
+  yield* Effect.addFinalizer(() => save)
+
+  yield* Effect.forkScoped(Effect.sleep(saveEvery).pipe(Effect.andThen(save), Effect.forever))
+
   yield* Effect.forkScoped(
     Effect.gen(function* () {
       yield* sample
@@ -287,6 +327,7 @@ export const makeHostSampler = Effect.gen(function* () {
   return HostSampler.of({
     latest: Ref.get(latest),
     history: Ref.get(history),
+    save,
     checkouts: currentCheckouts
   })
 })

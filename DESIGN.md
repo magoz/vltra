@@ -217,7 +217,11 @@ events; on any disconnect, repeat. Pin OpenCode 2.0.20 and test against a real
   `memory.pressure`, the oldest process's command line and folder, a hidden folder from the
   nearest ancestor that shows one) and Docker's labels for containers (test databases by their
   checkout label), turns CPU time into cores since the last sample and keeps the latest sample and
-  an hour of compact points in memory (a restart starts over). Who: the session that ran it
+  an hour of compact points in memory, saved to Vltra's host history file
+  (`$XDG_STATE_HOME/vltra/host-history.json`, `VLTRA_HOST_HISTORY_FILE`; `host-history.dev.json`
+  under `next dev`; 0600) at most once a minute and on shutdown, and loaded at boot (points over an
+  hour old dropped; the minutes Vltra was down stay empty; a missing or corrupt file is an empty
+  hour), so a restart keeps the hour. Who: the session that ran it
   (OpenCode sets `OPENCODE_SESSION_ID` in its shells; read from the command's environment or its
   nearest ancestor's, nothing else kept), else folder → checkout (the launcher's list) → the
   session at work there (a subagent before its parent, else the latest session there); then its
@@ -247,7 +251,7 @@ String-width agent`, the branch muted, cores, a small red `10%` when it waits on
 using next to no CPU on one muted line (`Idle: invest pnpm dev 2.0 GB · …`); the services, muted (OpenCode, Vltra,
 the test databases, warm on purpose); then the last hour: CPU as 60 one-minute bars of cores in use (a dashed line at the cores, a bar red when the load reached them,
 up to two spikes named: `13:10 models:check, 21 cores`), a thin memory row (red where OpenCode waited on memory),
-`since 13:40` while the sampler has less than an hour; last, one narrow line for the leftovers (commands over an hour
+`since 13:40` while less than an hour was sampled (the axis stays the hour, the bars right-aligned; the hour survives restarts, so rare); last, one narrow line for the leftovers (commands over an hour
 old with no session at work there): `~5 GB to clean up`, a cell per GB, `8 leftovers`, the list on hover. The panel is at most 70% of the window tall: the bars stay on top, the hour and the cleanup line
 at the foot, and only who uses the machine scrolls between them (the pointer can move into it). No connection word while live: `reconnecting…` (muted) once a reconnect lasts 3s,
 `OpenCode unreachable` (red) once attempts to reach it fail. No New or `?` buttons: the launcher is `c` / `⌘K` and
@@ -563,8 +567,8 @@ the vendored anti-slop rules) + oxfmt, Vitest + `@effect/vitest`, pnpm 11, Node 
 On purpose:
 - **No auth** (private network, single user).
 - **No database**: all state comes from OpenCode (including "seen"); vltra is stateless (its
-  two files hold the Web Push keys and devices, "Notifications", and the user's settings,
-  "Settings"; never session state).
+  files hold the Web Push keys and devices, "Notifications", the user's settings, "Settings",
+  and the host panel's last hour, "Host"; never session state).
 - **Effect pinned to `4.0.0-rc.112`**, the exact version `@opencode/client@2.0.20` depends on,
   so there is one Effect runtime and no overrides.
 - **Long-lived watcher inside Next**: `instrumentation.ts` `register()` (Node runtime) starts

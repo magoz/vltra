@@ -2,15 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { exitOnSignals, shutdownGraceMs } from '@/lib/runtime/shutdown'
 import type { ShutdownSignal } from '@/lib/runtime/shutdown'
 
-const setup = (stop: () => Promise<void>) => {
+const setup = (stop: () => Promise<void>, flush: () => void = () => {}) => {
   const listeners = new Map<ShutdownSignal, () => void>()
   const exits: Array<number> = []
   const stops = { count: 0 }
+  const order: Array<string> = []
 
   exitOnSignals({
     on: (signal, listener) => listeners.set(signal, listener),
+    flush: () => {
+      order.push('flush')
+      flush()
+    },
     stop: () => {
       stops.count += 1
+      order.push('stop')
 
       return stop()
     },
@@ -22,7 +28,7 @@ const setup = (stop: () => Promise<void>) => {
 
   const send = (signal: ShutdownSignal) => listeners.get(signal)?.()
 
-  return { send, exits, stops }
+  return { send, exits, stops, order }
 }
 
 const never = () => new Promise<void>(() => {})
@@ -96,6 +102,26 @@ describe('exit on signals', () => {
     await vi.advanceTimersByTimeAsync(shutdownGraceMs)
 
     expect(stops.count).toBe(1)
+    expect(exits).toEqual([143])
+  })
+
+  it('flushes at the signal, before stopping; a failed flush is logged and stopping goes on', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const { send, exits, order } = setup(never, () => {
+      throw new Error('disk full')
+    })
+
+    send('SIGTERM')
+
+    expect(order).toEqual(['flush', 'stop'])
+    expect(logged).toHaveBeenCalledWith(
+      'Vltra failed to save before stopping',
+      new Error('disk full')
+    )
+
+    await vi.advanceTimersByTimeAsync(shutdownGraceMs)
+
     expect(exits).toEqual([143])
   })
 })

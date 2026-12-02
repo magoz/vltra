@@ -1,27 +1,30 @@
+import { Schema } from 'effect'
 import { memoryStallLimit } from '@/lib/data/vltra/host-limits'
 import type { HostHistory, HostMinute, HostSpike } from '@/lib/data/vltra/types'
 
-// The sampler's last hour (DESIGN.md "Host"): one compact point per sample, kept in memory, and
-// its projection by minute for the panel's graph, the minutes that stood out named by the command
-// that used the most CPU in them. Pure.
+// The sampler's last hour (DESIGN.md "Host"): one compact point per sample, kept in memory (and in
+// a file, so a restart keeps it), and its projection by minute for the panel's graph, the minutes
+// that stood out named by the command that used the most CPU in them. Pure.
 
-/** One sample, compact: an hour of them is 360. */
-export type HistoryPoint = {
+/** One sample, compact: an hour of them is 360. Also the history file's shape (`HostHistoryFile`). */
+export const HistoryPoint = Schema.Struct({
   /** Epoch ms. */
-  readonly at: number
+  at: Schema.Number,
   /** Cores in use, the whole machine. */
-  readonly cores: number
+  cores: Schema.Number,
   /** The 1-minute load average. */
-  readonly load: number
+  load: Schema.Number,
   /** RAM + swap in use, bytes. */
-  readonly memory: number
+  memory: Schema.Number,
   /** RAM + swap, bytes. */
-  readonly memoryTotal: number
+  memoryTotal: Schema.Number,
   /** OpenCode's or Vltra's memory stall over the last 10 s (PSI `some`, %), the larger. */
-  readonly stall: number
+  stall: Schema.Number,
   /** The commands using the most CPU (`commandLabel`), at most `topCommands`, largest first. */
-  readonly top: ReadonlyArray<{ readonly command: string; readonly cores: number }>
-}
+  top: Schema.Array(Schema.Struct({ command: Schema.String, cores: Schema.Number }))
+})
+
+export type HistoryPoint = typeof HistoryPoint.Type
 
 /** Samples kept: an hour at one every 10 s. */
 export const historyLength = 360
@@ -43,11 +46,27 @@ const spikeGap = 10
 /** At most this many spikes are named. */
 const spikeCount = 2
 
-/** Appends `point`, dropping the oldest past `historyLength`. */
+/**
+ * The saved points still worth keeping at `now`: within the last hour (none from the future: a
+ * clock set back), oldest first, at most `historyLength`. The minutes Vltra was down stay empty.
+ */
+export const recentPoints = (
+  points: ReadonlyArray<HistoryPoint>,
+  now: number
+): ReadonlyArray<HistoryPoint> =>
+  points
+    .filter(point => point.at > now - historyMinutes * minute && point.at <= now)
+    .toSorted((left, right) => left.at - right.at)
+    .slice(-historyLength)
+
+/** Appends `point`, dropping points over an hour older and the oldest past `historyLength`. */
 export const remember = (
   points: ReadonlyArray<HistoryPoint>,
   point: HistoryPoint
-): ReadonlyArray<HistoryPoint> => [...points, point].slice(-historyLength)
+): ReadonlyArray<HistoryPoint> =>
+  [...points.filter(item => item.at > point.at - historyMinutes * minute), point].slice(
+    -historyLength
+  )
 
 /** A minute with the command that used the most CPU in it (its average over the minute). */
 export type MinuteTotals = HostMinute & {

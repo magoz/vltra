@@ -409,15 +409,16 @@ function CleanupLine({ leftovers }: { readonly leftovers: ReadonlyArray<HostComm
   )
 }
 
-const graphHeight = 48
+const graphHeight = 64
 
 const memoryHeight = 12
 
 /**
  * The last hour by minute: CPU as 60 bars of cores in use on the cores' scale (the dashed line at
- * the cores; a bar red when the load reached them: tasks queued for a core), up to two spikes named; under it memory (RAM + swap in use) as a thin row, red
- * where OpenCode or Vltra waited on memory; times under both. Fewer minutes (after a restart) sit
- * right, `since 13:40` above.
+ * the cores; a bar red when the load reached them: tasks queued for a core), up to two spikes
+ * named; under it memory (RAM + swap in use) as a thin row, red where OpenCode or Vltra waited on
+ * memory; times under both. The axis is always the hour: the minutes Vltra was down stay empty,
+ * and with less than an hour sampled (no saved history) the bars sit right, `since 13:40` above.
  */
 export function HistoryGraph({
   history,

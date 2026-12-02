@@ -1,8 +1,6 @@
-import { Effect, Layer, ManagedRuntime } from 'effect'
-import type { Exit } from 'effect'
+import { Cause, Effect, Exit, Layer, ManagedRuntime } from 'effect'
 import { GitHubStatsLive } from '@/lib/data/vltra/github-stats'
-import { HostSamplerLive } from '@/lib/data/vltra/host-sampler'
-import type { HostSampler } from '@/lib/data/vltra/host-sampler'
+import { HostSampler, HostSamplerLive } from '@/lib/data/vltra/host-sampler'
 import type { GitHubStats } from '@/lib/data/vltra/github-stats'
 import { LaunchesLive } from '@/lib/data/vltra/launches'
 import type { Launches } from '@/lib/data/vltra/launches'
@@ -20,6 +18,7 @@ import { DockerLive } from '@/lib/services/docker/live-layer'
 import type { Docker } from '@/lib/services/docker/service'
 import { GitHubLive } from '@/lib/services/github/live-layer'
 import type { GitHub } from '@/lib/services/github/service'
+import { HostHistoryFileLive } from '@/lib/services/host-history/live-layer'
 import { HostLive } from '@/lib/services/host/live-layer'
 import type { Host } from '@/lib/services/host/service'
 import { OpenCodeLive } from '@/lib/services/opencode/live-layer'
@@ -70,7 +69,8 @@ export const VltraLayer = Layer.mergeAll(
   SessionSummariesLive,
   GitHubStatsLive,
   LaunchesLive(),
-  HostSamplerLive
+  // Its hour survives restarts in Vltra's host history file.
+  HostSamplerLive.pipe(Layer.provide(HostHistoryFileLive))
 ).pipe(
   // GitHub's stats start all time where OpenCode's do (`Stats.firstMessage`).
   Layer.provideMerge(StatsLive),
@@ -141,6 +141,28 @@ export const stopVltra = async (): Promise<void> => {
 }
 
 /**
+ * Saves what must outlive the process (the host's last hour), synchronously, so the signal handler
+ * is done with it before Next's own handler can exit. Nothing while the runtime is not built yet.
+ */
+export const flushVltra = (): void => {
+  const context = scope[runtimeKey]?.cachedContext
+
+  if (context === undefined) return
+
+  const save = Effect.gen(function* () {
+    const sampler = yield* HostSampler
+
+    yield* sampler.save
+  })
+
+  const exit = Effect.runSyncExit(Effect.provide(save, context))
+
+  if (Exit.isFailure(exit)) {
+    console.error('Vltra failed to save the host history', Cause.pretty(exit.cause))
+  }
+}
+
+/**
  * Next's own SIGTERM/SIGINT handler closes the HTTP server and waits for open connections;
  * stopping Vltra ends its event streams, and the deadline (`exitOnSignals`) ends the proxied
  * OpenCode connections nothing else closes, so `systemctl restart vltra` takes seconds.
@@ -148,6 +170,7 @@ export const stopVltra = async (): Promise<void> => {
 export const stopVltraOnSignals = () =>
   exitOnSignals({
     on: (signal, listener) => process.once(signal, listener),
+    flush: flushVltra,
     stop: stopVltra,
     after: (ms, exit) => setTimeout(exit, ms).unref(),
     exit: code => process.exit(code)

@@ -18,6 +18,11 @@ export const shutdownGraceMs = 3000
 export type ShutdownHooks = {
   /** Registers `listener` for `signal` (`process.once`). */
   readonly on: (signal: ShutdownSignal, listener: () => void) => void
+  /**
+   * What must be saved before the process ends (the host's last hour), synchronously: Next's own
+   * handler exits once its server closes, which can be before `stop` is done.
+   */
+  readonly flush: () => void
   /** Vltra's own cleanup; it may hang or fail, the deadline holds either way. */
   readonly stop: () => Promise<void>
   /** Runs `exit` after `ms`, without keeping the process alive (an unref'd timer). */
@@ -26,9 +31,10 @@ export type ShutdownHooks = {
 }
 
 /**
- * On the first SIGTERM/SIGINT: starts `stop` and a deadline of `shutdownGraceMs` from the signal,
- * after which the process exits with the signal's code. Next exits on its own when it can (no
- * open connections), so the deadline only bounds it. Later signals are left to Next's handler.
+ * On the first SIGTERM/SIGINT: runs `flush`, then starts `stop` and a deadline of
+ * `shutdownGraceMs` from the signal, after which the process exits with the signal's code. Next
+ * exits on its own when it can (no open connections), so the deadline only bounds it. Later
+ * signals are left to Next's handler.
  */
 export const exitOnSignals = (hooks: ShutdownHooks): void => {
   let started = false
@@ -39,6 +45,13 @@ export const exitOnSignals = (hooks: ShutdownHooks): void => {
 
       started = true
       hooks.after(shutdownGraceMs, () => hooks.exit(signalExitCodes[signal]))
+
+      try {
+        hooks.flush()
+      } catch (error) {
+        console.error('Vltra failed to save before stopping', error)
+      }
+
       hooks.stop().catch(error => console.error('Vltra failed to stop', error))
     })
   }

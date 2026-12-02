@@ -146,7 +146,10 @@ process exits `shutdownGraceMs` (3s) after the signal, with Next's exit codes (1
 Next exits first. The deadline counts from the signal, not from `stopVltra`, since disposing can
 itself wait (interrupting a `gh` or `git` call), and it is an unref'd timer outside the runtime it
 disposes. Nothing that must finish runs at shutdown: actions run on the disposed runtime, no
-`after()`. Launches are not Vltra's to finish: Watcher runs them (Vltra only follows them, and
+`after()`. The one exception, the host sampler's last hour (`host-history.json`), is saved by the
+`flush` hook (`flushVltra`) synchronously in the signal handler, before `stop`: Next exits as soon
+as its server closes (no open connections: ~100 ms), often before disposing reaches the sampler's
+finalizer, and a synchronous write cannot be cut by its `process.exit`. Launches are not Vltra's to finish: Watcher runs them (Vltra only follows them, and
 picks them up again at boot), so a restart costs a launch nothing. The unit's `TimeoutStopSec` is
 the backstop.
 
