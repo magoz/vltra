@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import type { VltraActions } from '@/app/vltra-actions'
 import { VltraActionsProvider } from '@/app/vltra-actions'
 import { VltraShell } from '@/app/vltra-shell'
+import { deleteBranchesAction } from '@/app/delete-branches-action'
 import { deleteProjectAction } from '@/app/delete-project-action'
 import { dismissLaunchAction } from '@/app/dismiss-launch-action'
 import { launchAction } from '@/app/launch-action'
@@ -38,6 +39,7 @@ const serverActions: VltraActions = {
   dismissLaunch: dismissLaunchAction,
   newSession: newSessionAction,
   retireWorktree: retireWorktreeAction,
+  deleteBranches: deleteBranchesAction,
   deleteProject: deleteProjectAction,
   suggestBranch: suggestBranchAction,
   savePushDevice: savePushDeviceAction,

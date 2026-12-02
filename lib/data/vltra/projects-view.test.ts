@@ -5,7 +5,11 @@ import { fromSnapshot as modelFromSnapshot } from '@/lib/data/vltra/model'
 import {
   buildProjectList,
   cleanupCandidates,
+  cleanupHeadline,
+  cleanupVerb,
   keptText,
+  localBranches,
+  oldBranches,
   defaultStage,
   doneRows,
   findProjects,
@@ -24,6 +28,7 @@ import { baseTime, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtur
 import type {
   LauncherList,
   LauncherWorktree,
+  LeftoverBranch,
   PullRequest,
   SessionRecord,
   SessionTally
@@ -336,6 +341,60 @@ describe('a project page', () => {
         kept: { busy: 1, detached: 2, 'no-project': 0, unlisted: 0 }
       })
     ).toBe(' 3 stay: 1 busy, 2 detached.')
+  })
+
+  it('splits leftover branches: old ones (on GitHub) for Clean up, only-local ones apart', () => {
+    const leftover = (name: string, onGitHub: LeftoverBranch['onGitHub']): LeftoverBranch => ({
+      name,
+      tip: 'a'.repeat(40),
+      subject: name,
+      committedAt: now - day,
+      onGitHub
+    })
+
+    const withBranches = buildProjectList(
+      live,
+      {
+        ...list,
+        entries: list.entries.map(entry =>
+          entry.kind === 'repo' && entry.name === 'vltra'
+            ? {
+                ...entry,
+                branches: [
+                  leftover('feat/a', true),
+                  leftover('feat/b', true),
+                  leftover('spike/c', false),
+                  leftover('feat/d', 'unknown')
+                ]
+              }
+            : entry
+        )
+      },
+      now
+    )
+
+    const page = named(withBranches, 'vltra')
+
+    expect(oldBranches(page).map(branch => branch.name)).toEqual(['feat/a', 'feat/b'])
+    expect(localBranches(page).map(branch => branch.name)).toEqual(['spike/c'])
+    // Still asking GitHub: neither, until it answers.
+    expect(page.counts).toMatchObject({ oldBranches: 2, localBranches: 1 })
+    expect(cleanupHeadline(page.counts)).toBe('3 merged or closed, 2 old branches.')
+    expect(
+      cleanupHeadline({
+        ...page.counts,
+        stages: { ...page.counts.stages, merged: 0 },
+        oldBranches: 1
+      })
+    ).toBe('1 old branch.')
+    expect(cleanupHeadline(vltraPage.counts)).toBe('3 merged or closed.')
+    expect(named(withBranches, 'box').counts).toMatchObject({ oldBranches: 0, localBranches: 0 })
+  })
+
+  it('names what Clean up does: retire, delete, or both', () => {
+    expect(cleanupVerb(3, 0)).toBe('Retire')
+    expect(cleanupVerb(0, 2)).toBe('Delete')
+    expect(cleanupVerb(3, 2)).toBe('Clean up')
   })
 
   it("names a row's place by its worktree's branch, Other's by the directory", () => {

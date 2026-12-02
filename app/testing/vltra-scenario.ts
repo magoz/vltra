@@ -4,6 +4,7 @@ import { baseTime, sessionRecord } from '@/lib/data/vltra/testing/fixtures'
 import type {
   Launch,
   LauncherList,
+  LeftoverBranch,
   PendingPermission,
   SessionRecord,
   SessionTally
@@ -164,6 +165,48 @@ export const launcherList = (): LauncherList => ({
     },
     { kind: 'repo', name: 'anvil', directory: anvil, sessions: tally(), worktrees: [] }
   ]
+})
+
+const leftover = (
+  digit: string,
+  name: string,
+  onGitHub: LeftoverBranch['onGitHub'],
+  age: number,
+  subject: string,
+  unique?: number
+): LeftoverBranch => {
+  const branch: LeftoverBranch = {
+    name,
+    tip: digit.repeat(40),
+    subject,
+    committedAt: now - age,
+    onGitHub
+  }
+
+  return unique === undefined ? branch : { ...branch, unique }
+}
+
+/**
+ * vltra's leftover branches: two on GitHub (Clean up's old branches), two only on this machine,
+ * one still unknown (counted in neither).
+ */
+export const leftoverBranches = (): ReadonlyArray<LeftoverBranch> => [
+  leftover('a', 'chore/old-a', true, 2 * 24 * hour, 'Bump deps'),
+  leftover('b', 'fix/merged-bb', true, 5 * 24 * hour, 'Fix the header'),
+  leftover('c', 'spike/parser', false, 3 * hour, 'Try a faster parser', 3),
+  leftover('d', 'wip/notes', false, 9 * 24 * hour, 'Notes', 1),
+  leftover('e', 'feat/pending', 'unknown', 24 * hour, 'Still asking GitHub')
+]
+
+/** The scenario's list with vltra's leftover branches. */
+export const withBranches = (
+  list: LauncherList = launcherList(),
+  branches: ReadonlyArray<LeftoverBranch> = leftoverBranches()
+): LauncherList => ({
+  ...list,
+  entries: list.entries.map(entry =>
+    entry.kind === 'repo' && entry.name === 'vltra' ? { ...entry, branches } : entry
+  )
 })
 
 /** A launch as the event stream carries it. */

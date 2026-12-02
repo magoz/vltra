@@ -2,6 +2,7 @@ import path from 'node:path'
 import { Clock, Effect, Option, Schema } from 'effect'
 import { withConnection } from '@/lib/data/vltra/actions'
 import { Branch, fallbackBranch, parseSuggestion, suggestionPrompt } from '@/lib/data/vltra/branch'
+import { branchAfterRetire } from '@/lib/data/vltra/branch-cleanup'
 import { busySessions, isWithin, latestSessionIn } from '@/lib/data/vltra/checkouts'
 import { NotACheckoutError, RetireRefusedError } from '@/lib/data/vltra/errors'
 import { folderGone } from '@/lib/data/vltra/folders'
@@ -12,11 +13,14 @@ import type {
   VltraRow,
   LauncherEntry,
   LauncherList,
+  LauncherRepo,
   LauncherWorktree,
+  LeftoverBranch,
   OpenedCheckout,
   ProjectRecord,
   PullRequest,
   RepoCheckout,
+  RetiredWorktree,
   SessionTally
 } from '@/lib/data/vltra/types'
 import { Repos } from '@/lib/services/repos/service'
@@ -56,7 +60,15 @@ export type NewSessionInput = typeof NewSessionInput.Type
 /** A session the launcher just created. */
 export type NewSession = { readonly sessionID: string }
 
-export const RetireWorktreeInput = Schema.Struct({ projectID: Id, directory: Directory })
+export const RetireWorktreeInput = Schema.Struct({
+  projectID: Id,
+  directory: Directory,
+  /**
+   * Keep the worktree's branch even when GitHub has its commits: Clean up deletes the branches of
+   * everything it retired in one go after, with one `git fetch`.
+   */
+  keepBranch: Schema.optional(Schema.Boolean)
+})
 
 export type RetireWorktreeInput = typeof RetireWorktreeInput.Type
 
@@ -65,6 +77,43 @@ export const SuggestBranchInput = Schema.Struct({ task: Task })
 export type SuggestBranchInput = typeof SuggestBranchInput.Type
 
 export const DismissLaunchInput = Schema.Struct({ id: Id })
+
+/**
+ * A local branch name as git allows it, enough to pass it to `git branch -D --` safely (the server
+ * deletes only a branch it finds among the repository's own).
+ */
+export const BranchName = Schema.String.check(
+  Schema.isMaxLength(255),
+  Schema.makeFilter((value: string) => /^(?!-)[^\s\p{Cc}~^:?*[\\]+$/u.test(value), {
+    message: 'A branch name'
+  })
+)
+
+/** A full commit id (SHA-1 or SHA-256). */
+export const CommitId = Schema.String.check(
+  Schema.makeFilter((value: string) => /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value), {
+    message: 'A commit id'
+  })
+)
+
+/**
+ * A branch to delete: one the list called on GitHub (the server checks again, after a fetch), or
+ * one only on this machine, deleted only while its tip is still the one the confirmation showed.
+ */
+export const BranchToDelete = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal('github'), name: BranchName }),
+  Schema.Struct({ kind: Schema.Literal('local'), name: BranchName, tip: CommitId })
+])
+
+export type BranchToDelete = typeof BranchToDelete.Type
+
+/** Local branches of the repository whose primary checkout is `repo`. */
+export const DeleteBranchesInput = Schema.Struct({
+  repo: Directory,
+  branches: Schema.Array(BranchToDelete).check(Schema.isMinLength(1), Schema.isMaxLength(2000))
+})
+
+export type DeleteBranchesInput = typeof DeleteBranchesInput.Type
 
 export type DismissLaunchInput = typeof DismissLaunchInput.Type
 
@@ -92,6 +141,8 @@ const unknownPullRequest: PullRequest = { state: 'unknown' }
 
 export type LauncherInputs = {
   readonly repos: ReadonlyArray<RepoCheckout>
+  /** Leftover local branches per repository directory; none: no branch clean-up there. */
+  readonly branches?: ReadonlyMap<string, ReadonlyArray<LeftoverBranch>>
   /** Plain-folder launcher roots (`Repos.folders`). */
   readonly folders: ReadonlyArray<string>
   /** PR status per worktree directory. */
@@ -152,8 +203,9 @@ export const buildLauncher = (inputs: LauncherInputs): LauncherList => {
     const summary = summarize(own)
     const activity = [summary.activeAt, ...worktrees.map(worktree => worktree.activeAt)]
     const known = activity.filter(at => at !== undefined)
+    const branches = inputs.branches?.get(repo.directory)
 
-    return {
+    const entry: LauncherRepo = {
       kind: 'repo',
       name: repo.name,
       directory: repo.directory,
@@ -163,6 +215,8 @@ export const buildLauncher = (inputs: LauncherInputs): LauncherList => {
       worktrees,
       lastActivity: known.length === 0 ? undefined : Math.max(...known)
     }
+
+    return branches === undefined ? entry : { ...entry, branches }
   })
 
   const folders = inputs.folders.map((directory): LauncherEntry => {
@@ -189,7 +243,8 @@ export const buildLauncher = (inputs: LauncherInputs): LauncherList => {
 
 /**
  * `GET /api/vltra/launcher`: scans the launcher roots (and OpenCode's project folders), looks up
- * each worktree branch's PR, and projects them with the watcher's rows.
+ * each worktree branch's PR and each repository's leftover branches, and projects them with the
+ * watcher's rows.
  */
 export const loadLauncher = Effect.gen(function* () {
   const view = yield* Effect.flatMap(VltraStore, store => store.view)
@@ -202,7 +257,7 @@ export const loadLauncher = Effect.gen(function* () {
     { concurrency: 2 }
   )
 
-  const pullRequests = yield* Effect.forEach(
+  const lookUpPullRequests = Effect.forEach(
     checkouts.flatMap(repo =>
       repo.worktrees.flatMap(worktree =>
         worktree.branch === undefined
@@ -220,10 +275,26 @@ export const loadLauncher = Effect.gen(function* () {
     { concurrency: 'unbounded' }
   )
 
+  const classifyBranches = Effect.forEach(
+    checkouts,
+    repo =>
+      Effect.map(repos.branches({ primary: repo.directory, fresh: false }), found =>
+        Option.map(found, facts => [repo.directory, facts.leftovers] as const)
+      ),
+    // All at once, as the PR lookups: `Repos` bounds the git and `gh` runs, and a repository
+    // waiting on its first PR heads must not hold up the next ones (one wait, not one a batch).
+    { concurrency: 'unbounded' }
+  )
+
+  const [pullRequests, branches] = yield* Effect.all([lookUpPullRequests, classifyBranches], {
+    concurrency: 2
+  })
+
   return buildLauncher({
     repos: checkouts,
     folders,
     pullRequests: new Map(pullRequests),
+    branches: new Map(branches.flatMap(Option.toArray)),
     projects,
     rows: snapshotRows(view.snapshot),
     now: yield* Clock.currentTimeMillis
@@ -344,8 +415,9 @@ export const retireRefusal = (
  * (OpenCode owns those, so it forgets them too); its refusals (dirty checkout, ...) come back as
  * `OpenCodeRejectedError`. Pi-made (no marker; OpenCode's plugin refuses them): `worktree-manage
  * --unmarked` directly (`Worktrees`), whose refusals come back as `WorktreeRetireError`. Either way
- * leases are released, nothing is forced, the branch stays, and its sessions count as "folder
- * deleted" (handled) at once.
+ * leases are released, nothing is forced, and its sessions count as "folder deleted" (handled) at
+ * once. Then its branch goes when GitHub has its commits, checked now (`branchAfterRetire`), else
+ * it stays and the result says why; `keepBranch` leaves it to the caller.
  */
 export const retireWorktree = (input: RetireWorktreeInput) =>
   Effect.gen(function* () {
@@ -360,7 +432,7 @@ export const retireWorktree = (input: RetireWorktreeInput) =>
       })
     }
 
-    const { directory, primary, owner } = info.value
+    const { directory, primary, owner, branch } = info.value
 
     if (owner === 'dotfiles') {
       yield* withConnection(connection =>
@@ -375,4 +447,14 @@ export const retireWorktree = (input: RetireWorktreeInput) =>
     yield* folderGone(input.directory)
 
     if (directory !== input.directory) yield* folderGone(directory)
+
+    const retired: RetiredWorktree =
+      input.keepBranch === true || branch === undefined
+        ? {}
+        : Option.match(yield* branchAfterRetire(primary, branch), {
+            onNone: () => ({}),
+            onSome: outcome => ({ branch: outcome })
+          })
+
+    return retired
   }).pipe(Effect.withSpan('launcher.retire'))

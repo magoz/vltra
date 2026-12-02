@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 import { DeleteProjectDialog, deleteBlocker } from '@/app/delete-project'
 import { useNewSession } from '@/app/launcher-actions'
 import { useLauncher } from '@/app/launcher-context'
+import { LocalBranchesBox } from '@/app/local-branches'
 import { CleanupBox } from '@/app/project-cleanup'
 import { RetireWorktree } from '@/app/retire-worktree'
 import { ProjectRow } from '@/app/session-row'
@@ -629,6 +630,7 @@ function Sections({
         </>
       )}
       <CleanupBox project={project} phone={phone} />
+      <LocalBranchesBox project={project} phone={phone} />
       <DoneSection project={project} phone={phone} />
     </>
   )

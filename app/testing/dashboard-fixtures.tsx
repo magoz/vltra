@@ -23,7 +23,13 @@ import type { VltraModel, OpenCodeSnapshot, TrackedSession } from '@/lib/data/vl
 import { buildRows, buildSnapshot } from '@/lib/data/vltra/snapshot'
 import { baseTime, webUrl } from '@/lib/data/vltra/testing/fixtures'
 import { defaultSettings } from '@/lib/data/vltra/types'
-import type { RunningWatch, VltraRow, VltraSettings } from '@/lib/data/vltra/types'
+import type {
+  BranchDeletions,
+  RetiredWorktree,
+  RunningWatch,
+  VltraRow,
+  VltraSettings
+} from '@/lib/data/vltra/types'
 import { defaultStatsPeriod } from '@/lib/data/vltra/stats-period'
 import type { StatsPeriod } from '@/lib/data/vltra/stats-period'
 import { emptySnapshot } from '@/lib/services/opencode/testing/fake-opencode'
@@ -110,6 +116,7 @@ export type ActionCall =
   | { readonly action: 'dismissLaunch'; readonly input: Input<'dismissLaunch'> }
   | { readonly action: 'newSession'; readonly input: Input<'newSession'> }
   | { readonly action: 'retireWorktree'; readonly input: Input<'retireWorktree'> }
+  | { readonly action: 'deleteBranches'; readonly input: Input<'deleteBranches'> }
   | { readonly action: 'deleteProject'; readonly input: Input<'deleteProject'> }
   | { readonly action: 'suggestBranch'; readonly input: Input<'suggestBranch'> }
   | { readonly action: 'savePushDevice'; readonly input: Input<'savePushDevice'> }
@@ -125,12 +132,20 @@ export type FakeValues = {
     readonly branch: string
     readonly source: 'model' | 'fallback'
   }
+  /** What became of a retired worktree's branch (default: nothing said, as with `keepBranch`). */
+  readonly retired: (input: Input<'retireWorktree'>) => RetiredWorktree
+  /** Each branch's outcome (default: deleted). */
+  readonly deleted: (input: Input<'deleteBranches'>) => BranchDeletions
 }
 
 const defaultValues: FakeValues = {
   launchID: 'launch-1',
   opened: { sessionID: 'ses_opened' },
-  suggest: () => ({ branch: 'feat/suggested-name', source: 'model' })
+  suggest: () => ({ branch: 'feat/suggested-name', source: 'model' }),
+  retired: () => ({}),
+  deleted: input => ({
+    branches: input.branches.map(branch => ({ name: branch.name, outcome: 'deleted' }))
+  })
 }
 
 /**
@@ -173,7 +188,10 @@ export const fakeActions = (failWith?: string, values: Partial<FakeValues> = {})
     launch: input => recordValue({ action: 'launch', input }, { launchID: answers.launchID }),
     dismissLaunch: input => record({ action: 'dismissLaunch', input }),
     newSession: input => recordValue({ action: 'newSession', input }, answers.opened),
-    retireWorktree: input => record({ action: 'retireWorktree', input }),
+    retireWorktree: input =>
+      recordValue({ action: 'retireWorktree', input }, answers.retired(input)),
+    deleteBranches: input =>
+      recordValue({ action: 'deleteBranches', input }, answers.deleted(input)),
     deleteProject: input => record({ action: 'deleteProject', input }),
     suggestBranch: input =>
       recordValue({ action: 'suggestBranch', input }, answers.suggest(input.task)),

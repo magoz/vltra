@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pressKey } from '@/app/testing/keys'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
-import type { NavCall } from '@/app/testing/dashboard-fixtures'
+import type { FakeValues, NavCall } from '@/app/testing/dashboard-fixtures'
 import {
   launcherFetch,
   launcherList,
@@ -10,7 +10,8 @@ import {
   rowIDs,
   vltraDone,
   vltraLive,
-  vltraPi
+  vltraPi,
+  withBranches
 } from '@/app/testing/vltra-scenario'
 import { VltraActionResult } from '@/app/vltra-action-result'
 import type { VltraActions } from '@/app/vltra-actions'
@@ -55,9 +56,11 @@ const renderProjects = (
     readonly list?: LauncherList
     /** What `retireWorktree` answers for a directory (else success). */
     readonly refuse?: ReadonlyMap<string, string>
+    /** What the value actions answer (a retired branch's fate, the branch deletions). */
+    readonly values?: Partial<FakeValues>
   } = {}
 ) => {
-  const actions = fakeActions()
+  const actions = fakeActions(undefined, options.values)
   const navigations: Array<NavCall> = []
   const refuse = options.refuse ?? new Map<string, string>()
 
@@ -365,6 +368,39 @@ describe('worktrees', () => {
     expect(await screen.findByText('Retired feat/done')).toBeTruthy()
   })
 
+  it('says what became of the branch: deleted, or kept with why', async () => {
+    renderProjects({
+      values: {
+        retired: input =>
+          input.directory === vltraDone
+            ? { branch: { name: 'feat/done', outcome: 'deleted' } }
+            : {
+                branch: {
+                  name: 'pi/thing',
+                  outcome: 'kept',
+                  reason: '3 commits only on this machine'
+                }
+              }
+      }
+    })
+
+    await waitFor(() => chip(/^Merged/))
+    fireEvent.click(chip(/^Merged/))
+
+    for (const directory of [vltraDone, vltraPi]) {
+      fireEvent.click(within(worktreeRow(directory)).getByRole('button', { name: 'Retire' }))
+      fireEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Retire' })
+      )
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    }
+
+    expect(await screen.findByText('Retired feat/done and deleted its branch')).toBeTruthy()
+    expect(
+      await screen.findByText('Retired pi/thing; branch kept: 3 commits only on this machine')
+    ).toBeTruthy()
+  })
+
   it('retires a Pi worktree from its row, saying worktree-manage does it', async () => {
     const { calls } = renderProjects()
 
@@ -415,11 +451,28 @@ describe('clean up', () => {
 
     await waitFor(() =>
       expect(calls()).toEqual([
-        { action: 'retireWorktree', input: { projectID: 'prj_vltra', directory: vltraDone } },
-        { action: 'retireWorktree', input: { projectID: 'prj_vltra', directory: vltraPi } }
+        {
+          action: 'retireWorktree',
+          input: { projectID: 'prj_vltra', directory: vltraDone, keepBranch: true }
+        },
+        {
+          action: 'retireWorktree',
+          input: { projectID: 'prj_vltra', directory: vltraPi, keepBranch: true }
+        },
+        // Their branches after, in one call: the server deletes them only if GitHub has them.
+        {
+          action: 'deleteBranches',
+          input: {
+            repo: vltra,
+            branches: [
+              { kind: 'github', name: 'feat/done' },
+              { kind: 'github', name: 'pi/thing' }
+            ]
+          }
+        }
       ])
     )
-    expect(await screen.findByText('Retired 2 worktrees')).toBeTruthy()
+    expect(await screen.findByText('Retired 2 worktrees, deleted 2 branches')).toBeTruthy()
   })
 
   it('says per worktree what worktree-manage refused', async () => {
@@ -435,9 +488,10 @@ describe('clean up', () => {
       within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Retire 3' })
     )
 
+    // The refused one's branch is not asked about: its worktree still has it.
     expect(
       await screen.findByText(
-        'Retired 2 of 3; could not retire pi/thing (Checkout dirty or unavailable; checkout kept)'
+        'Retired 2 of 3, deleted 2 branches; could not retire pi/thing (Checkout dirty or unavailable; checkout kept)'
       )
     ).toBeTruthy()
   })
@@ -473,12 +527,204 @@ describe('clean up', () => {
     expect(box.textContent).toBe('3 merged or closed. 1 stays: 1 detached.Retire 2…')
   })
 
+  it('counts worktrees and old branches, and deletes the ticked branches with them', async () => {
+    const { calls } = renderProjects({
+      list: withBranches(twoToRetire()),
+      values: {
+        deleted: input => ({
+          branches: input.branches.map(branch =>
+            branch.name === 'feat/done'
+              ? { name: branch.name, outcome: 'kept', reason: '2 commits only on this machine' }
+              : { name: branch.name, outcome: 'deleted' }
+          )
+        })
+      }
+    })
+
+    const box = await within(page('vltra')).findByRole('region', { name: 'Clean up' })
+
+    // Only the two on GitHub: the only-local and unknown ones are not Clean up's.
+    expect(box.textContent).toBe('3 merged or closed, 2 old branches.Clean up 5…')
+
+    fireEvent.click(within(box).getByRole('button', { name: 'Clean up 5…' }))
+
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Clean up 3 worktrees, 2 branches'
+    })
+
+    const old = within(dialog).getByRole('list', { name: 'Old branches to delete' })
+
+    expect(
+      within(old)
+        .getAllByRole('checkbox')
+        .map(item => [
+          item.getAttribute('aria-label'),
+          item instanceof HTMLInputElement && item.checked
+        ])
+    ).toEqual([
+      ['chore/old-a', true],
+      ['fix/merged-bb', true]
+    ])
+    expect(old.textContent).toContain('Bump deps')
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'feat/old' }))
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'chore/old-a' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Clean up 3' }))
+
+    await waitFor(() => expect(calls()).toHaveLength(3))
+    expect(calls().at(-1)).toEqual({
+      action: 'deleteBranches',
+      input: {
+        repo: vltra,
+        branches: [
+          { kind: 'github', name: 'feat/done' },
+          { kind: 'github', name: 'pi/thing' },
+          { kind: 'github', name: 'fix/merged-bb' }
+        ]
+      }
+    })
+    expect(
+      await screen.findByText(
+        'Retired 2 worktrees, deleted 2 of 3 branches; kept feat/done (2 commits only on this machine)'
+      )
+    ).toBeTruthy()
+  })
+
+  it('deletes old branches alone when no worktree is merged', async () => {
+    const list = withBranches()
+
+    const { calls } = renderProjects({
+      list: {
+        ...list,
+        entries: list.entries.map(entry =>
+          entry.kind === 'repo' && entry.name === 'vltra'
+            ? { ...entry, worktrees: entry.worktrees.filter(item => item.pr.state === 'open') }
+            : entry
+        )
+      }
+    })
+
+    const box = await within(page('vltra')).findByRole('region', { name: 'Clean up' })
+
+    expect(box.textContent).toBe('2 old branches.Clean up 2…')
+
+    fireEvent.click(within(box).getByRole('button', { name: 'Clean up 2…' }))
+
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete 2 old branches' })
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete 2' }))
+
+    await waitFor(() =>
+      expect(calls()).toEqual([
+        {
+          action: 'deleteBranches',
+          input: {
+            repo: vltra,
+            branches: [
+              { kind: 'github', name: 'chore/old-a' },
+              { kind: 'github', name: 'fix/merged-bb' }
+            ]
+          }
+        }
+      ])
+    )
+    expect(await screen.findByText('Deleted 2 branches')).toBeTruthy()
+  })
+
   it('has no box without merged or closed worktrees', async () => {
     renderProjects({ project: 'prj_box' })
 
     await loaded()
 
     expect(within(page('box')).queryByRole('region', { name: 'Clean up' })).toBeNull()
+  })
+})
+
+describe('branches only on this machine', () => {
+  const localBox = () =>
+    within(page('vltra')).findByRole('region', { name: 'Only on this machine' })
+
+  it('lists them with what they hold, all ticked, and deletes the ticked ones in red', async () => {
+    const { calls } = renderProjects({ list: withBranches() })
+
+    const box = await localBox()
+
+    expect(box.textContent).toBe('2 branches only on this machine.Delete 2…')
+
+    fireEvent.click(within(box).getByRole('button', { name: 'Delete 2…' }))
+
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete 2 branches' })
+    const rows = within(dialog).getByRole('list', { name: 'Branches to delete' })
+
+    expect(Array.from(rows.querySelectorAll('li'), row => row.textContent)).toEqual([
+      'spike/parser3h3 commits · Try a faster parser',
+      'wip/notes9d1 commit · Notes'
+    ])
+    expect(
+      within(rows)
+        .getAllByRole('checkbox')
+        .every(item => item instanceof HTMLInputElement && item.checked)
+    ).toBe(true)
+    expect(dialog.textContent).toContain(
+      'Their commits exist nowhere else; Git drops them for good after about two weeks.'
+    )
+
+    const remove = within(dialog).getByRole('button', { name: 'Delete 2' })
+
+    // Red, not green: it loses work.
+    expect(remove.className).toContain('bg-destructive')
+    expect(remove.className).not.toContain('bg-attention')
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'wip/notes' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete 1' }))
+
+    // With the tip shown: the server deletes it only while it is still there.
+    await waitFor(() =>
+      expect(calls()).toEqual([
+        {
+          action: 'deleteBranches',
+          input: {
+            repo: vltra,
+            branches: [{ kind: 'local', name: 'spike/parser', tip: 'c'.repeat(40) }]
+          }
+        }
+      ])
+    )
+    expect(await screen.findByText('Deleted 1 branch')).toBeTruthy()
+  })
+
+  it('says which the server kept and why', async () => {
+    renderProjects({
+      list: withBranches(),
+      values: {
+        deleted: input => ({
+          branches: input.branches.map(branch => ({
+            name: branch.name,
+            outcome: 'kept',
+            reason: 'it changed since'
+          }))
+        })
+      }
+    })
+
+    fireEvent.click(within(await localBox()).getByRole('button', { name: 'Delete 2…' }))
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete 2' })
+    )
+
+    expect(
+      await screen.findByText(
+        'Deleted 0 of 2; kept spike/parser (it changed since), wip/notes (it changed since)'
+      )
+    ).toBeTruthy()
+  })
+
+  it('has no box without such branches', async () => {
+    renderProjects()
+
+    await loaded()
+
+    expect(within(page('vltra')).queryByRole('region', { name: 'Only on this machine' })).toBeNull()
   })
 })
 

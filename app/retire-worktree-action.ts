@@ -2,19 +2,21 @@
 
 import { Effect, Schema } from 'effect'
 import { headers } from 'next/headers'
-import { VltraActionResult, toActionResult } from '@/app/vltra-action-result'
+import { VltraActionValue, toActionResult } from '@/app/vltra-action-result'
 import { requireSameOrigin } from '@/app/same-origin'
 import { retireWorktree, RetireWorktreeInput } from '@/lib/data/vltra/launcher'
+import type { RetiredWorktree } from '@/lib/data/vltra/types'
 import { runVltra } from '@/lib/runtime/vltra-runtime'
 
 /**
  * Retire a worktree on a branch whose sessions are idle (dotfiles-owned: OpenCode
- * `worktree.remove`; Pi-made: worktree-manage; never forced). Refusals, Vltra's, OpenCode's and
+ * `worktree.remove`; Pi-made: worktree-manage; never forced), then its branch when GitHub has its
+ * commits; the value says what became of the branch. Refusals, Vltra's, OpenCode's and
  * worktree-manage's, come back as the error message.
  */
 export const retireWorktreeAction = async (
   input: RetireWorktreeInput
-): Promise<VltraActionResult> => {
+): Promise<VltraActionValue<RetiredWorktree>> => {
   const requestHeaders = await headers()
 
   return await runVltra(
@@ -23,9 +25,7 @@ export const retireWorktreeAction = async (
 
       const decoded = yield* Schema.decodeUnknownEffect(RetireWorktreeInput)(input)
 
-      yield* retireWorktree(decoded)
-
-      return VltraActionResult.Success()
+      return VltraActionValue.Success(yield* retireWorktree(decoded))
     }).pipe(toActionResult('action.vltra.retire-worktree'))
   )
 }

@@ -64,6 +64,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Branch names / palette rows      | `lib/data/vltra/branch.ts`, `palette.ts`                          | `--` encoding, suggestion check, fallback, fuzzy           |
 | Repos on the host (git, gh)      | `lib/services/repos/`                                             | Roots scan, worktrees + marker owner, cached PR status     |
 | Retiring Pi worktrees            | `lib/services/worktrees/`                                         | `worktree-manage --unmarked` plan + retire; fake in tests  |
+| Branch clean-up (leftovers)      | `lib/data/vltra/branch-cleanup.ts`, `Repos.branches`              | On GitHub vs only here; deletes checked on the server      |
 | Subscription usage (header)      | `lib/services/usage/`, `lib/data/vltra/usage.ts`                  | Reads `usage`'s `/api/usage`; one pool per provider        |
 | Test doubles                     | `lib/**/testing/`                                                 | Fake OpenCode / Repos layers, throwaway `opencode serve`   |
 | Conventions                      | `patterns/`                                                       | Effect, TypeScript, testing, long-lived watcher, OpenCode  |
@@ -247,8 +248,18 @@ working`, `1 snoozed`, else `N done`), the PR (`PrBadge plain`: `#7 open` linked
   (`keptText`), `Retire 49…` (a dialog; the phone's full-width `Clean up…`, a sheet): the
   candidates (`cleanupCandidates`: merged stage and retirable, Vltra's and Pi's; Pi's marked
   `· pi`) as checkboxes, all ticked, five then `N more`; `Retire N` retires the ticked ones one
-  after another (`retireWorktree`), one toast for all (each failure with its reason, e.g.
-  worktree-manage refusing a dirty checkout), then reloads the launcher's list. **Done**: `63 done · last 1h · show ›`, the handled
+  after another (`retireWorktree` with `keepBranch`), then deletes their branches and the ticked
+  old branches in one `deleteBranches` call (one fetch), one toast for all (each failure with its
+  reason, e.g. worktree-manage refusing a dirty checkout, each branch kept with why), then
+  reloads the launcher's list. Old branches (`oldBranches`: the repo's leftover branches whose
+  commits GitHub has, `LauncherRepo.branches`) count in it too: `16 merged or closed, 73 old
+branches.`, `Clean up 89…` (`Retire N…` with worktrees only), a second checklist `Old branches`
+  (name, age, subject), the button `Retire N` / `Delete N` / `Clean up N` (`cleanupVerb`).
+  **Only on this machine** (`local-branches.tsx`, under Clean up, only with such branches,
+  `localBranches`): `25 branches only on this machine.` and `Delete 25…` (phone: `Delete…`, a
+  sheet): each branch ticked with its unique commit count, subject and age, the warning
+  `lossWarning`, `Delete N` filled red (`destructiveButton`); it sends each tip
+  (`deleteBranches` kind `local`). Both lists use `check-list.tsx` (`CheckList`). **Done**: `63 done · last 1h · show ›`, the handled
   sessions newest first with a title search (`matchesTitle`), 20 at a time, Reopen.
 - **Stats** (`?view=stats`, `stats-page.tsx`): charts of OpenCode's own data, no Vltra state.
   Range: presets `24h · 7d · 30d · 90d · All` (default 7d, no param; `[` / `]` step) or Custom
@@ -371,6 +382,27 @@ is:merged merged:A..B`, 100 a page, halves past the search's 1000 cap), is the u
   when Herdr cannot answer; it never checks OpenCode sessions, which is `retireRefusal`'s job.
   Detached checkouts are not retired (worktree-manage refuses them). Tests use
   `makeFakeWorktrees`; the service's own tests a fake `worktree-manage` on `PATH`. PR states come from `gh pr list` with GitHub's closing references (`· closes #98`).
+  After the worktree goes, its branch goes too when GitHub has its commits (`branchAfterRetire`
+  in `branch-cleanup.ts`), else it stays and the toast says why (`retiredText`: `Retired x;
+branch kept: 3 commits only on this machine`); the result is `RetiredWorktree`.
+- **Branches** (DESIGN.md "Launcher and worktrees" → Branches): a repo's leftover branches are
+  its local branches checked out nowhere (`%(worktreepath)`, the primary included) and not the
+  default (origin/HEAD's, else `main` / `master`); repos without `refs/remotes/origin/*` (and plain
+  folders) have none (`branches` absent). **On GitHub** (`onGitHub` in `lib/services/repos/git.ts`):
+  an origin branch contains the tip (one `git for-each-ref --merged=<each origin ref> refs/heads`),
+  or a PR for that branch name has the tip as head or descends from it (one `gh pr list --state
+all --limit 1000 --json headRefName,headRefOid` per repo, cached like PR status, then `git
+merge-base --is-ancestor`, answers kept; a PR head never fetched here counts as no). Else only
+  here, with `unique` = `git rev-list --count <tip> --not --remotes=origin <default>`; `unknown`
+  while PR heads load. `Repos.branches` runs one `for-each-ref` per repo per list and keeps git's
+  answers per refs state (`BranchMemo`), git runs bounded by one semaphore (8). Deleting
+  (`deleteBranches`, `delete-branches-action.ts`; per branch `BranchOutcome`, refusals are
+  outcomes): on-GitHub requests first `git fetch --prune origin` (60 s, no prompt; failing, every
+  on-GitHub request is kept), then the branches are read again with GitHub fresh; refused when
+  gone, default, checked out, not on GitHub now, or (only-local requests) when the tip differs
+  from the one the confirmation showed (`deletionRefusal`); then `git branch -D -- <name>`. Never a
+  remote branch. Fakes: `makeFakeRepos` (`setBranches`, `setFetchFailure`, `setDeleteFailure`).
+  The ocb plugin ignores `branches` (optional, additive).
 - Rows order by `activeAt` (run times), never OpenCode's `time.updated`, which handled-marker
   writes bump.
 - The web says **Done** for handled: the outlined `✔ Done` button (`handled-button.tsx`, "Mark done

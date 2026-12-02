@@ -289,6 +289,38 @@ describe('loadLauncher', () => {
     })
   )
 
+  it.effect(
+    "carries each repository's leftover branches, from the cache; none without origin",
+    () =>
+      Effect.gen(function* () {
+        const { fakeRepos, layer } = yield* setUp
+
+        yield* fakeRepos.setBranches(vltra, {
+          defaultBranch: 'main',
+          checkedOut: new Map([['main', vltra]]),
+          leftovers: [
+            {
+              name: 'feat/old',
+              tip: 'a'.repeat(40),
+              subject: 'Old',
+              committedAt: 1,
+              onGitHub: true
+            }
+          ]
+        })
+
+        const list = yield* loadLauncher.pipe(Effect.provide(layer))
+        const repo = (name: string) => list.entries.find(entry => entry.name === name)
+
+        expect(repo('vltra')).toMatchObject({
+          branches: [{ name: 'feat/old', onGitHub: true }]
+        })
+        expect(repo('box')).not.toHaveProperty('branches')
+        // The list never waits for GitHub afresh: cached answers only.
+        expect((yield* fakeRepos.branchReads).every(read => !read.fresh)).toBe(true)
+      })
+  )
+
   it.effect('waits on all PR lookups at once: a cold cache costs one wait, not one a batch', () =>
     Effect.gen(function* () {
       const many: RepoCheckout = {
@@ -443,6 +475,94 @@ describe('retireWorktree', () => {
 
       expect(yield* fakeWorktrees.retired).toEqual([{ primary: vltra, directory: vltraPi }])
       expect((yield* fake.calls).filter(call => call.op === 'removeWorktree')).toEqual([])
+    })
+  )
+
+  it.effect('then deletes its branch when GitHub has it, checked after a fetch', () =>
+    Effect.gen(function* () {
+      const { fakeRepos, layer } = yield* setUp
+
+      yield* fakeRepos.setBranches(vltra, {
+        defaultBranch: 'main',
+        checkedOut: new Map([['main', vltra]]),
+        leftovers: [
+          { name: 'pi/thing', tip: 'a'.repeat(40), subject: 'S', committedAt: 1, onGitHub: true }
+        ]
+      })
+
+      const retired = yield* retireWorktree({ projectID: 'prj_vltra', directory: vltraPi }).pipe(
+        Effect.provide(layer)
+      )
+
+      expect(retired).toEqual({ branch: { name: 'pi/thing', outcome: 'deleted' } })
+      expect(yield* fakeRepos.fetched).toEqual([vltra])
+      expect(yield* fakeRepos.branchReads).toEqual([{ primary: vltra, fresh: true }])
+      expect(yield* fakeRepos.deleted).toEqual([{ primary: vltra, name: 'pi/thing' }])
+    })
+  )
+
+  it.effect('keeps a branch only on this machine, saying how many commits', () =>
+    Effect.gen(function* () {
+      const { fakeRepos, layer } = yield* setUp
+
+      yield* fakeRepos.setBranches(vltra, {
+        defaultBranch: 'main',
+        checkedOut: new Map([['main', vltra]]),
+        leftovers: [
+          {
+            name: 'pi/thing',
+            tip: 'a'.repeat(40),
+            subject: 'S',
+            committedAt: 1,
+            onGitHub: false,
+            unique: 3
+          }
+        ]
+      })
+
+      const retired = yield* retireWorktree({ projectID: 'prj_vltra', directory: vltraPi }).pipe(
+        Effect.provide(layer)
+      )
+
+      expect(retired).toEqual({
+        branch: { name: 'pi/thing', outcome: 'kept', reason: '3 commits only on this machine' }
+      })
+      expect(yield* fakeRepos.deleted).toEqual([])
+    })
+  )
+
+  it.effect('leaves the branch alone when asked (Clean up deletes them together after)', () =>
+    Effect.gen(function* () {
+      const { fakeRepos, fakeWorktrees, layer } = yield* setUp
+
+      const retired = yield* retireWorktree({
+        projectID: 'prj_vltra',
+        directory: vltraPi,
+        keepBranch: true
+      }).pipe(Effect.provide(layer))
+
+      expect(retired).toEqual({})
+      expect(yield* fakeWorktrees.retired).toEqual([{ primary: vltra, directory: vltraPi }])
+      expect(yield* fakeRepos.fetched).toEqual([])
+      expect(yield* fakeRepos.branchReads).toEqual([])
+    })
+  )
+
+  it.effect('says nothing of a branch that is already gone', () =>
+    Effect.gen(function* () {
+      const { fakeRepos, layer } = yield* setUp
+
+      yield* fakeRepos.setBranches(vltra, {
+        defaultBranch: 'main',
+        checkedOut: new Map([['main', vltra]]),
+        leftovers: []
+      })
+
+      const retired = yield* retireWorktree({ projectID: 'prj_vltra', directory: vltraPi }).pipe(
+        Effect.provide(layer)
+      )
+
+      expect(retired).toEqual({})
     })
   )
 

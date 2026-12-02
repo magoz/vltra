@@ -17,18 +17,27 @@ import {
   Stream
 } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/unstable/process'
-import type { PullRequest, RepoCheckout, RepoWorktree } from '@/lib/data/vltra/types'
+import type { LeftoverBranch, RepoCheckout, RepoWorktree } from '@/lib/data/vltra/types'
 import {
+  ancestryChecks,
+  defaultBranchOf,
   gitDirOf,
+  gitReason,
   launcherRoots,
+  leftoverHeads,
   markerFile,
   markerOwner,
+  onGitHub,
+  parsePrHeads,
   parsePullRequests,
+  parseRefs,
   parseWorktreeList,
+  refsFormat,
   unknownPullRequest
 } from '@/lib/services/repos/git'
-import { Repos } from '@/lib/services/repos/service'
-import type { CheckoutInfo, ReposOperations } from '@/lib/services/repos/service'
+import type { HeadRef, RefsListing } from '@/lib/services/repos/git'
+import { BranchDeleteError, GitFetchError, Repos } from '@/lib/services/repos/service'
+import type { CheckoutInfo, RepoBranches, ReposOperations } from '@/lib/services/repos/service'
 
 export type ReposOptions = {
   /** Launcher roots, absolute: each a repository, a folder of repositories, or a plain folder. */
@@ -45,6 +54,15 @@ const gitTimeout = Duration.seconds(10)
 
 const ghTimeout = Duration.seconds(15)
 
+/** One `gh pr list` of up to 1000 PRs takes a few seconds on a busy repository. */
+const prHeadsTimeout = Duration.seconds(30)
+
+/** `git fetch --prune origin`: long enough for a slow network, short enough for a click. */
+const fetchTimeout = Duration.seconds(60)
+
+/** Git runs classifying branches at once, across repositories (containment, ancestry, counts). */
+const branchConcurrency = 8
+
 /** Repositories inspected at once (one `git worktree list` each). */
 const scanConcurrency = 8
 
@@ -54,7 +72,21 @@ const ghConcurrency = 4
 /** How long a PR answer is kept after its last refresh, to serve while the next one runs. */
 const forgetAfter = 24 * 60 * 60_000
 
-type Output = { readonly stdout: string; readonly exitCode: number }
+type Output = { readonly stdout: string; readonly stderr: string; readonly exitCode: number }
+
+type PrHeads = Option.Option<ReadonlyMap<string, ReadonlyArray<string>>>
+
+/**
+ * A repository's git answers about its branches, valid while its refs are as they were: which
+ * local branches origin's branches contain (`refsKey`: the whole `for-each-ref` listing), and the
+ * unique commit counts by tip (`remoteKey`: origin's refs and the default branch's tip).
+ */
+type BranchMemo = {
+  readonly refsKey: string
+  readonly contained: ReadonlySet<string>
+  readonly remoteKey: string
+  readonly counts: ReadonlyMap<string, number>
+}
 
 const quietEnv = {
   GIT_TERMINAL_PROMPT: '0',
@@ -74,12 +106,18 @@ export const makeRepos = (options: ReposOptions) =>
     const prWait = options.prWait ?? '2500 millis'
     const ghPermits = yield* Semaphore.make(ghConcurrency)
 
-    /** Runs a command (argv, no shell): its stdout and exit code; none on failure or timeout. */
+    const branchPermits = yield* Semaphore.make(branchConcurrency)
+
+    /**
+     * Runs a command (argv, no shell): its stdout (and stderr when `withStderr`) and exit code;
+     * none on failure or timeout.
+     */
     const run = (
       command: string,
       args: ReadonlyArray<string>,
       cwd: string,
-      timeout: Duration.Duration
+      timeout: Duration.Duration,
+      withStderr = false
     ): Effect.Effect<Option.Option<Output>> =>
       Effect.scoped(
         Effect.gen(function* () {
@@ -88,15 +126,21 @@ export const makeRepos = (options: ReposOptions) =>
             env,
             extendEnv: true,
             stdin: 'ignore',
-            stderr: 'ignore'
+            stderr: withStderr ? 'pipe' : 'ignore'
           })
 
-          const [stdout, exitCode] = yield* Effect.all(
-            [handle.stdout.pipe(Stream.decodeText, Stream.mkString), handle.exitCode],
-            { concurrency: 2 }
+          const [stdout, stderr, exitCode] = yield* Effect.all(
+            [
+              handle.stdout.pipe(Stream.decodeText, Stream.mkString),
+              withStderr
+                ? handle.stderr.pipe(Stream.decodeText, Stream.mkString)
+                : Effect.succeed(''),
+              handle.exitCode
+            ],
+            { concurrency: 3 }
           )
 
-          const output: Output = { stdout, exitCode }
+          const output: Output = { stdout, stderr, exitCode }
 
           return Option.some(output)
         })
@@ -294,17 +338,92 @@ export const makeRepos = (options: ReposOptions) =>
       })
 
     /**
-     * A key's latest lookup, and the answer before it (`stale`) while a refresh runs: an expired
-     * answer is served at once instead of waiting `prWait` for the new one, so the launcher stays
-     * fast every five minutes, not only between refreshes.
+     * Answers looked up in the background and kept `prTtl` (GitHub's, through `gh`): a key's
+     * latest lookup, and the answer before it (`stale`) while a refresh runs, so an expired answer
+     * is served at once instead of waiting `prWait` for the new one and the launcher stays fast
+     * every five minutes, not only between refreshes. `fallback` is the answer while the first
+     * lookup runs.
      */
-    type Lookup = {
-      readonly startedAt: number
-      readonly result: Deferred.Deferred<PullRequest>
-      readonly stale: Option.Option<PullRequest>
-    }
+    const cachedLookups = <A>(fallback: A) =>
+      Effect.gen(function* () {
+        type Lookup = {
+          readonly startedAt: number
+          readonly result: Deferred.Deferred<A>
+          readonly stale: Option.Option<A>
+        }
 
-    const lookups = yield* Ref.make<ReadonlyMap<string, Lookup>>(new Map())
+        const lookups = yield* Ref.make<ReadonlyMap<string, Lookup>>(new Map())
+
+        /** A settled lookup's answer, else the one before it. */
+        const latest = (entry: Lookup) =>
+          Effect.flatMap(Deferred.poll(entry.result), done =>
+            Option.match(done, {
+              onNone: () => Effect.succeed(entry.stale),
+              onSome: Effect.map(Option.some)
+            })
+          )
+
+        /** A new lookup for `key`, forked into the layer's scope, replacing the known one. */
+        const start = (key: string, lookup: Effect.Effect<A>, known: Lookup | undefined) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis
+            const stale = known === undefined ? Option.none() : yield* latest(known)
+            const entry: Lookup = { startedAt: now, result: yield* Deferred.make<A>(), stale }
+
+            // Keys no longer asked about (gone branches) are forgotten a day later.
+            yield* Ref.update(lookups, map =>
+              new Map(
+                Array.from(map).filter(([, other]) => now - other.startedAt < forgetAfter)
+              ).set(key, entry)
+            )
+
+            yield* lookup.pipe(
+              Effect.flatMap(answer => Deferred.succeed(entry.result, answer)),
+              Effect.forkIn(scope)
+            )
+
+            return entry
+          })
+
+        /** The cached lookup for a key, or a new one. */
+        const current = (key: string, lookup: Effect.Effect<A>) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis
+            const known = (yield* Ref.get(lookups)).get(key)
+
+            if (known !== undefined && now - known.startedAt < prTtl) return known
+
+            return yield* start(key, lookup, known)
+          })
+
+        /** The cached answer; a first lookup is waited for `prWait`, then `fallback`. */
+        const get = (key: string, lookup: Effect.Effect<A>): Effect.Effect<A> =>
+          Effect.flatMap(current(key, lookup), entry =>
+            Effect.flatMap(latest(entry), known =>
+              Option.isSome(known)
+                ? Effect.succeed(known.value)
+                : Deferred.await(entry.result).pipe(
+                    Effect.timeoutOrElse({
+                      duration: prWait,
+                      orElse: () => Effect.succeed(fallback)
+                    })
+                  )
+            )
+          )
+
+        /** A new answer, waited for (and cached for `get`). */
+        const refresh = (key: string, lookup: Effect.Effect<A>): Effect.Effect<A> =>
+          Effect.gen(function* () {
+            const known = (yield* Ref.get(lookups)).get(key)
+            const entry = yield* start(key, lookup, known)
+
+            return yield* Deferred.await(entry.result)
+          })
+
+        return { get, refresh }
+      })
+
+    const pullRequests = yield* cachedLookups(unknownPullRequest)
 
     const lookupPullRequest = (repo: string, branch: string) =>
       ghPermits.withPermits(1)(
@@ -334,58 +453,234 @@ export const makeRepos = (options: ReposOptions) =>
         )
       )
 
-    /** A settled lookup's answer, else the one before it. */
-    const latest = (entry: Lookup) =>
-      Effect.flatMap(Deferred.poll(entry.result), done =>
-        Option.match(done, {
-          onNone: () => Effect.succeed(entry.stale),
-          onSome: Effect.map(Option.some)
-        })
+    const pullRequest: ReposOperations['pullRequest'] = ({ repo, branch }) =>
+      pullRequests.get(`${repo}\0${branch}`, lookupPullRequest(repo, branch))
+
+    const prHeadLists = yield* cachedLookups<PrHeads>(Option.none())
+
+    /** Every PR's head branch and commit, one `gh` call (none when it fails). */
+    const lookupPrHeads = (repo: string): Effect.Effect<PrHeads> =>
+      ghPermits.withPermits(1)(
+        run(
+          'gh',
+          ['pr', 'list', '--state', 'all', '--limit', '1000', '--json', 'headRefName,headRefOid'],
+          repo,
+          prHeadsTimeout
+        ).pipe(Effect.map(output => Option.flatMap(succeeded(output), parsePrHeads)))
       )
 
-    /** The cached lookup for a key, or a new one forked into the layer's scope. */
-    const lookup = (repo: string, branch: string) =>
+    /** Git runs that classify branches, bounded across repositories. */
+    const branchGit = (cwd: string, args: ReadonlyArray<string>) =>
+      branchPermits.withPermits(1)(run('git', args, cwd, gitTimeout))
+
+    const memos = yield* Ref.make<ReadonlyMap<string, BranchMemo>>(new Map())
+
+    /** Whether `tip` is an ancestor of `head`: git's yes or no never changes, so it is kept. */
+    const ancestry = yield* Ref.make<ReadonlyMap<string, boolean>>(new Map())
+
+    const isAncestor = (primary: string, tip: string, head: string) =>
       Effect.gen(function* () {
-        const key = `${repo}\0${branch}`
-        const now = yield* Clock.currentTimeMillis
-        const known = (yield* Ref.get(lookups)).get(key)
+        const key = `${tip}\0${head}`
+        const known = (yield* Ref.get(ancestry)).get(key)
 
-        if (known !== undefined && now - known.startedAt < prTtl) return known
+        if (known !== undefined) return known
 
-        const stale = known === undefined ? Option.none() : yield* latest(known)
-        const entry: Lookup = { startedAt: now, result: yield* Deferred.make<PullRequest>(), stale }
+        const output = yield* branchGit(primary, ['merge-base', '--is-ancestor', tip, head])
+        const exit = Option.map(output, value => value.exitCode)
 
-        // Branches that are gone stop being asked about; a day later their answers go too.
-        yield* Ref.update(lookups, map =>
-          new Map(Array.from(map).filter(([, other]) => now - other.startedAt < forgetAfter)).set(
-            key,
-            entry
-          )
+        // 0 yes, 1 no; anything else (the PR head was never fetched here) stays unknown: no.
+        if (Option.isNone(exit) || (exit.value !== 0 && exit.value !== 1)) return false
+
+        yield* Ref.update(ancestry, map =>
+          new Map(map.size > 10_000 ? [] : map).set(key, exit.value === 0)
         )
 
-        yield* lookupPullRequest(repo, branch).pipe(
-          Effect.flatMap(status => Deferred.succeed(entry.result, status)),
-          Effect.forkIn(scope)
-        )
-
-        return entry
+        return exit.value === 0
       })
 
-    const pullRequest: ReposOperations['pullRequest'] = ({ repo, branch }) =>
-      Effect.flatMap(lookup(repo, branch), entry =>
-        Effect.flatMap(latest(entry), known =>
-          Option.isSome(known)
-            ? Effect.succeed(known.value)
-            : Deferred.await(entry.result).pipe(
-                Effect.timeoutOrElse({
-                  duration: prWait,
-                  orElse: () => Effect.succeed(unknownPullRequest)
-                })
-              )
-        )
+    /** The local branches some origin branch contains (one `for-each-ref --merged`, any of). */
+    const containedInOrigin = (primary: string, refs: RefsListing) =>
+      Effect.map(
+        branchGit(primary, [
+          'for-each-ref',
+          '--format=%(refname)',
+          ...refs.origin.map(ref => `--merged=${ref}`),
+          'refs/heads'
+        ]),
+        output =>
+          new Set(
+            Option.getOrElse(succeeded(output), () => '')
+              .split('\n')
+              .filter(line => line.startsWith('refs/heads/'))
+              .map(line => line.slice('refs/heads/'.length))
+          )
       )
 
-    const operations: ReposOperations = { list, folders, inspect, pullRequest }
+    /** Commits of `tip` on no origin branch and not in the default branch; none when unreadable. */
+    const uniqueCount = (primary: string, tip: string, defaultBranch: string | undefined) =>
+      Effect.map(
+        branchGit(primary, [
+          'rev-list',
+          '--count',
+          tip,
+          '--not',
+          '--remotes=origin',
+          ...(defaultBranch === undefined ? [] : [`refs/heads/${defaultBranch}`])
+        ]),
+        output =>
+          Option.flatMap(succeeded(output), text => {
+            const count = Number(text.trim())
+
+            return Number.isInteger(count) ? Option.some(count) : Option.none()
+          })
+      )
+
+    const branches: ReposOperations['branches'] = ({ primary, fresh, names }) =>
+      Effect.gen(function* () {
+        const listed = succeeded(
+          yield* branchGit(primary, [
+            'for-each-ref',
+            `--format=${refsFormat}`,
+            'refs/heads',
+            'refs/remotes/origin'
+          ])
+        )
+
+        if (Option.isNone(listed)) return Option.none<RepoBranches>()
+
+        const refs = parseRefs(listed.value)
+
+        // No remote-tracking refs: no origin remote (or never fetched), nothing to compare with.
+        if (refs.origin.length === 0) return Option.none<RepoBranches>()
+
+        const defaultBranch = defaultBranchOf(refs)
+        const wanted = names === undefined ? undefined : new Set(names)
+
+        const leftover = leftoverHeads(refs, defaultBranch)
+
+        const candidates = leftover.filter(head => wanted === undefined || wanted.has(head.name))
+
+        const defaultTip = refs.heads.find(head => head.name === defaultBranch)?.tip ?? ''
+        const remoteKey = [...refs.origin, defaultTip].join('\n')
+        const known = (yield* Ref.get(memos)).get(primary)
+
+        const contained =
+          known !== undefined && known.refsKey === listed.value
+            ? known.contained
+            : leftover.length === 0
+              ? new Set<string>()
+              : yield* containedInOrigin(primary, refs)
+
+        const counts = new Map(
+          known !== undefined && known.remoteKey === remoteKey ? known.counts : []
+        )
+
+        const prHeads: PrHeads = candidates.every(head => contained.has(head.name))
+          ? Option.some(new Map())
+          : fresh
+            ? yield* prHeadLists.refresh(primary, lookupPrHeads(primary))
+            : yield* prHeadLists.get(primary, lookupPrHeads(primary))
+
+        const classify = (head: HeadRef) =>
+          Effect.gen(function* () {
+            const inOrigin = contained.has(head.name)
+            const headsFor = Option.map(prHeads, map => map.get(head.name) ?? [])
+
+            const ancestorOf =
+              inOrigin || Option.isNone(headsFor) || headsFor.value.includes(head.tip)
+                ? []
+                : yield* Effect.filter(ancestryChecks(head.tip, headsFor.value), prHead =>
+                    isAncestor(primary, head.tip, prHead)
+                  )
+
+            const verdict = onGitHub({ tip: head.tip, inOrigin, prHeads: headsFor, ancestorOf })
+
+            const unique =
+              verdict !== false
+                ? Option.none<number>()
+                : counts.has(head.tip)
+                  ? Option.fromNullishOr(counts.get(head.tip))
+                  : yield* uniqueCount(primary, head.tip, defaultBranch)
+
+            if (Option.isSome(unique)) counts.set(head.tip, unique.value)
+
+            const branch: LeftoverBranch = {
+              name: head.name,
+              tip: head.tip,
+              subject: head.subject,
+              committedAt: head.committedAt,
+              onGitHub: verdict
+            }
+
+            return Option.isSome(unique) ? { ...branch, unique: unique.value } : branch
+          })
+
+        const leftovers = yield* Effect.forEach(candidates, classify, { concurrency: 4 })
+
+        // Containment covers every local branch whatever `names` asked, so it is kept as is.
+        yield* Ref.update(memos, map =>
+          new Map(map).set(primary, { refsKey: listed.value, contained, remoteKey, counts })
+        )
+
+        const facts: RepoBranches = {
+          defaultBranch,
+          checkedOut: new Map(
+            refs.heads.flatMap(head =>
+              head.worktree === undefined ? [] : [[head.name, head.worktree] as const]
+            )
+          ),
+          leftovers: leftovers.toSorted((left, right) => right.committedAt - left.committedAt)
+        }
+
+        return Option.some(facts)
+      }).pipe(Effect.withSpan('repos.branches'))
+
+    const fetchOrigin: ReposOperations['fetchOrigin'] = primary =>
+      Effect.gen(function* () {
+        const output = yield* run(
+          'git',
+          ['fetch', '--prune', '--quiet', 'origin'],
+          primary,
+          fetchTimeout,
+          true
+        )
+
+        if (Option.isSome(output) && output.value.exitCode === 0) return
+
+        return yield* new GitFetchError({
+          directory: primary,
+          message: Option.match(output, {
+            onNone: () => 'git fetch did not finish',
+            onSome: value => gitReason(value.stderr, 'git fetch failed')
+          })
+        })
+      }).pipe(Effect.withSpan('repos.fetch-origin'))
+
+    const deleteBranch: ReposOperations['deleteBranch'] = ({ primary, name }) =>
+      Effect.gen(function* () {
+        const output = yield* run('git', ['branch', '-D', '--', name], primary, gitTimeout, true)
+
+        if (Option.isSome(output) && output.value.exitCode === 0) return
+
+        return yield* new BranchDeleteError({
+          directory: primary,
+          branch: name,
+          message: Option.match(output, {
+            onNone: () => 'git did not answer',
+            onSome: value => gitReason(value.stderr, 'git refused')
+          })
+        })
+      }).pipe(Effect.withSpan('repos.delete-branch'))
+
+    const operations: ReposOperations = {
+      list,
+      folders,
+      inspect,
+      pullRequest,
+      branches,
+      fetchOrigin,
+      deleteBranch
+    }
 
     return operations
   })

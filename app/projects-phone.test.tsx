@@ -4,15 +4,23 @@ import { stubCloseWatcher } from '@/app/testing/close-watcher'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
 import type { NavCall } from '@/app/testing/dashboard-fixtures'
 import { phoneFetch, stubPhone } from '@/app/testing/phone'
-import { launcherList, now, vltraDone, vltraLive, vltraPi } from '@/app/testing/vltra-scenario'
+import {
+  launcherList,
+  now,
+  vltraDone,
+  vltraLive,
+  vltraPi,
+  withBranches
+} from '@/app/testing/vltra-scenario'
+import type { LauncherList } from '@/lib/data/vltra/types'
 
 // Projects on the phone: the list is a screen, a project's page the next one, back between them.
 
-const renderPhone = (options: { readonly project?: string } = {}) => {
+const renderPhone = (options: { readonly project?: string; readonly list?: LauncherList } = {}) => {
   const actions = fakeActions()
   const navigations: Array<NavCall> = []
 
-  phoneFetch({ list: launcherList() })
+  phoneFetch({ list: options.list ?? launcherList() })
   render(
     <TestDashboard
       live={vltraLive()}
@@ -145,9 +153,55 @@ describe('Projects on the phone', () => {
     )
 
     await waitFor(() =>
+      expect(calls().slice(0, 2)).toEqual([
+        {
+          action: 'retireWorktree',
+          input: { projectID: 'prj_vltra', directory: vltraDone, keepBranch: true }
+        },
+        {
+          action: 'retireWorktree',
+          input: { projectID: 'prj_vltra', directory: vltraPi, keepBranch: true }
+        }
+      ])
+    )
+  })
+
+  it('deletes branches only on this machine from a sheet, in red, after unticking one', async () => {
+    const back = stubCloseWatcher()
+    const { calls } = renderPhone({ project: 'prj_vltra', list: withBranches() })
+
+    const box = await within(page('vltra')).findByRole('region', { name: 'Only on this machine' })
+
+    expect(box.textContent).toBe('2 branches only on this machine.Delete…')
+
+    fireEvent.click(within(box).getByRole('button', { name: 'Delete…' }))
+
+    const sheet = await screen.findByRole('dialog', { name: 'Delete 2 branches' })
+
+    expect(sheet.textContent).toContain('Their commits exist nowhere else')
+    expect(within(sheet).getByRole('button', { name: 'Delete 2' }).className).toContain(
+      'bg-destructive'
+    )
+
+    expect(back.back()).toBe(true)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    fireEvent.click(within(box).getByRole('button', { name: 'Delete…' }))
+
+    const again = await screen.findByRole('dialog', { name: 'Delete 2 branches' })
+
+    fireEvent.click(within(again).getByRole('checkbox', { name: 'spike/parser' }))
+    fireEvent.click(within(again).getByRole('button', { name: 'Delete 1' }))
+
+    await waitFor(() =>
       expect(calls()).toEqual([
-        { action: 'retireWorktree', input: { projectID: 'prj_vltra', directory: vltraDone } },
-        { action: 'retireWorktree', input: { projectID: 'prj_vltra', directory: vltraPi } }
+        {
+          action: 'deleteBranches',
+          input: {
+            repo: '/home/me/dev/repos/vltra',
+            branches: [{ kind: 'local', name: 'wip/notes', tip: 'd'.repeat(40) }]
+          }
+        }
       ])
     )
   })

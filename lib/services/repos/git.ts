@@ -147,3 +147,155 @@ export const launcherRoots = (configured: Option.Option<string>, home: string) =
       entry === '~' ? home : entry.startsWith('~/') ? path.join(home, entry.slice(2)) : entry
     )
     .filter(entry => path.isAbsolute(entry))
+
+/** One local branch as `git for-each-ref` lists it (`refsFormat`). */
+export type HeadRef = {
+  readonly name: string
+  readonly tip: string
+  /** Its tip's subject and committer time (epoch ms). */
+  readonly subject: string
+  readonly committedAt: number
+  /** The worktree (the primary too) that has it checked out; none when no checkout uses it. */
+  readonly worktree: string | undefined
+}
+
+/** A repository's local branches and origin's remote-tracking refs. */
+export type RefsListing = {
+  readonly heads: ReadonlyArray<HeadRef>
+  /** origin's branches as full ref names (`refs/remotes/origin/main`), `origin/HEAD` left out. */
+  readonly origin: ReadonlyArray<string>
+  /** The branch `origin/HEAD` points at (origin's default), if it is set. */
+  readonly originHead: string | undefined
+}
+
+/**
+ * `git for-each-ref --format=<refsFormat> refs/heads refs/remotes/origin`: NUL-separated fields,
+ * one ref a line. Subjects are one line and ref names hold neither NUL nor newline.
+ */
+export const refsFormat =
+  '%(refname)%00%(objectname)%00%(symref)%00%(worktreepath)%00%(committerdate:unix)%00%(subject)'
+
+const headPrefix = 'refs/heads/'
+
+const originPrefix = 'refs/remotes/origin/'
+
+const originHeadRef = `${originPrefix}HEAD`
+
+/** Parses `refsFormat` lines; lines of another shape are skipped. */
+export const parseRefs = (output: string): RefsListing => {
+  const heads: Array<HeadRef> = []
+  const origin: Array<string> = []
+  let originHead: string | undefined
+
+  for (const line of output.split('\n')) {
+    const [ref, tip, symref, worktree, time, ...subject] = line.split('\0')
+
+    if (ref === undefined || tip === undefined || time === undefined) continue
+
+    if (ref === originHeadRef) {
+      if (symref?.startsWith(originPrefix) === true) originHead = symref.slice(originPrefix.length)
+    } else if (ref.startsWith(originPrefix)) {
+      origin.push(ref)
+    } else if (ref.startsWith(headPrefix)) {
+      heads.push({
+        name: ref.slice(headPrefix.length),
+        tip,
+        subject: subject.join(' '),
+        committedAt: Number(time) * 1000,
+        worktree: worktree === undefined || worktree === '' ? undefined : worktree
+      })
+    }
+  }
+
+  return { heads, origin, originHead }
+}
+
+/** The repository's default branch: origin's (`origin/HEAD`), else a local `main` or `master`. */
+export const defaultBranchOf = (refs: RefsListing): string | undefined => {
+  if (refs.originHead !== undefined) return refs.originHead
+
+  const names = new Set(refs.heads.map(head => head.name))
+
+  return ['main', 'master'].find(name => names.has(name))
+}
+
+/**
+ * What retiring worktrees leaves behind: local branches no checkout uses (the primary's branch
+ * and every worktree's are checked out), the default branch left out.
+ */
+export const leftoverHeads = (
+  refs: RefsListing,
+  defaultBranch: string | undefined
+): ReadonlyArray<HeadRef> =>
+  refs.heads.filter(head => head.worktree === undefined && head.name !== defaultBranch)
+
+const PrHeadList = Schema.fromJsonString(
+  Schema.Array(Schema.Struct({ headRefName: Schema.String, headRefOid: Schema.String }))
+)
+
+const decodePrHeads = Schema.decodeUnknownOption(PrHeadList)
+
+/**
+ * `gh pr list --state all --limit 1000 --json headRefName,headRefOid`: each head branch name's PR
+ * head commits (a name can have had several PRs); none when unreadable.
+ */
+export const parsePrHeads = (
+  output: string
+): Option.Option<ReadonlyMap<string, ReadonlyArray<string>>> =>
+  Option.map(decodePrHeads(output), list => {
+    const heads = new Map<string, ReadonlyArray<string>>()
+
+    for (const pr of list)
+      heads.set(pr.headRefName, [...(heads.get(pr.headRefName) ?? []), pr.headRefOid])
+
+    return heads
+  })
+
+/** `true` / `false` once known; `unknown` while (or because) GitHub's PR heads cannot be read. */
+export type OnGitHub = boolean | 'unknown'
+
+/**
+ * The PR heads git must compare a branch's tip with (is the tip their ancestor?): those that are
+ * not the tip itself.
+ */
+export const ancestryChecks = (
+  tip: string,
+  prHeads: ReadonlyArray<string>
+): ReadonlyArray<string> => Array.from(new Set(prHeads.filter(head => head !== tip)))
+
+/**
+ * Whether a local branch's commits are safe on GitHub, so deleting it loses nothing: its tip is
+ * in a branch origin has now (`inOrigin`), or it is the head of one of the branch's PRs or an
+ * ancestor of one (`ancestorOf`: the PR heads git says contain it). GitHub keeps a PR's commits
+ * after its branch is deleted, whatever the PR's state. `prHeads` none: not known yet.
+ */
+export const onGitHub = (input: {
+  readonly tip: string
+  readonly inOrigin: boolean
+  readonly prHeads: Option.Option<ReadonlyArray<string>>
+  readonly ancestorOf: ReadonlyArray<string>
+}): OnGitHub => {
+  if (input.inOrigin) return true
+
+  if (Option.isNone(input.prHeads)) return 'unknown'
+
+  return input.prHeads.value.includes(input.tip) || input.ancestorOf.length > 0
+}
+
+/**
+ * git's reason, user-safe: its first `error:` / `fatal:` line (else its last line) without the
+ * prefix, printable ASCII up to 200 characters, never a URL (remotes can carry credentials); else
+ * `fallback`. The lines after the first say less ("Please make sure you have the correct access
+ * rights").
+ */
+export const gitReason = (stderr: string, fallback: string): string => {
+  const lines = stderr
+    .split('\n')
+    .map(text => text.trim())
+    .filter(text => text !== '')
+
+  const line = lines.find(text => /^(?:error|fatal): /.test(text)) ?? lines.at(-1) ?? ''
+  const reason = /^(?:(?:error|fatal): )?([ -~]{1,200})$/.exec(line)?.[1]
+
+  return reason === undefined || reason.includes('://') ? fallback : reason
+}

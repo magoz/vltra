@@ -588,6 +588,27 @@ export const LauncherWorktree = Schema.Struct({
 export type LauncherWorktree = typeof LauncherWorktree.Type
 
 /**
+ * A local branch no checkout uses (checked out in no worktree, the primary included, and not the
+ * default branch): what retiring worktrees leaves behind. `onGitHub`: its tip is in a branch
+ * origin has, or is (an ancestor of) the head of a PR for it, so deleting it loses nothing;
+ * `unknown` while GitHub's PR heads load (or cannot be read). The list's word only: deleting
+ * checks again on the server.
+ */
+export const LeftoverBranch = Schema.Struct({
+  name: Schema.String,
+  /** Its tip commit; deleting an only-local branch is refused once it moved. */
+  tip: Schema.String,
+  /** The tip's subject and committer time. */
+  subject: Schema.String,
+  committedAt: Schema.Number,
+  onGitHub: Schema.Union([Schema.Boolean, Schema.Literal('unknown')]),
+  /** Only-local ones: its commits on no origin branch and not in the default branch. */
+  unique: Schema.optional(Schema.Number)
+})
+
+export type LeftoverBranch = typeof LeftoverBranch.Type
+
+/**
  * One repository in the launcher: its primary checkout (`sessions`, `latestSession` and
  * `activeAt` are the primary's own; sessions in subfolders count too) and its linked worktrees.
  */
@@ -601,7 +622,12 @@ export const LauncherRepo = Schema.Struct({
   projectID: Schema.optional(Schema.String),
   worktrees: Schema.Array(LauncherWorktree),
   /** Latest agent activity across the primary and every worktree (the launcher's order). */
-  lastActivity: Schema.optional(Schema.Number)
+  lastActivity: Schema.optional(Schema.Number),
+  /**
+   * Its leftover local branches, oldest commit last; absent without an `origin` remote (no branch
+   * clean-up there) or when git could not be read. Optional, so older readers keep decoding.
+   */
+  branches: Schema.optional(Schema.Array(LeftoverBranch))
 })
 
 export type LauncherRepo = typeof LauncherRepo.Type
@@ -635,6 +661,30 @@ export const LauncherList = Schema.Struct({
 })
 
 export type LauncherList = typeof LauncherList.Type
+
+/**
+ * What happened to a local branch Vltra was asked to delete: `deleted`, or `kept` with why (it is
+ * checked out, its commits are only on this machine, origin could not be fetched, ...).
+ */
+export const BranchOutcome = Schema.Union([
+  Schema.Struct({ name: Schema.String, outcome: Schema.Literal('deleted') }),
+  Schema.Struct({ name: Schema.String, outcome: Schema.Literal('kept'), reason: Schema.String })
+])
+
+export type BranchOutcome = typeof BranchOutcome.Type
+
+/**
+ * A retired worktree: what happened to its branch (deleted when GitHub has its commits); absent
+ * when it was kept on request (Clean up deletes them together after) or no longer existed.
+ */
+export const RetiredWorktree = Schema.Struct({ branch: Schema.optional(BranchOutcome) })
+
+export type RetiredWorktree = typeof RetiredWorktree.Type
+
+/** The branch deletions, one outcome per branch asked, in order. */
+export const BranchDeletions = Schema.Struct({ branches: Schema.Array(BranchOutcome) })
+
+export type BranchDeletions = typeof BranchDeletions.Type
 
 /** A branch suggestion: from the model, or the deterministic fallback slug. */
 export const BranchSuggestion = Schema.Struct({

@@ -15,6 +15,7 @@ import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
 import * as NodePath from '@effect/platform-node/NodePath'
 import { afterAll, describe, expect, it } from '@effect/vitest'
 import { Effect, Layer, Option } from 'effect'
+import type { LeftoverBranch } from '@/lib/data/vltra/types'
 import { launcherRoots, parseWorktreeList } from '@/lib/services/repos/git'
 import { makeRepos } from '@/lib/services/repos/live-layer'
 import type { ReposOptions } from '@/lib/services/repos/live-layer'
@@ -94,12 +95,16 @@ const createFixture = () => {
   writeMarker(owned, 'feat/x')
   writeMarker(stale, 'feat/renamed')
 
-  // The fake `gh` logs every call and answers per `--head` branch.
+  // The fake `gh` logs every call and answers per `--head` branch; the PR heads list (no
+  // `--head`) is `pr-heads.json` in the repository's parent folder, else a failure.
   mkdirSync(bin)
   writeFileSync(
     path.join(bin, 'gh'),
     `#!/bin/sh
 echo "$PWD $*" >> ${JSON.stringify(ghLog)}
+case "$*" in
+  *headRefName*) cat "$PWD/../pr-heads.json" || exit 1; exit 0 ;;
+esac
 branch=""
 while [ $# -gt 0 ]; do
   if [ "$1" = "--head" ]; then branch="$2"; fi
@@ -310,6 +315,190 @@ describe('ReposLive', () => {
       expect(yield* repos.pullRequest({ repo: alpha, branch: 'slow/z' })).toEqual(open)
       expect(Date.now() - started).toBeLessThan(500)
     }).pipe(Effect.provide(reposLayer({ prTtl: '200 millis', prWait: '2 seconds' })))
+  )
+})
+
+/** Branch clean-up: a clone of a local bare `origin`, its branches in every situation. */
+const lab = path.join(base, 'branches')
+
+const originDir = path.join(lab, 'origin.git')
+
+const gamma = path.join(lab, 'gamma')
+
+const gammaWorktree = path.join(lab, 'gamma-wt')
+
+const broken = path.join(lab, 'broken')
+
+const commit = (directory: string, message: string) => {
+  git(directory, 'commit', '-q', '--allow-empty', '-m', message)
+
+  return git(directory, 'rev-parse', 'HEAD').trim()
+}
+
+const createBranchFixture = () => {
+  const seed = path.join(lab, 'seed')
+
+  makeRepo(seed)
+  git(lab, 'clone', '-q', '--bare', seed, originDir)
+  git(lab, 'clone', '-q', originDir, gamma)
+  git(lab, 'clone', '-q', originDir, broken)
+  git(broken, 'remote', 'set-url', 'origin', path.join(lab, 'missing.git'))
+
+  // On origin as a branch.
+  git(gamma, 'switch', '-q', '-c', 'pushed')
+  commit(gamma, 'Pushed work')
+  git(gamma, 'push', '-q', 'origin', 'pushed')
+
+  // Its PR's head (merged, branch deleted on GitHub: never pushed here).
+  git(gamma, 'switch', '-q', '-c', 'merged-pr', 'main')
+  const mergedTip = commit(gamma, 'PR work')
+
+  // Behind its PR's head: the PR got one more commit (known here, the branch reset before it).
+  git(gamma, 'switch', '-q', '-c', 'behind-pr', 'main')
+  const behindTip = commit(gamma, 'First')
+  const prHead = commit(gamma, 'Second')
+
+  git(gamma, 'reset', '-q', '--hard', behindTip)
+
+  // Only here: two commits, no PR.
+  git(gamma, 'switch', '-q', '-c', 'local-only', 'main')
+  commit(gamma, 'One')
+  commit(gamma, 'Two local')
+
+  // A PR whose head this clone never saw: git cannot tell, so not on GitHub.
+  git(gamma, 'switch', '-q', '-c', 'stale-pr', 'main')
+  commit(gamma, 'Stale')
+
+  git(gamma, 'switch', '-q', 'main')
+  git(gamma, 'worktree', 'add', '-q', '-b', 'in-worktree', gammaWorktree, 'main')
+
+  writeFileSync(
+    path.join(lab, 'pr-heads.json'),
+    JSON.stringify([
+      { headRefName: 'merged-pr', headRefOid: mergedTip },
+      { headRefName: 'behind-pr', headRefOid: prHead },
+      { headRefName: 'stale-pr', headRefOid: 'f'.repeat(40) }
+    ])
+  )
+}
+
+createBranchFixture()
+
+const verdicts = (leftovers: ReadonlyArray<LeftoverBranch>) =>
+  Object.fromEntries(
+    leftovers.map(branch => [
+      branch.name,
+      branch.unique === undefined ? branch.onGitHub : `${branch.onGitHub} ${branch.unique}`
+    ])
+  )
+
+describe('ReposLive branches', () => {
+  it.live('classifies leftover branches: on GitHub by origin or a PR head, else only here', () =>
+    Effect.gen(function* () {
+      const repos = yield* Repos
+
+      writeFileSync(ghLog, '')
+
+      const found = Option.getOrUndefined(yield* repos.branches({ primary: gamma, fresh: false }))
+
+      expect(found?.defaultBranch).toBe('main')
+      expect(found?.checkedOut).toEqual(
+        new Map([
+          ['in-worktree', gammaWorktree],
+          ['main', gamma]
+        ])
+      )
+      // Never the default branch or one checked out; only-local ones with their own commits.
+      expect(verdicts(found?.leftovers ?? [])).toEqual({
+        'behind-pr': true,
+        'local-only': 'false 2',
+        'merged-pr': true,
+        pushed: true,
+        'stale-pr': 'false 1'
+      })
+      expect(found?.leftovers.find(branch => branch.name === 'local-only')).toMatchObject({
+        subject: 'Two local',
+        tip: git(gamma, 'rev-parse', 'local-only').trim()
+      })
+
+      // One `gh` call for the repository, then cached; `fresh` asks again.
+      expect(readFileSync(ghLog, 'utf8').trim()).toBe(
+        `${gamma} pr list --state all --limit 1000 --json headRefName,headRefOid`
+      )
+
+      yield* repos.branches({ primary: gamma, fresh: false })
+      expect(ghCalls()).toBe(1)
+
+      yield* repos.branches({ primary: gamma, fresh: true, names: ['local-only'] })
+      expect(ghCalls()).toBe(2)
+    }).pipe(Effect.provide(reposLayer()))
+  )
+
+  it.live('narrows to the names asked; none without origin', () =>
+    Effect.gen(function* () {
+      const repos = yield* Repos
+
+      const narrowed = yield* repos.branches({
+        primary: gamma,
+        fresh: false,
+        names: ['pushed', 'main', 'in-worktree']
+      })
+
+      expect(Option.map(narrowed, facts => verdicts(facts.leftovers))).toEqual(
+        Option.some({ pushed: true })
+      )
+      expect(yield* repos.branches({ primary: alpha, fresh: false })).toEqual(Option.none())
+      expect(yield* repos.branches({ primary: path.join(base, 'nowhere'), fresh: false })).toEqual(
+        Option.none()
+      )
+    }).pipe(Effect.provide(reposLayer()))
+  )
+
+  it.live('sees a branch origin dropped once fetched with --prune', () =>
+    Effect.gen(function* () {
+      const repos = yield* Repos
+
+      git(originDir, 'branch', '-q', '-D', 'pushed')
+
+      yield* repos.fetchOrigin(gamma)
+
+      const found = yield* repos.branches({ primary: gamma, fresh: true, names: ['pushed'] })
+
+      expect(Option.map(found, facts => verdicts(facts.leftovers))).toEqual(
+        Option.some({ pushed: 'false 1' })
+      )
+    }).pipe(Effect.provide(reposLayer()))
+  )
+
+  it.live("fails a fetch origin does not answer with git's reason", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flatMap(Repos, repos => repos.fetchOrigin(broken)).pipe(
+        Effect.flip
+      )
+
+      expect(error._tag).toBe('GitFetchError')
+      expect(error.message).toContain('does not appear to be a git repository')
+    }).pipe(Effect.provide(reposLayer()))
+  )
+
+  it.live('deletes a local branch; git refuses one checked out', () =>
+    Effect.gen(function* () {
+      const repos = yield* Repos
+
+      git(gamma, 'branch', 'doomed', 'main')
+
+      yield* repos.deleteBranch({ primary: gamma, name: 'doomed' })
+
+      expect(git(gamma, 'branch', '--list', 'doomed').trim()).toBe('')
+
+      const error = yield* repos
+        .deleteBranch({ primary: gamma, name: 'in-worktree' })
+        .pipe(Effect.flip)
+
+      expect(error._tag).toBe('BranchDeleteError')
+      expect(error.message).toContain('in-worktree')
+      expect(git(gamma, 'branch', '--list', 'in-worktree').trim()).not.toBe('')
+    }).pipe(Effect.provide(reposLayer()))
   )
 })
 

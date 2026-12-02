@@ -3,7 +3,12 @@ import type { BoardRow, LiveVltra, SessionProject } from '@/lib/data/vltra/board
 import { busySessions, isWithin } from '@/lib/data/vltra/checkouts'
 import { fuzzyScore, worktreeName } from '@/lib/data/vltra/palette'
 import { isSnoozed, isStuck } from '@/lib/data/vltra/state'
-import type { LauncherEntry, LauncherList, LauncherWorktree } from '@/lib/data/vltra/types'
+import type {
+  LauncherEntry,
+  LauncherList,
+  LauncherWorktree,
+  LeftoverBranch
+} from '@/lib/data/vltra/types'
 
 // The Projects tab (DESIGN.md "Clients" → Web): a list of projects and the selected one's page.
 // A project is OpenCode's (its sessions, `sessionProjects`) joined with the launcher's repository
@@ -78,6 +83,10 @@ export type ProjectCounts = {
   readonly toRetire: number
   /** Merged or closed worktrees Vltra cannot retire, by why. */
   readonly kept: Readonly<Record<KeptReason, number>>
+  /** Leftover branches (no worktree) whose commits GitHub has: Clean up deletes them. */
+  readonly oldBranches: number
+  /** Leftover branches whose commits are only on this machine: their own confirmation. */
+  readonly localBranches: number
 }
 
 export type ProjectSummary = {
@@ -232,9 +241,14 @@ const worktreeLines = (
   )
 }
 
+/** The repository's leftover branches (none for a folder, Other, or before the list loads). */
+const leftoversOf = (entry: LauncherEntry | undefined): ReadonlyArray<LeftoverBranch> =>
+  entry?.kind === 'repo' ? (entry.branches ?? []) : []
+
 const countsOf = (
   rows: ReadonlyArray<BoardRow>,
   worktrees: ReadonlyArray<WorktreeLine>,
+  leftovers: ReadonlyArray<LeftoverBranch>,
   now: number
 ): ProjectCounts => {
   const merged = worktrees.filter(worktree => worktree.stage === 'merged')
@@ -254,7 +268,9 @@ const countsOf = (
       detached: merged.filter(worktree => worktree.kept === 'detached').length,
       'no-project': merged.filter(worktree => worktree.kept === 'no-project').length,
       unlisted: merged.filter(worktree => worktree.kept === 'unlisted').length
-    }
+    },
+    oldBranches: leftovers.filter(branch => branch.onGitHub === true).length,
+    localBranches: leftovers.filter(branch => branch.onGitHub === false).length
   }
 }
 
@@ -297,7 +313,7 @@ const summaryOf = (live: LiveVltra, now: number, source: Source): ProjectSummary
     filed: project !== undefined,
     rows,
     latest: maxOf([project?.latest, entry?.lastActivity]),
-    counts: countsOf(rows, worktrees, now),
+    counts: countsOf(rows, worktrees, other ? [] : leftoversOf(entry), now),
     worktrees
   }
 }
@@ -439,6 +455,36 @@ export const stageLines = (
  */
 export const cleanupCandidates = (summary: ProjectSummary): ReadonlyArray<WorktreeLine> =>
   stageLines(summary, 'merged').filter(worktree => worktree.retirable)
+
+/**
+ * Clean up's old branches: the repository's leftover branches (checked out nowhere, not the
+ * default) whose commits GitHub has, as the list last saw them; deleting checks again.
+ */
+export const oldBranches = (summary: ProjectSummary): ReadonlyArray<LeftoverBranch> =>
+  summary.other ? [] : leftoversOf(summary.entry).filter(branch => branch.onGitHub === true)
+
+/**
+ * The leftover branches only on this machine (their commits on no origin branch and in no PR's
+ * head), newest commit first: the only-local box deletes them, each only while its tip is unmoved.
+ */
+export const localBranches = (summary: ProjectSummary): ReadonlyArray<LeftoverBranch> =>
+  summary.other ? [] : leftoversOf(summary.entry).filter(branch => branch.onGitHub === false)
+
+/**
+ * Clean up's verb for what it would do: `Retire` worktrees, `Delete` branches, `Clean up` both.
+ */
+export const cleanupVerb = (worktrees: number, branches: number): string =>
+  branches === 0 ? 'Retire' : worktrees === 0 ? 'Delete' : 'Clean up'
+
+/** Clean up's headline: `51 merged or closed, 23 old branches.`, each part only when any. */
+export const cleanupHeadline = (counts: ProjectCounts): string => {
+  const parts = [
+    ...(counts.stages.merged === 0 ? [] : [`${counts.stages.merged} merged or closed`]),
+    ...(counts.oldBranches === 0 ? [] : [counted(counts.oldBranches, 'old branch', 'old branches')])
+  ]
+
+  return parts.length === 0 ? '' : `${parts.join(', ')}.`
+}
 
 const keptWords: Readonly<Record<KeptReason, string>> = {
   busy: 'busy',

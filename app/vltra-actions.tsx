@@ -13,6 +13,7 @@ import type {
   UnsnoozeInput
 } from '@/lib/data/vltra/actions'
 import type {
+  DeleteBranchesInput,
   DismissLaunchInput,
   LaunchInput,
   NewSession,
@@ -22,7 +23,13 @@ import type {
 } from '@/lib/data/vltra/launcher'
 import type { PushDeviceInput, SavePushDeviceInput } from '@/lib/data/vltra/push'
 import type { SaveSettingsInput } from '@/lib/data/vltra/settings'
-import type { BranchSuggestion, PushDevice, VltraSettings } from '@/lib/data/vltra/types'
+import type {
+  BranchDeletions,
+  BranchSuggestion,
+  PushDevice,
+  RetiredWorktree,
+  VltraSettings
+} from '@/lib/data/vltra/types'
 
 /** The mutations the dashboard can run; the server actions in production, fakes in tests. */
 export type VltraActions = {
@@ -36,7 +43,14 @@ export type VltraActions = {
   readonly dismissLaunch: (input: DismissLaunchInput) => Promise<VltraActionResult>
   /** A new empty session in a repository or worktree. */
   readonly newSession: (input: NewSessionInput) => Promise<VltraActionValue<NewSession>>
-  readonly retireWorktree: (input: RetireWorktreeInput) => Promise<VltraActionResult>
+  /** Retire a worktree, then its branch when GitHub has its commits (the value says). */
+  readonly retireWorktree: (
+    input: RetireWorktreeInput
+  ) => Promise<VltraActionValue<RetiredWorktree>>
+  /** Delete a repository's local branches, each checked on the server; an outcome per branch. */
+  readonly deleteBranches: (
+    input: DeleteBranchesInput
+  ) => Promise<VltraActionValue<BranchDeletions>>
   /** Delete a project's sessions in OpenCode, for good. */
   readonly deleteProject: (input: DeleteProjectInput) => Promise<VltraActionResult>
   readonly suggestBranch: (input: SuggestBranchInput) => Promise<VltraActionValue<BranchSuggestion>>

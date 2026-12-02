@@ -1,6 +1,11 @@
-import { Context } from 'effect'
+import { Context, Schema } from 'effect'
 import type { Effect, Option } from 'effect'
-import type { PullRequest, RepoCheckout, WorktreeOwner } from '@/lib/data/vltra/types'
+import type {
+  LeftoverBranch,
+  PullRequest,
+  RepoCheckout,
+  WorktreeOwner
+} from '@/lib/data/vltra/types'
 
 /** One checkout as git sees it (`Repos.inspect`). Paths are canonical (real). */
 export type CheckoutInfo = {
@@ -15,6 +20,31 @@ export type CheckoutInfo = {
   /** `dotfiles` only for a linked worktree with the plugin's marker for its current branch. */
   readonly owner: WorktreeOwner
 }
+
+/** A repository's local branches, for the branch clean-up (`Repos.branches`). */
+export type RepoBranches = {
+  /** origin's default branch (`origin/HEAD`), else a local `main` or `master`. */
+  readonly defaultBranch: string | undefined
+  /** Local branches checked out somewhere (the primary checkout included): where. */
+  readonly checkedOut: ReadonlyMap<string, string>
+  /** Every other local branch but the default one, classified, newest commit first. */
+  readonly leftovers: ReadonlyArray<LeftoverBranch>
+}
+
+/**
+ * `git fetch --prune origin` failed or timed out: origin's refs may be stale, so nothing may be
+ * called safe on GitHub from them. `message` is user-safe.
+ */
+export class GitFetchError extends Schema.TaggedError<GitFetchError>()('GitFetchError', {
+  directory: Schema.String,
+  message: Schema.String
+}) {}
+
+/** `git branch -D` refused or failed; `message` is git's sanitized last line. */
+export class BranchDeleteError extends Schema.TaggedError<BranchDeleteError>()(
+  'BranchDeleteError',
+  { directory: Schema.String, branch: Schema.String, message: Schema.String }
+) {}
 
 export type ReposOperations = {
   /**
@@ -41,6 +71,27 @@ export type ReposOperations = {
     readonly repo: string
     readonly branch: string
   }) => Effect.Effect<PullRequest>
+  /**
+   * The local branches of the repository whose primary checkout is `primary` (one `git
+   * for-each-ref`), with the leftovers classified: on GitHub (in an origin branch, or a PR head
+   * for it or its ancestor) or only here, with their unique commit counts. Git's answers are kept
+   * per refs state, so an unchanged repository costs one git run; GitHub's PR heads (one `gh pr
+   * list` per repository) are cached like `pullRequest` (`unknown` while the first loads), or with
+   * `fresh` read now and waited for (deleting). `names` limits the leftovers classified. None
+   * without an `origin` remote (no remote-tracking refs) or when git fails.
+   */
+  readonly branches: (input: {
+    readonly primary: string
+    readonly fresh: boolean
+    readonly names?: ReadonlyArray<string>
+  }) => Effect.Effect<Option.Option<RepoBranches>>
+  /** `git fetch --prune origin` in `primary`, non-interactive and bounded. */
+  readonly fetchOrigin: (primary: string) => Effect.Effect<void, GitFetchError>
+  /** `git branch -D <name>` in `primary` (the caller checks it is safe). Never a remote branch. */
+  readonly deleteBranch: (input: {
+    readonly primary: string
+    readonly name: string
+  }) => Effect.Effect<void, BranchDeleteError>
 }
 
 /** Git repositories and worktrees on the host, for the launcher. Vltra runs next to them. */

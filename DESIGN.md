@@ -260,7 +260,14 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
     49…`: a confirmation (a dialog; on the phone a bottom sheet) listing what Vltra can retire,
     Pi's marked `pi`, all ticked, busy ones never listed; `Retire N` retires the ticked ones and
     one toast says how it went, with each failure's reason (a checkout with uncommitted changes is
-    refused and kept). **Done**:
+    refused and kept). It also lists the repo's old branches (no worktree, commits on GitHub),
+    ticked: `51 merged or closed, 23 old branches.` and `Clean up 72…`; they go with the
+    worktrees' own branches in one go, each checked on GitHub again first. **Only on this
+    machine** (only when any): `14 branches only on this machine.` and `Delete 14…`, a
+    confirmation listing each with its own commits (on no origin branch, not in the default
+    branch), subject and age, all ticked, the warning "Their commits exist nowhere else; Git drops
+    them for good after about two weeks." and `Delete N` in red. Deleted outright, never pushed.
+    **Done**:
     `63 done · last 1h · show ›`, the done sessions newest first with a search, Reopen on each.
   - **Delete** (the `⋯`) removes all of a project's sessions in OpenCode for good (OpenCode has no
     project delete), to clear out old projects: disabled while any session there is working or
@@ -405,9 +412,23 @@ OpenCode.
   workspace long closed) through `worktree-manage --unmarked`, which Vltra runs itself (plan, then
   retire with the plan's token) and which also refuses while Herdr has a workspace, pane or agent
   there, or cannot be asked. Either way database leases are released, nothing is forced (a
-  checkout with uncommitted changes is refused), the branch is kept. Sessions there become
-  "folder deleted" (handled). **Clean up** retires a project's merged and closed ones, Vltra's
-  and Pi's, in one go, one after another, from a list of checkboxes (all ticked).
+  checkout with uncommitted changes is refused). Then its branch is deleted when GitHub has its
+  commits, else kept and the toast says why ("branch kept: 3 commits only on this machine").
+  Sessions there become "folder deleted" (handled). **Clean up** retires a project's merged and
+  closed ones, Vltra's and Pi's, in one go, one after another, from a list of checkboxes (all
+  ticked), and deletes the old branches with them.
+- **Branches**: retiring used to keep branches, so repos piled up local branches with no
+  worktree. A leftover branch is a local branch checked out in no worktree (the primary
+  included) and not the default branch (origin/HEAD's, else main/master); repos without an
+  `origin` have none. It is **on GitHub** when its tip is in a branch origin has now, or is the
+  head of a PR for that branch or an ancestor of it (any PR state: GitHub keeps a PR's commits
+  after its branch is deleted); else it is **only on this machine**. The list's word is only for
+  display; every deletion is decided on the server at that moment: `git fetch --prune origin`
+  first (a failed fetch refuses every on-GitHub deletion: stale remote refs could vouch for
+  commits GitHub no longer has), the branch read again, refused when checked out anywhere or the
+  default, on-GitHub ones checked again against fresh PR heads and origin's branches, only-local
+  ones deleted only while their tip is still the one the confirmation showed ("changed since").
+  `git branch -D` (squash merges make `-d` refuse), argv only; remote branches are never touched.
 - **PR status**: Vltra looks up each worktree branch's PR with `gh` on the host (cached); the
   launcher marks `merged · retire` / `closed · retire`, Projects files them under Merged. Automatic cleanup on merge/close is a later switch.
 

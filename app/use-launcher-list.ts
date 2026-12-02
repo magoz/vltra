@@ -47,8 +47,14 @@ const store = (text: string) => {
   }
 }
 
+/** PR lookups, or a repository's PR heads (its leftover branches), still running. */
 const hasPendingLookups = (list: LauncherList) =>
-  list.entries.some(entry => entry.worktrees.some(worktree => worktree.pr.state === 'unknown'))
+  list.entries.some(
+    entry =>
+      entry.worktrees.some(worktree => worktree.pr.state === 'unknown') ||
+      (entry.kind === 'repo' &&
+        (entry.branches ?? []).some(branch => branch.onGitHub === 'unknown'))
+  )
 
 export type LauncherData = {
   /** `GET /api/vltra/launcher`, once loaded. */
