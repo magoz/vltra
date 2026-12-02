@@ -66,6 +66,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Retiring Pi worktrees            | `lib/services/worktrees/`                                         | `worktree-manage --unmarked` plan + retire; fake in tests  |
 | Branch clean-up (leftovers)      | `lib/data/vltra/branch-cleanup.ts`, `Repos.branches`              | On GitHub vs only here; deletes checked on the server      |
 | Subscription usage (header)      | `lib/services/usage/`, `lib/data/vltra/usage.ts`                  | Reads `usage`'s `/api/usage`; one pool per provider        |
+| Host load (header, phone meter)  | `lib/services/host/`, `lib/data/vltra/host.ts`                    | `/proc`; `host-load.tsx`; `/api/vltra/host`, `/heaviest`   |
 | Test doubles                     | `lib/**/testing/`                                                 | Fake OpenCode / Repos layers, throwaway `opencode serve`   |
 | Conventions                      | `patterns/`                                                       | Effect, TypeScript, testing, long-lived watcher, OpenCode  |
 
@@ -115,13 +116,16 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   (`vltra-header.tsx`; on the phone Settings is a drawn gear, lucide's), in
   the desktop header (the `vltra` wordmark first, `components/brand/logo.tsx`, as the title, in
   ink; then the tabs; the count line `N need you · N working (N waiting, N subagents) · N stuck`, centred, every part only when any (empty with nothing going on; `subagents`: running now, any depth); on the right the usage
-  line, New, `?` and the connection) or the phone's bottom tab bar (`BottomTabs`, 56px plus the
+  line, a hairline, the host's load and, only when not live, the connection (`HeaderConnection`:
+  nothing while live; after the same 3s grace as the phone, `reconnecting…` muted, or
+  `OpenCode unreachable` in red once attempts fail, `linkStatus`'s `failed`); no New or `?`
+  buttons: the launcher is `c` / `⌘K` and Agents' `+ New session`, the keys `?` / `⌘/`) or the phone's bottom tab bar (`BottomTabs`, 56px plus the
   safe area, which `main`'s bottom padding matches: 13px labels, the tab showing semibold in ink
   under a 2px rule, Agents followed by the needs-you count in green (unfiltered, like the count
   line; `aria-hidden`, so the tab stays named Agents), the gear, then `+` in green behind a
   hairline; no header there, only
-  `ConnectionLine`: a slim `reconnecting…` line on top once a reconnect lasts 3s, the wait starting
-  over when the page shows again), and each tab shows the open session itself (Agents' pane,
+  `ConnectionLine`: a slim `reconnecting…` line on top once a reconnect lasts 3s (muted; red when
+  OpenCode is unreachable), the wait starting over when the page shows again), and each tab shows the open session itself (Agents' pane,
   Projects' and Stats' split). Every tab reads `useVltra()` (`vltra-context.tsx`: live vltra with
   overrides, clock, selection, nav). Tab links are `nav-link.tsx` (plain links; a plain click goes through
   `nav.show`).
@@ -147,7 +151,33 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   than one account), the account count (or the one's name) and first reset, twenty cells, then a
   row per account window (the email's local part, window, ten cells, %, reset; 10% or less red;
   logged-out accounts last, dimmed, and named in red under them). Formatting is shared with the
-  desktop in `usage-view.ts` (`percentText`, `isLow`, `filledCells`, `usageAccounts`).
+  desktop in `usage-view.ts` (`percentText`, `isLow`, `filledCells`, `usageAccounts`); the cells
+  are `meter-cells.tsx` (`Cells`, `labelClass`).
+- Host load (desktop header, after the usage line and a hairline, `HostLoad` in `host-load.tsx`;
+  kept under 84rem, where two short figures still fit beside the count line): the machine
+  Vltra, OpenCode and the agents share (`lib/services/host/`, `Host`: Linux `/proc` and `statfs`
+  of the first launcher root; pure parsers in `proc.ts`; `makeFakeHost` in `testing/`), projected
+  by `host.ts` into `GET /api/vltra/host` (`503` off Linux: nothing shows), polled by `use-host.ts`
+  every 10 s while the page shows and shared (`HostContext`, `useHostSummary`). The line reads
+  `CPU 41% · RAM 38%`: CPU is the 1-minute load over the cores, red once it reaches them
+  (`cpuOverloaded`); the memory figure is RAM in use, or swap in red while tasks stall on memory
+  (PSI memory `some` avg60 ≥ 5%, `memoryStallLimit`; RAM in red without swap). Hover or focus
+  opens the panel (the same `Tooltip` as `UsagePoolDetail`): the hostname, uptime and cores; CPU,
+  RAM, swap and disk as ten cells with % and absolute values (`HostResources`), the load averages
+  and CPU stall under CPU, the memory stall under swap in red; then `HeaviestList`, from
+  `GET /api/vltra/host/heaviest` (`useHeaviest`: when it opens, every 5 s while open, dropped on
+  close): five groups (one program in one folder, `workerd ×2`) ranked by their larger share of
+  the machine, cores of all or memory (RSS + swap) of RAM (`machineShare`), each its name, cores
+  and memory over where it runs: `repo · branch · <session title>` (linked: opens it in Agents),
+  `OpenCode itself` (`opencode serve`), `Vltra itself` (this pid), a folder, or another user's.
+  The walk (`Host.processes`) reads every pid's `stat`, `status` and `cwd` (a hidden `cwd` takes
+  its nearest ancestor's), CPU from the previous walk's ticks (else two samples 500 ms apart),
+  skips zombies, caps at 4096 pids and 5 s, and answers a second ask within 1 s from the last
+  walk; checkouts come from `Repos.list`, sessions from the store (`sessionIn`: a working one
+  there, else the latest). Formatting in `host-view.ts`. Phone: a fourth column in
+  `UsageMeters`, `CPU`, its % and ten cells; while memory stalls the figure is the swap one in
+  red (`79% swap`; the cells stay the CPU's); a tap opens its own sheet (the hostname,
+  `HostResources`, `HeaviestList`; a session link closes it).
 - Every move is a history write that Next syncs into `useSearchParams` (no router navigation, no
   fetch, no remount): `nav.show` pushes an entry (Back returns), `setProject` replaces it,
   `openSession` (the launcher) pushes Agents with the session, `openProject` (the phone's Projects
@@ -311,7 +341,7 @@ is:merged merged:A..B`, 100 a page, halves past the search's 1000 cap), is the u
   Stacks keep three series and "rest" (more grey shades are hard to tell apart); heatmaps use
   five even ink steps (`inkLevel`) and hover tips (`HeatTips`: cells' `data-tip`). No cost: OpenCode prices subscription models at $0.
 - **Launcher** (DESIGN.md "Launcher and worktrees"; `launcher-dialog.tsx`, state in the shell,
-  `launcher-context.tsx`): header **New**, `c` and `⌘K`/`Ctrl+K` on any page (in the chat too;
+  `launcher-context.tsx`): `c` and `⌘K`/`Ctrl+K` on any page (in the chat too;
   OpenCode's palette stays on `⌘P` / `⌘⇧P`, which on a session page is the same dialog as its
   `⌘K`), the phone tab bar's
   **+** (its own screen, below), and a project page's **New worktree…** (new-worktree step, repo preselected). The list
@@ -452,8 +482,7 @@ merge-base --is-ancestor`, answers kept; a PR head never fetched here counts as 
   sidebar shows, as `j`/`k` step (rows, the docked headers, the open section's rows; Agents
   binds it), from another tab the Nth session that needs you (unfiltered, opened in Agents), `c` the launcher (create: Gmail's, Superhuman's, Linear's; also `⌘K` /
   `Ctrl+K`, `isLauncherKey`, its own listener), `?` the tab's keys (also `⌘/`, `isHelpKey`;
-  `shortcuts-dialog.tsx`, `keyHints`: the keys, then the others; also the header's
-  `?`; no hints line), `u` / `d` scroll the open chat's conversation half a page (vim's
+  `shortcuts-dialog.tsx`, `keyHints`: the keys, then the others; no button, no hints line), `u` / `d` scroll the open chat's conversation half a page (vim's
   `⌃U` / `⌃D`; `chat-scroll.ts`, `scrollChat`: OpenCode's `session-timeline-scroll` viewport, a
   wheel event first so OpenCode takes it for the user's and stops following a streaming reply),
   `G` to the latest (`scrollChatToEnd`: OpenCode's "Jump to latest" button when shown, clicked
@@ -524,7 +553,7 @@ merge-base --is-ancestor`, answers kept; a PR head never fetched here counts as 
   recording fakes (`app/testing/dashboard-fixtures.tsx`:
   `WithVltra` for one card, `TestDashboard` for the whole dashboard with the URL in state, read
   back with `testLocation()`; `vltra-scenario.ts` is the shared vltra; `phone.ts` lays the page
-  out for the phone, `stubPhone`, and answers its reads, `phoneFetch`, usage and run summaries).
+  out for the phone, `stubPhone`, and answers its reads, `phoneFetch`, usage, host load and run summaries; `host-fixtures.ts` the host's).
 - Opening a session's panel marks its latest run viewed in OpenCode when it is unread there
   (`viewed` missing or `< idle`; its unread dots only, never Vltra state). Only the phone's
   needs-you cards show answer excerpts: `GET /api/vltra/sessions/:id/summary?idle=` (answer

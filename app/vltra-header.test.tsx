@@ -59,7 +59,7 @@ const currentTab = (tabs: HTMLElement) =>
     .find(link => link.getAttribute('aria-current') === 'page')?.textContent
 
 describe('header', () => {
-  it('shows the title, the tabs, the count line and the connection, desktop only', () => {
+  it('shows the title, the tabs and the count line, desktop only, and no word while live', () => {
     const tabs = renderHeader('agents')
 
     expect(screen.getByRole('banner').className).toContain('max-lg:hidden')
@@ -73,7 +73,8 @@ describe('header', () => {
     expect(screen.getByLabelText('Session counts').textContent).toBe(
       '6 need you · 17 working · 2 stuck'
     )
-    expect(screen.getByRole('status').textContent).toContain('live')
+    expect(screen.getByRole('status').textContent).toBe('')
+    expect(screen.queryByText('live')).toBeNull()
   })
 
   it('marks the tab showing, with no mode toggle', () => {
@@ -85,39 +86,23 @@ describe('header', () => {
     expect(currentTab(renderHeader('projects'))).toBe('Projects')
   })
 
-  it('keeps the keys behind ?, not in the header', () => {
-    render(
-      <WithVltra actions={fakeActions().actions} now={0}>
-        <VltraHeader
-          screen="agents"
-          counts={counts}
-          stream="live"
-          connection={connected}
-          onShortcuts={() => undefined}
-        />
-      </WithVltra>
-    )
+  it('has no New or ? button: the launcher and the keys are on keys (c, ⌘K, ?, ⌘/)', () => {
+    renderHeader('agents')
 
-    expect(screen.getByRole('button', { name: 'Keyboard shortcuts' }).textContent).toBe('?')
-    expect(screen.queryByText('handled')).toBeNull()
+    const header = screen.getByRole('banner')
+
+    expect(within(header).queryByRole('button', { name: 'New' })).toBeNull()
+    expect(within(header).queryByRole('button', { name: 'Keyboard shortcuts' })).toBeNull()
+    expect(within(header).queryByText('?')).toBeNull()
   })
 })
 
 describe('new', () => {
-  it('opens the launcher from the header (desktop) and the tab bar + (phone)', () => {
+  it("opens the launcher from the phone's tab bar +", () => {
     let opened = 0
 
     render(
       <WithVltra actions={fakeActions().actions} now={0}>
-        <VltraHeader
-          screen="agents"
-          counts={counts}
-          stream="live"
-          connection={connected}
-          onNew={() => {
-            opened += 1
-          }}
-        />
         <BottomTabs
           screen="agents"
           onNew={() => {
@@ -127,10 +112,9 @@ describe('new', () => {
       </WithVltra>
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'New' }))
     fireEvent.click(screen.getByRole('button', { name: 'New (launcher)' }))
 
-    expect(opened).toBe(2)
+    expect(opened).toBe(1)
   })
 })
 
@@ -422,8 +406,68 @@ describe('connection indicator', () => {
     ).toMatchObject({
       label: 'reconnecting to OpenCode…',
       detail: expect.stringContaining('connection refused'),
-      healthy: false
+      healthy: false,
+      failed: false
     })
+  })
+
+  it('calls OpenCode unreachable once attempts to reach it fail', () => {
+    expect(
+      linkStatus('live', { ...connected, status: 'disconnected', failures: 2, error: 'refused' })
+    ).toMatchObject({ label: 'OpenCode unreachable', healthy: false, failed: true })
+  })
+})
+
+describe('connection (desktop header)', () => {
+  const status = () => within(screen.getByRole('banner')).getByRole('status')
+
+  const header = (stream: 'live' | 'reconnecting', connection: VltraConnection) => (
+    <WithVltra actions={fakeActions().actions} now={0}>
+      <VltraHeader screen="agents" counts={counts} stream={stream} connection={connection} />
+    </WithVltra>
+  )
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+  })
+
+  it('shows nothing while live, and `reconnecting…` muted once a reconnect lasts 3s', () => {
+    const { rerender } = render(header('live', connected))
+
+    expect(status().textContent).toBe('')
+
+    rerender(header('reconnecting', connected))
+
+    expect(status().textContent).toBe('')
+
+    act(() => {
+      vi.advanceTimersByTime(3000)
+    })
+
+    const label = within(status()).getByText('reconnecting…')
+
+    expect(label.className).toContain('text-muted-foreground')
+
+    rerender(header('live', connected))
+
+    expect(status().textContent).toBe('')
+  })
+
+  it('says OpenCode is unreachable in red', () => {
+    render(header('live', { ...connected, status: 'disconnected', failures: 3 }))
+
+    act(() => {
+      vi.advanceTimersByTime(3000)
+    })
+
+    expect(within(status()).getByText('OpenCode unreachable').className).toContain(
+      'text-destructive'
+    )
   })
 })
 
@@ -480,13 +524,19 @@ describe('connection line (phone)', () => {
     expect(line().textContent).toBe('')
   })
 
-  it('names OpenCode when Vltra lost it', () => {
-    render(<ConnectionLine stream="live" connection={lost} />)
+  it('names OpenCode when Vltra lost it, muted while reconnecting, red once unreachable', () => {
+    const { rerender } = render(<ConnectionLine stream="live" connection={lost} />)
 
     wait(3000)
 
     expect(line().textContent).toContain('reconnecting to OpenCode…')
     expect(line().textContent).toContain('connection refused')
+    expect(line().firstElementChild?.className).toContain('text-muted-foreground')
+
+    rerender(<ConnectionLine stream="live" connection={{ ...lost, failures: 1 }} />)
+
+    expect(line().textContent).toContain('OpenCode unreachable')
+    expect(line().firstElementChild?.className).toContain('text-destructive')
   })
 
   it('starts the wait over when the page shows again (a woken phone)', () => {

@@ -5,7 +5,8 @@ import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip'
 import { cn } from '@/lib/utils'
 
 // Vltra's tooltip (Base UI), in the paper-and-ink look: hairline border, no shadow. The header's
-// usage line shows each pool's accounts in one.
+// usage line shows each pool's accounts in one, and its host load the machine's panel (hoverable,
+// so its session links can be clicked).
 
 function Tooltip({ ...props }: TooltipPrimitive.Root.Props) {
   return <TooltipPrimitive.Root data-slot="tooltip" {...props} />

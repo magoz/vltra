@@ -195,6 +195,15 @@ events; on any disconnect, repeat. Pin OpenCode 2.0.20 and test against a real
   client sends `Origin` with Vltra's own origin). The web UI uses the server actions `launch`,
   `newSession`, `retireWorktree`, `dismissLaunch` and `suggestBranch`; launches reach clients in
   the snapshot (`launches`) and in `vltra.changed`.
+- Host: `GET /api/vltra/host` → `HostSummary`: the machine's 1/5/15-minute load and cores, RAM
+  in use and swap (`/proc/meminfo`), CPU and memory stall (`/proc/pressure/*`, the last minute),
+  the launcher roots' disk and uptime; `503` off Linux (the header shows nothing).
+  `GET /api/vltra/host/heaviest` → `HostHeaviest`: the five process groups (one program in one
+  folder: `workerd ×2`) taking the largest share of the machine, CPU of the cores or memory
+  (resident + swapped) of RAM, whichever is larger, each with where it runs: OpenCode's server,
+  Vltra itself, a launcher checkout (repo, branch, the session there: a working one, else the
+  latest), another folder, or another user's. It walks `/proc` (CPU from the previous walk, else
+  two samples half a second apart), so it is read only while the panel or sheet is open.
 
 ## Clients
 
@@ -204,9 +213,17 @@ it too), **Projects** (`?view=projects`; the old `/projects` redirects), **Stats
 (`?view=stats`) and **Settings** (`?view=settings`), `a` / `p` / `t` / `,`. One page on purpose: tabs switch in place, instantly,
 and Next's Cache Components never keeps a hidden copy of another page alive. Desktop: the tabs sit
 in the header, which also carries the count line (`6 need you · 17 working (5 waiting, 7 subagents) · 2 stuck`;
-every part only when any, so absence says zero; subagents counting those running now) and a
+every part only when any, so absence says zero; subagents counting those running now), a
 condensed usage line from the optional [`usage`](https://github.com/magoz/usage) dashboard (`Claude 45% · Codex 96% · Go 34% left`: each
-subscription's % left of its longest window (weekly, Go's monthly), red at 10% or less, details on hover). Phone: no
+subscription's % left of its longest window (weekly, Go's monthly), red at 10% or less, details on hover), a hairline,
+then the host's load: `CPU 41% · RAM 38%` (CPU = the 1-minute load over the cores), or `CPU 93% · swap 79%`
+while tasks stall on memory (memory pressure `some` over the last minute at 5% or more; swap in red), CPU in red
+once the load reaches the cores. Hovering it opens a panel: the host's name, uptime and cores; CPU, RAM, swap and
+disk as ten cells each with % and absolute values; under CPU the load averages and how long tasks waited for a
+CPU, under swap (red) how long they stalled on memory; then the five heaviest processes with where they run,
+linked to the session there. No connection word while live: `reconnecting…` (muted) once a reconnect lasts 3s,
+`OpenCode unreachable` (red) once attempts to reach it fail. No New or `?` buttons: the launcher is `c` / `⌘K` and
+Agents' `+ New session`, the keys `?` / `⌘/`. Phone: no
 header; a 56px bottom tab bar `Agents 2 | Projects | Stats | gear | +` (the needs-you count in green after
 Agents when any; a drawn gear for Settings; `+` in green, the launcher), plus a slim `reconnecting…` line on top
 only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
@@ -282,7 +299,9 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   thing: the count of what needs you in green at 52px (`2 need you`), or `Nothing needs you`,
   with the rest of the count line under it (`3 working · 2 subagents · 1 stuck`, filtered like
   the list); then the usage meters (a column per pool: % left, time to reset, ten square cells,
-  red at 10% or less; a tap opens a sheet with every account's windows). The sessions that need
+  red at 10% or less; a tap opens a sheet with every account's windows), the host's column last
+  (`CPU`, its % and ten cells; while memory stalls the figure becomes the swap one in red, `79%
+  swap`; a tap opens the host's sheet: the desktop panel's rows and heaviest processes). The sessions that need
   me are cards: marker, project, age, title, a finished run's latest answer in two lines (the run
   summary the terminal plugin reads), the worktree and PR, then **Done** and **Snooze** (blocked
   cards have neither: the ask is in the chat). Swipe a card left for Done, right for Snooze.
@@ -293,7 +312,7 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   (finished; the next needs-me session opens) and a `⋯` menu (Snooze…, Reopen, open in a new
   tab, copy link). Snooze is a bottom sheet: the presets with their times (`Tomorrow · Thu
   08:00`), the calendar a step away. Android's back closes what is on top before the page moves:
-  a sheet (usage, snooze, the chat menu), the launcher (its New worktree step returns to the list
+  a sheet (usage, host, snooze, the chat menu), the launcher (its New worktree step returns to the list
   first, the task kept), and with no overlay left the chat (its history entry). It uses Chrome's
   `CloseWatcher` (Android 120+), no fake history entries; elsewhere back keeps its default.
 - **Keyboard (Mac)**: single keys when not typing; while typing (the chat's composer, a field),
@@ -362,7 +381,7 @@ prompt and subagents are all in the chat):
 **Launcher and worktrees (web; the terminal plugin uses the same Vltra routes):** a
 sessionizer for agents. Everything that touches disk runs on the host; clients only call Vltra and
 OpenCode.
-- **Open it**: header **New**, Agents' `+ New session`, `c` / `⌘K` (palette), phone **+** in the tab bar, a
+- **Open it**: Agents' `+ New session`, `c` / `⌘K` (palette), phone **+** in the tab bar, a
   project page's **New worktree…** (repo preselected). Type to fuzzy-match repos and their worktrees, most recent
   agent activity first. The bar under the list spells out what the highlighted row starts: `↵ New
   session in <repo · branch>` and `⇧↵ New worktree in <repo>…`.

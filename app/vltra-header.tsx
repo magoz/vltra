@@ -3,41 +3,57 @@
 import { PlusIcon, SettingsIcon } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { HostLoad } from '@/app/host-load'
 import { capacityText, isLow, isLowWindow, percentText, usageAccounts } from '@/app/usage-view'
 import { relativeTime } from '@/app/vltra-format'
 import type { VltraScreen } from '@/app/vltra-href'
 import { NavLink } from '@/app/nav-link'
-import { useKeymap } from '@/app/use-settings'
 import type { StreamStatus } from '@/app/use-vltra-live'
 import { Logo } from '@/components/brand/logo'
-import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type {
+  HostSummary,
   VltraConnection,
   VltraCounts,
   UsagePool,
   UsageSummary,
   UsageWindow
 } from '@/lib/data/vltra/types'
-import { shortcutLabel } from '@/lib/data/vltra/keymap'
 import { cn } from '@/lib/utils'
 
-type LinkStatus = { readonly label: string; readonly detail: string; readonly healthy: boolean }
+type LinkStatus = {
+  readonly label: string
+  readonly detail: string
+  readonly healthy: boolean
+  /**
+   * Vltra's attempts to reach OpenCode keep failing (not a reconnect under way): red, where a
+   * reconnect is muted.
+   */
+  readonly failed: boolean
+}
 
 /** One status for two links: browser → Vltra (event stream) and Vltra → OpenCode (watcher). */
 export const linkStatus = (stream: StreamStatus, connection: VltraConnection): LinkStatus => {
   if (stream === 'reconnecting') {
-    return { label: 'reconnecting…', detail: 'Reconnecting to Vltra', healthy: false }
+    return {
+      label: 'reconnecting…',
+      detail: 'Reconnecting to Vltra',
+      healthy: false,
+      failed: false
+    }
   }
 
   if (connection.status !== 'connected') {
+    const failed = connection.status === 'disconnected' && connection.failures > 0
+    const reason = connection.error === undefined ? '' : ` (${connection.error})`
+
     return {
-      label: 'reconnecting to OpenCode…',
-      detail:
-        connection.error === undefined
-          ? 'Vltra is reconnecting to OpenCode; rows may be stale'
-          : `Vltra is reconnecting to OpenCode (${connection.error}); rows may be stale`,
-      healthy: false
+      label: failed ? 'OpenCode unreachable' : 'reconnecting to OpenCode…',
+      detail: failed
+        ? `Vltra cannot reach OpenCode${reason}; rows may be stale`
+        : `Vltra is reconnecting to OpenCode${reason}; rows may be stale`,
+      healthy: false,
+      failed
     }
   }
 
@@ -47,7 +63,8 @@ export const linkStatus = (stream: StreamStatus, connection: VltraConnection): L
       connection.version === undefined
         ? 'Connected to OpenCode'
         : `Connected to OpenCode ${connection.version}`,
-    healthy: true
+    healthy: true,
+    failed: false
   }
 }
 
@@ -83,12 +100,13 @@ function useSustained(on: boolean, delay: number) {
   return on && sustained
 }
 
-/** Reconnects shorter than this (a page load, a woken phone) leave the phone's screen alone. */
+/** Reconnects shorter than this (a page load, a woken phone) say nothing. */
 const reconnectGrace = 3000
 
 /**
  * The phone's connection status (the desktop header has its own): nothing while live; once a
- * reconnect has lasted `reconnectGrace`, a slim line on top, so stale rows never pass silently.
+ * reconnect has lasted `reconnectGrace`, a slim line on top, so stale rows never pass silently;
+ * muted while reconnecting, red once OpenCode is unreachable.
  */
 export function ConnectionLine({
   stream,
@@ -103,10 +121,18 @@ export function ConnectionLine({
   return (
     <div role="status" className="sticky top-0 z-20 lg:hidden">
       {shown ? (
-        <p className="bg-background text-destructive flex items-center gap-1.5 border-b px-3 py-1.5 text-xs">
+        <p
+          className={cn(
+            'bg-background flex items-center gap-1.5 border-b px-3 py-1.5 text-xs',
+            link.failed ? 'text-destructive' : 'text-muted-foreground'
+          )}
+        >
           <span
             aria-hidden="true"
-            className="bg-destructive inline-block size-1.5 animate-pulse rounded-full motion-reduce:animate-none"
+            className={cn(
+              'inline-block size-1.5 animate-pulse rounded-full motion-reduce:animate-none',
+              link.failed ? 'bg-destructive' : 'bg-muted-foreground'
+            )}
           />
           {link.label}
           <span className="sr-only">{link.detail}</span>
@@ -413,9 +439,35 @@ export function BottomTabs({
 }
 
 /**
+ * The desktop header's connection status: nothing while live (the normal case needs no word);
+ * after `reconnectGrace`, `reconnecting…` muted, or `OpenCode unreachable` in red.
+ */
+function HeaderConnection({ link }: { readonly link: LinkStatus }) {
+  const shown = useSustained(!link.healthy, reconnectGrace)
+
+  return (
+    <p
+      role="status"
+      title={shown ? link.detail : undefined}
+      className="shrink-0 text-xs empty:hidden"
+    >
+      {shown ? (
+        <>
+          <span className={link.failed ? 'text-destructive' : 'text-muted-foreground'}>
+            {link.label}
+          </span>
+          <span className="sr-only">{link.detail}</span>
+        </>
+      ) : null}
+    </p>
+  )
+}
+
+/**
  * Desktop only (the phone has the tab bar and `ConnectionLine`): the logo and the tabs on the left
- * (the logo is the title), the count line centred, on the right the usage line, the launcher's
- * New, `?` (the keys) and the connection.
+ * (the logo is the title), the count line centred, on the right the usage line, a hairline, the
+ * host's load and, only when not live, the connection. The launcher (`c`, `⌘K`) and the keys
+ * (`?`, `⌘/`) have no buttons here: Agents has `+ New session`, the keys say the rest.
  */
 export function VltraHeader({
   screen,
@@ -423,9 +475,8 @@ export function VltraHeader({
   stream,
   connection,
   usage,
-  now,
-  onNew,
-  onShortcuts
+  host,
+  now
 }: {
   readonly screen: VltraScreen
   readonly counts: VltraCounts
@@ -433,14 +484,11 @@ export function VltraHeader({
   readonly connection: VltraConnection
   /** The subscription quotas, once loaded. */
   readonly usage?: UsageSummary | undefined
+  /** The host's load, once loaded (never off Linux). */
+  readonly host?: HostSummary | undefined
   readonly now?: number
-  readonly onNew?: () => void
-  /** Opens the keys (`?`). */
-  readonly onShortcuts?: () => void
 }) {
-  const keymap = useKeymap()
-
-  const link = linkStatus(stream, connection)
+  const showsUsage = usage !== undefined && now !== undefined && usage.pools.length > 0
 
   return (
     <header className="bg-background/95 supports-backdrop-filter:bg-background/80 sticky top-0 z-20 grid h-12 grid-cols-[1fr_auto_1fr] items-center gap-x-4 border-b px-4 backdrop-blur-sm max-lg:hidden">
@@ -459,43 +507,12 @@ export function VltraHeader({
         <CountLine counts={counts} />
       </div>
       <div className="flex items-center justify-end gap-x-5 whitespace-nowrap">
-        {usage === undefined || now === undefined ? null : <UsageLine usage={usage} now={now} />}
-        {onNew === undefined ? null : (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onNew}
-            title={`New: open a repo or start a worktree (${shortcutLabel(keymap, 'launcher')}, ${shortcutLabel(keymap, 'new')})`}
-          >
-            New
-          </Button>
-        )}
-        {onShortcuts === undefined ? null : (
-          <button
-            type="button"
-            onClick={onShortcuts}
-            aria-label="Keyboard shortcuts"
-            title="Keyboard shortcuts (?)"
-            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 -mx-1.5 px-1.5 text-xs outline-none focus-visible:ring-[3px]"
-          >
-            ?
-          </button>
-        )}
-        <p role="status" title={link.detail} className="flex shrink-0 items-center gap-1.5 text-xs">
-          <span
-            aria-hidden="true"
-            className={cn(
-              'inline-block size-1.5 rounded-full',
-              link.healthy
-                ? 'bg-attention'
-                : 'bg-destructive animate-pulse motion-reduce:animate-none'
-            )}
-          />
-          <span className={link.healthy ? 'text-muted-foreground' : 'text-destructive'}>
-            {link.label}
-          </span>
-          <span className="sr-only">{link.detail}</span>
-        </p>
+        {showsUsage ? <UsageLine usage={usage} now={now} /> : null}
+        {showsUsage && host !== undefined ? (
+          <span aria-hidden="true" className="bg-border h-4.5 w-px shrink-0 max-[84rem]:hidden" />
+        ) : null}
+        {host === undefined ? null : <HostLoad host={host} />}
+        <HeaderConnection link={linkStatus(stream, connection)} />
       </div>
     </header>
   )

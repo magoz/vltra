@@ -21,6 +21,7 @@ import { useKeys } from '@/app/use-keys'
 import { useKeymap } from '@/app/use-settings'
 import { useLauncherList } from '@/app/use-launcher-list'
 import { useOpenFromNotification, usePushRefresh } from '@/app/use-push'
+import { HostContext, useHost } from '@/app/use-host'
 import { UsageContext, useUsage } from '@/app/use-usage'
 import { needsYouList, withOverrides } from '@/lib/data/vltra/board'
 import type { LiveVltra } from '@/lib/data/vltra/board'
@@ -121,9 +122,9 @@ function useShellShortcuts(launcher: () => void, help: () => void) {
 
 /**
  * Around the tab showing (DESIGN.md "Clients" → Web): the tabs (Agents | Projects | Stats | Settings;
- * in the desktop header with the count line, key hint and connection, or the phone's bottom tab
- * bar, whose only other chrome is a reconnecting line when the link is down) and Handled / Undo /
- * Reopen. Each tab shows the open session (`?session=`) itself: Agents' pane, the split of
+ * in the desktop header with the count line, the usage line, the host's load and the connection
+ * when not live, or the phone's bottom tab bar, whose only other chrome is a reconnecting line
+ * when the link is down) and Handled / Undo / Reopen. Each tab shows the open session (`?session=`) itself: Agents' pane, the split of
  * Projects and Stats (`SessionSplit`). Keys: the leader (`useLeaderKeys`), then a tab key, `1`–`9`
  * the Nth session or `c` the launcher (also `⌘K`: its palette, its list for the Projects pages,
  * and the auto-open of a launch started here); `Escape` closes the session.
@@ -152,6 +153,7 @@ export function VltraShell({
   const { screen } = nav
   const launcherList = useLauncherList()
   const usage = useUsage()
+  const host = useHost()
   const [launcherOpen, setLauncherOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [request, setRequest] = useState<LauncherRequest>({ step: 'pick' })
@@ -206,42 +208,43 @@ export function VltraShell({
         <HandledProvider flow={flow}>
           <SnoozeProvider>
             <UsageContext value={usage}>
-              <div className="flex min-h-dvh flex-col font-mono text-sm lg:h-dvh">
-                <VltraHeader
-                  screen={screen}
-                  counts={counts}
-                  stream={stream}
-                  connection={live.connection}
-                  usage={usage}
-                  now={now}
-                  onNew={() => openLauncher()}
-                  onShortcuts={() => setShortcutsOpen(true)}
-                />
-                <ConnectionLine stream={stream} connection={live.connection} />
-                <main className="flex min-h-0 flex-1 flex-col max-lg:pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
-                  {children}
-                </main>
-                <BottomTabs
-                  screen={screen}
-                  needYou={needYouCount(counts)}
-                  onNew={() => openLauncher()}
-                />
-                <LauncherDialog
-                  open={launcherOpen}
-                  request={request}
-                  list={launcherList.list}
-                  onOpenChange={setLauncherOpen}
-                  onLaunched={(id, branch) => {
-                    awaitLaunch(id)
-                    toast(`Provisioning ${branch}…`)
-                  }}
-                />
-                <ShortcutsDialog
-                  screen={screen}
-                  open={shortcutsOpen}
-                  onOpenChange={setShortcutsOpen}
-                />
-              </div>
+              <HostContext value={host}>
+                <div className="flex min-h-dvh flex-col font-mono text-sm lg:h-dvh">
+                  <VltraHeader
+                    screen={screen}
+                    counts={counts}
+                    stream={stream}
+                    connection={live.connection}
+                    usage={usage}
+                    host={host}
+                    now={now}
+                  />
+                  <ConnectionLine stream={stream} connection={live.connection} />
+                  <main className="flex min-h-0 flex-1 flex-col max-lg:pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
+                    {children}
+                  </main>
+                  <BottomTabs
+                    screen={screen}
+                    needYou={needYouCount(counts)}
+                    onNew={() => openLauncher()}
+                  />
+                  <LauncherDialog
+                    open={launcherOpen}
+                    request={request}
+                    list={launcherList.list}
+                    onOpenChange={setLauncherOpen}
+                    onLaunched={(id, branch) => {
+                      awaitLaunch(id)
+                      toast(`Provisioning ${branch}…`)
+                    }}
+                  />
+                  <ShortcutsDialog
+                    screen={screen}
+                    open={shortcutsOpen}
+                    onOpenChange={setShortcutsOpen}
+                  />
+                </div>
+              </HostContext>
             </UsageContext>
           </SnoozeProvider>
         </HandledProvider>

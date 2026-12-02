@@ -16,6 +16,8 @@ import { DirectoriesLive } from '@/lib/services/directories/live-layer'
 import type { Directories } from '@/lib/services/directories/service'
 import { GitHubLive } from '@/lib/services/github/live-layer'
 import type { GitHub } from '@/lib/services/github/service'
+import { HostLive } from '@/lib/services/host/live-layer'
+import type { Host } from '@/lib/services/host/service'
 import { OpenCodeLive } from '@/lib/services/opencode/live-layer'
 import type { OpenCodeUnavailableError } from '@/lib/services/opencode/errors'
 import type { OpenCode } from '@/lib/services/opencode/service'
@@ -44,6 +46,7 @@ export type VltraServices =
   | Worktrees
   | Launches
   | Usage
+  | Host
   | GitHub
   | Push
   | Settings
@@ -51,7 +54,7 @@ export type VltraServices =
 /**
  * Store + OpenCode client + session folder and shell port checks + finished-run summary and stats caches (GitHub's
  * merged pull requests too) + the launcher's repositories, worktree retirement and launch registry + the subscription
- * quotas + Web Push + the user's settings, with the watcher, the notifier (and any running launch) forked for the
+ * quotas + the host's load + Web Push + the user's settings, with the watcher, the notifier (and any running launch) forked for the
  * lifetime of the runtime.
  */
 export const VltraLayer = Layer.mergeAll(
@@ -73,6 +76,7 @@ export const VltraLayer = Layer.mergeAll(
   Layer.provideMerge(ReposLive),
   Layer.provideMerge(WorktreesLive),
   Layer.provideMerge(UsageLive),
+  Layer.provideMerge(HostLive),
   Layer.provideMerge(GitHubLive)
 )
 

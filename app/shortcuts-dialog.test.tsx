@@ -75,10 +75,10 @@ describe('shortcuts', () => {
     expect(await screen.findByRole('dialog', { name: 'Keys · Agents' })).toBeTruthy()
   })
 
-  it("the header's ? opens them too", async () => {
+  it("? on Projects opens Projects' keys", async () => {
     renderDashboard('projects')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }))
+    fireEvent.keyDown(document.body, { key: '?', shiftKey: true })
 
     const dialog = await screen.findByRole('dialog', { name: 'Keys · Projects' })
 

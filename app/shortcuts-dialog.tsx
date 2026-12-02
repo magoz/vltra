@@ -126,7 +126,7 @@ function HintList({
   )
 }
 
-/** The tab's keys (desktop), opened with `?`, `⌘/` or the header's `?`. */
+/** The tab's keys (desktop), opened with `?` or `⌘/`. */
 export function ShortcutsDialog({
   screen,
   open,

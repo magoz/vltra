@@ -798,6 +798,100 @@ export const UsageSummary = Schema.Struct({ pools: Schema.Array(UsagePool) })
 
 export type UsageSummary = typeof UsageSummary.Type
 
+/** Load averages (`/proc/loadavg`): runnable tasks over 1, 5 and 15 minutes. */
+export const HostLoad = Schema.Struct({
+  one: Schema.Number,
+  five: Schema.Number,
+  fifteen: Schema.Number
+})
+
+export type HostLoad = typeof HostLoad.Type
+
+/**
+ * Pressure stall information over the last minute (`avg60`, %): `some`, the share of time at least
+ * one task waited for the resource; `full`, every runnable task at once (absent when unreported).
+ */
+export const HostPressure = Schema.Struct({
+  some: Schema.Number,
+  full: Schema.optional(Schema.Number)
+})
+
+export type HostPressure = typeof HostPressure.Type
+
+/** Used out of total, bytes. */
+export const HostSpace = Schema.Struct({ used: Schema.Number, total: Schema.Number })
+
+export type HostSpace = typeof HostSpace.Type
+
+/**
+ * `GET /api/vltra/host`: the machine Vltra, OpenCode and the agents share. `memory` is RAM in use
+ * (total less what is available); `swap` absent without swap; `disk` the launcher roots'
+ * filesystem, its total what is usable without the root reserve (as `df`'s Use%). Every optional
+ * part is absent when the kernel does not report it.
+ */
+export const HostSummary = Schema.Struct({
+  hostname: Schema.String,
+  cores: Schema.Number,
+  /** Seconds since boot. */
+  uptime: Schema.Number,
+  load: HostLoad,
+  cpuPressure: Schema.optional(HostPressure),
+  memory: Schema.optional(HostSpace),
+  swap: Schema.optional(HostSpace),
+  memoryPressure: Schema.optional(HostPressure),
+  disk: Schema.optional(HostSpace)
+})
+
+export type HostSummary = typeof HostSummary.Type
+
+/** The OpenCode session that lives where a process runs: one working there, else the latest. */
+export const HostSession = Schema.Struct({
+  id: Schema.String,
+  title: Schema.optional(Schema.String),
+  state: VltraState
+})
+
+export type HostSession = typeof HostSession.Type
+
+/**
+ * Where a heavy process runs: OpenCode's server or this Vltra; a launcher checkout (repository,
+ * branch, its session); another folder; or unknown (another user's process).
+ */
+export const HostPlace = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal('opencode') }),
+  Schema.Struct({ kind: Schema.Literal('vltra') }),
+  Schema.Struct({
+    kind: Schema.Literal('checkout'),
+    repo: Schema.String,
+    directory: Schema.String,
+    /** Absent when detached. */
+    branch: Schema.optional(Schema.String),
+    session: Schema.optional(HostSession)
+  }),
+  Schema.Struct({ kind: Schema.Literal('directory'), directory: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal('unknown') })
+])
+
+export type HostPlace = typeof HostPlace.Type
+
+/** Processes of one program in one folder (`workerd ×2`), summed. */
+export const HostConsumer = Schema.Struct({
+  name: Schema.String,
+  processes: Schema.Number,
+  /** Cores used lately. */
+  cores: Schema.Number,
+  /** Resident plus swapped-out memory, bytes. */
+  memory: Schema.Number,
+  place: HostPlace
+})
+
+export type HostConsumer = typeof HostConsumer.Type
+
+/** `GET /api/vltra/host/heaviest`: the five processes (grouped) taking most of the machine. */
+export const HostHeaviest = Schema.Struct({ consumers: Schema.Array(HostConsumer) })
+
+export type HostHeaviest = typeof HostHeaviest.Type
+
 /** A browser that gets Vltra's notifications (Web Push), as Settings lists it. */
 export const PushDevice = Schema.Struct({
   /** Derived from its push endpoint, which never leaves the server. */

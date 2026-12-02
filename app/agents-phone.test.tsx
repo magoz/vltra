@@ -1,14 +1,15 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { vi } from 'vitest'
-import { fakeActions, TestDashboard } from '@/app/testing/dashboard-fixtures'
+import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
+import { heaviestList, quietHost, swappingHost } from '@/app/testing/host-fixtures'
 import { phoneFetch, stubPhone, swipe } from '@/app/testing/phone'
 import type { Answers } from '@/app/testing/phone'
 import { hour, now, vltraLive } from '@/app/testing/vltra-scenario'
 import { defaultWakeTime, presetText, snoozePresets } from '@/app/snooze-time'
 import { swipeDistance } from '@/app/use-swipe'
 import type { LiveVltra } from '@/lib/data/vltra/board'
-import type { VltraRow } from '@/lib/data/vltra/types'
+import type { HostSummary, VltraRow } from '@/lib/data/vltra/types'
 
 const renderPhone = (
   options: {
@@ -405,5 +406,89 @@ describe('working, next up and the tiles', () => {
     fireEvent.click(snoozed)
 
     expect(screen.queryByText('Nothing snoozed.')).toBeNull()
+  })
+})
+
+describe('host load', () => {
+  const renderWithHost = (host: HostSummary | undefined) => {
+    const fetched = phoneFetch({ host, heaviest: heaviestList })
+
+    render(<TestDashboard live={vltraLive()} now={now} actions={fakeActions().actions} />)
+
+    return fetched
+  }
+
+  const hostButton = () => screen.getByRole('button', { name: 'Host load' })
+
+  it('adds a fourth column after the pools: CPU, its %, ten cells', async () => {
+    renderWithHost(quietHost)
+
+    await waitFor(() => hostButton())
+
+    const box = hostButton().parentElement
+
+    if (box === null) throw new Error('no meter box')
+
+    expect(box.lastElementChild).toBe(hostButton())
+    expect(box.getAttribute('style')).toContain('repeat(4,')
+    expect(hostButton().textContent).toBe('CPU41%')
+
+    const cells = within(hostButton()).getByRole('meter', { name: 'CPU' })
+
+    expect(cells.children).toHaveLength(10)
+    expect(cells.querySelectorAll('[data-filled="true"]')).toHaveLength(4)
+    expect(within(hostButton()).getByText('41%').className).not.toContain('text-destructive')
+  })
+
+  it('shows the swap figure in red while tasks stall on memory; the cells stay the CPU', async () => {
+    renderWithHost(swappingHost)
+
+    await waitFor(() => hostButton())
+
+    expect(hostButton().textContent).toBe('CPU79%swap')
+    expect(within(hostButton()).getByText('79%').className).toContain('text-destructive')
+    expect(within(hostButton()).getByText('swap').className).toContain('text-destructive')
+    expect(
+      within(hostButton())
+        .getByRole('meter', { name: 'CPU' })
+        .querySelectorAll('[data-filled="true"]')
+    ).toHaveLength(9)
+  })
+
+  it('opens its own sheet: the resources, then the heaviest; a session link opens it', async () => {
+    const fetched = renderWithHost(swappingHost)
+
+    await waitFor(() => hostButton())
+    fireEvent.click(hostButton())
+
+    expect(within(sheet()).getByText('box')).toBeTruthy()
+    expect(within(sheet()).getByText('up 32 days · 32 cores')).toBeTruthy()
+    expect(within(sheet()).getByRole('meter', { name: 'Swap' }).getAttribute('data-low')).toBe(
+      'true'
+    )
+    expect(
+      within(sheet()).getByText('swapping: tasks stalled on memory 10% of the time')
+    ).toBeTruthy()
+
+    const link = await within(sheet()).findByRole('link', { name: /Model checking/ })
+
+    expect(fetched.requests).toContain('/api/vltra/host/heaviest')
+
+    fireEvent.click(link)
+
+    await waitFor(() => expect(testLocation()).toContain('session=ses_busy'))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'box load' })).toBeNull())
+  })
+
+  it('hides when the host summary is unavailable, the pools keeping three columns', async () => {
+    const fetched = renderWithHost(undefined)
+
+    await waitFor(() => screen.getByRole('button', { name: 'Usage left' }))
+    await waitFor(() => expect(fetched.requests).toContain('/api/vltra/host'))
+
+    expect(screen.queryByRole('button', { name: 'Host load' })).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Usage left' }).parentElement?.getAttribute('style')
+    ).toContain('repeat(3,')
   })
 })
