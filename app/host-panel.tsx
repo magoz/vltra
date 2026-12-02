@@ -62,6 +62,10 @@ const hoverLeftovers = 3
 /** A group worth a line in the hover: a twentieth of a core, or a tenth of a GB. */
 const isNoticeable = (group: HostGroup) => group.cores >= 0.05 || group.memory >= 2 ** 30 / 10
 
+/** A command worth a row: the rest (a `grep`, a `tail`) only counts in its group's totals. */
+const isNoticeableCommand = (command: HostGroup['commands'][number]) =>
+  command.cores >= 0.05 || command.memory >= 2 ** 30 / 10 || memoryWaitText(command) !== undefined
+
 const toneBackground: Readonly<Record<Exclude<BarPart['tone'], 'empty' | 'over'>, string>> = {
   1: 'var(--chart-1)',
   2: 'var(--chart-2)',
@@ -288,13 +292,18 @@ function GroupBlock({
         <>
           <p className="text-muted-foreground mb-1 truncate text-[11px]">{groupMeta(group)}</p>
           <ul>
-            {group.commands.map(command => (
+            {group.commands.filter(isNoticeableCommand).map(command => (
               <CommandRow
                 key={`${command.kind}:${command.command}:${command.directory ?? ''}:${command.agent ?? ''}`}
                 command={command}
               />
             ))}
           </ul>
+          {group.commands.some(command => !isNoticeableCommand(command)) ? (
+            <p className="text-muted-foreground text-[11px]">
+              {`${group.commands.filter(command => !isNoticeableCommand(command)).length} small`}
+            </p>
+          ) : null}
         </>
       )}
     </li>
