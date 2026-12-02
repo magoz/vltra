@@ -36,24 +36,24 @@ describe('vltra URLs', () => {
     )
   })
 
-  it('moves between tabs: the project stays between Agents, Projects and Stats, not Settings', () => {
+  it("moves between tabs: Agents and Stats keep their filter; Projects' page is its own", () => {
     const filtered: VltraPlace = { screen: 'agents', project: 'prj_vltra' }
 
     expect(moveTo(filtered, 'stats')).toEqual({ screen: 'stats', project: 'prj_vltra' })
-    // Agents filtered opens that project's page on Projects, and its page Agents filtered.
-    expect(moveTo(filtered, 'projects')).toEqual({ screen: 'projects', project: 'prj_vltra' })
+    // Projects neither takes the filter nor hands its page on as one.
+    expect(moveTo(filtered, 'projects')).toEqual({ screen: 'projects', project: undefined })
     expect(moveTo({ screen: 'projects', project: 'prj_box' }, 'agents')).toEqual({
       screen: 'agents',
-      project: 'prj_box'
+      project: undefined
+    })
+    expect(moveTo({ screen: 'projects', project: 'prj_box' }, 'stats')).toEqual({
+      screen: 'stats',
+      project: undefined
     })
     expect(moveTo(filtered, 'settings')).toEqual({ screen: 'settings', project: undefined })
     expect(vltraHref('settings', { project: 'prj_vltra' })).toBe('/?view=settings')
-    expect(moveTo({ screen: 'settings', project: undefined }, 'projects')).toEqual({
-      screen: 'projects',
-      project: undefined
-    })
-    // A given project wins (a project page's "Open in Agents").
-    expect(moveTo({ screen: 'projects', project: undefined }, 'agents', 'prj_box')).toEqual({
+    // A given project wins (a project page's "Open in Agents", Enter on Projects).
+    expect(moveTo({ screen: 'projects', project: 'prj_vltra' }, 'agents', 'prj_box')).toEqual({
       screen: 'agents',
       project: 'prj_box'
     })

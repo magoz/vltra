@@ -480,23 +480,22 @@ describe('project filter', () => {
 })
 
 describe('tabs', () => {
-  it('switches in place, keeping the open session and the project (its page on Projects)', () => {
+  it("switches in place, keeping the open session; Agents' filter does not follow to Projects", () => {
     const { navigations } = renderAgents({ project: 'prj_box', session: 'ses_done_old' })
 
     fireEvent.click(headerTab('Projects'))
 
-    expect(testLocation()).toBe('/?view=projects&project=prj_box&session=ses_done_old')
-    // On Projects, the filter is the project whose page shows, the session the split's chat.
-    expect(screen.getByRole('article', { name: 'box' })).toBeTruthy()
+    // Projects' page is its own: the filter stays behind, the session stays as the split's chat.
+    expect(testLocation()).toBe('/?view=projects&session=ses_done_old')
     expect(within(pane()).getByRole('heading', { name: 'Done old' })).toBeTruthy()
     expect(headerTab('Projects').getAttribute('aria-current')).toBe('page')
 
     fireEvent.click(headerTab('Agents'))
 
-    expect(testLocation()).toBe('/?project=prj_box&session=ses_done_old')
+    expect(testLocation()).toBe('/?session=ses_done_old')
     expect(navigations).toEqual([
-      { kind: 'show', screen: 'projects', project: 'prj_box' },
-      { kind: 'show', screen: 'agents', project: 'prj_box' }
+      { kind: 'show', screen: 'projects', project: undefined },
+      { kind: 'show', screen: 'agents', project: undefined }
     ])
   })
 
@@ -522,26 +521,26 @@ describe('tabs', () => {
 
     expect(plain('p')).toBe(false)
 
-    expect(testLocation()).toBe('/?view=projects&project=prj_vltra')
+    expect(testLocation()).toBe('/?view=projects')
     expect(headerTab('Projects').getAttribute('aria-current')).toBe('page')
-    // From a project's page, Agents is filtered to it.
-    expect(headerTab('Agents').getAttribute('href')).toBe('/?project=prj_vltra')
+    // A project's page leaves no filter behind on Agents.
+    expect(headerTab('Agents').getAttribute('href')).toBe('/')
 
     // A key that means nothing is swallowed; Escape cancels.
     expect(press('x')).toBe(false)
     pressLeader()
     expect(plain('Escape')).toBe(false)
-    expect(testLocation()).toBe('/?view=projects&project=prj_vltra')
+    expect(testLocation()).toBe('/?view=projects')
 
     // ⌃G on the Mac, Ctrl+G elsewhere.
     expect(pressLeader(document.body, { ctrlKey: true })).toBe(false)
     plain('a')
 
     expect(rowIDs(list())).toEqual(['ses_wait_new', 'ses_wait_old', 'ses_done_new', 'ses_done_old'])
-    expect(testLocation()).toBe('/?project=prj_vltra')
+    expect(testLocation()).toBe('/')
     expect(navigations).toEqual([
-      { kind: 'show', screen: 'projects', project: 'prj_vltra' },
-      { kind: 'show', screen: 'agents', project: 'prj_vltra' }
+      { kind: 'show', screen: 'projects', project: undefined },
+      { kind: 'show', screen: 'agents', project: undefined }
     ])
   })
 
@@ -740,7 +739,8 @@ describe('tabs', () => {
 
     fireEvent.click(tab('Projects'))
 
-    expect(testLocation()).toBe('/?view=projects&project=prj_vltra')
+    // The list, not the filtered project's page.
+    expect(testLocation()).toBe('/?view=projects')
     expect(tab('Projects').getAttribute('aria-current')).toBe('page')
 
     fireEvent.click(tab('Settings'))
@@ -749,7 +749,7 @@ describe('tabs', () => {
     // Settings has no project: from it, Agents starts unfiltered.
     expect(testLocation()).toBe('/')
     expect(navigations).toEqual([
-      { kind: 'show', screen: 'projects', project: 'prj_vltra' },
+      { kind: 'show', screen: 'projects', project: undefined },
       { kind: 'show', screen: 'settings', project: undefined },
       { kind: 'show', screen: 'agents', project: undefined }
     ])

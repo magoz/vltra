@@ -40,13 +40,20 @@ export const hasFilter = (screen: VltraScreen): boolean => screen !== 'settings'
 /** A tab and its project (filter, or Projects' page). */
 export type VltraPlace = { readonly screen: VltraScreen; readonly project: string | undefined }
 
+/** The tabs whose project is a filter, kept between them. */
+const filters = (screen: VltraScreen) => screen === 'agents' || screen === 'stats'
+
 /**
- * Where moving to `screen` lands: on `project` when given, else Agents, Projects and Stats keep
- * the project between themselves; Settings has none, so from it they start without one.
+ * Where moving to `screen` lands: on `project` when given (a project page's Open in Agents), else
+ * Agents and Stats keep their filter between themselves. Projects' page is its own: it neither
+ * takes the filter nor leaves one (a page picked there filtering Agents felt like a trap), and
+ * Settings has none.
  */
 export const moveTo = (from: VltraPlace, screen: VltraScreen, project?: string): VltraPlace => ({
   screen,
-  project: hasFilter(screen) ? (project ?? from.project) : undefined
+  project: !hasFilter(screen)
+    ? undefined
+    : (project ?? (filters(from.screen) && filters(screen) ? from.project : undefined))
 })
 
 export type VltraLocation = {

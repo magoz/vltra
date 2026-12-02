@@ -150,10 +150,10 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   fetch, no remount): `nav.show` pushes an entry (Back returns), `setProject` replaces it,
   `openSession` (the launcher) pushes Agents with the session, `openProject` (the phone's Projects
   list) pushes a project's page and `closeProject` goes back when it pushed (else replaces).
-  `?project=` is one project for three tabs: Agents' and Stats' filter, the page Projects shows.
-  `moveTo` in `vltra-href.ts` decides it: given (a project page's Open in Agents, `Enter` on
-  Projects), else kept between Agents, Projects and Stats; Settings has none (`hasFilter`), so
-  from it they start without one. Stats' range (`?range=` / `?from=&to=`) lives only on Stats. `a` / `p` /
+  `?project=` is Agents' and Stats' filter and, on Projects, the page it shows. `moveTo` in
+  `vltra-href.ts` decides it: given (a project page's Open in Agents, `Enter` on Projects), else
+  kept between Agents and Stats only: Projects neither takes the filter nor leaves its page as one
+  (a page picked there filtering Agents felt like a trap); Settings has none (`hasFilter`). Stats' range (`?range=` / `?from=&to=`) lives only on Stats. `a` / `p` /
   `t` / `,` pick a tab.
 - **Agents** (`agents-tab.tsx`, default; Focus and the kanban board merged, so the chat always
   gets the rest of the page): a sidebar (26rem, hairline right border) and the open session.

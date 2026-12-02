@@ -243,9 +243,10 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
     what needs you (green), what works, open PRs and what Vltra can retire, or else what there is
     (`27 done`, `5 idle worktrees`, `folder · 9 done`). Projects quiet for 30 days with nothing
     needing me or working fold into one last row, `47 quiet for 30 days · show ›`. A search
-    (`Find a project`) narrows by name. The selected project is in the URL (`?project=`, one
-    project shared with Agents' and Stats' filter, so moving between the three keeps it; without
-    one the desktop shows the first row); its row is marked like Agents' open session.
+    (`Find a project`) narrows by name. The selected project is in the URL (`?project=`, the
+    same param as Agents' and Stats' filter but not carried: Projects neither opens on the
+    filtered project nor leaves its page as a filter on Agents or Stats; only Open in Agents and
+    Enter filter Agents on purpose; without one the desktop shows the first row); its row is marked like Agents' open session.
   - **The page**: name, path and counts; **+ New session** (filled green, in the repo, as the
     launcher's), **New worktree…** (the launcher's form, the repo chosen) and `⋯` (Open in Agents,
     filtered; Delete project). **Now**: its sessions blocked, finished, working or snoozed, as
