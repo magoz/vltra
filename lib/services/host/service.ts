@@ -44,21 +44,14 @@ export type DiskUse = {
 export type CgroupPressure = { readonly path: string; readonly memory: Pressure }
 
 /**
- * Memory pressure by cgroup: whether what the owner uses waits on memory, not only the machine.
- * systemd puts OpenCode (its server and the agents' shells), Vltra and each `systemd-run --scope`
- * (agents' pnpm commands) in cgroups of their own, so one hungry job shows as its own.
+ * Memory pressure of what the owner uses: OpenCode's service (its server and the agents' shells)
+ * and this Vltra, each in a cgroup of its own (systemd), so a hungry job elsewhere shows as its own.
  */
 export type CgroupReading = {
   /** OpenCode's server's cgroup (its pid from OpenCode's service file); absent when unknown. */
   readonly opencode: CgroupPressure | undefined
   /** This Vltra's cgroup. */
   readonly vltra: CgroupPressure | undefined
-  /**
-   * Of the cgroups holding processes under `user.slice` and `system.slice` (OpenCode's and Vltra's
-   * aside), the one waiting most on memory over the last 10 s, with its pids; absent when none
-   * waited.
-   */
-  readonly busiest: (CgroupPressure & { readonly pids: ReadonlyArray<number> }) | undefined
 }
 
 /** The machine at one moment. Each part absent when its source is (no PSI, no swap file…). */
@@ -77,44 +70,74 @@ export type HostReading = {
   readonly disk: DiskUse | undefined
 }
 
-/** Whose process it is when Vltra knows: OpenCode's server, or this Vltra. */
-export type ProcessRole = 'opencode' | 'vltra'
+/** Whose cgroup it is when Vltra knows: OpenCode's server's, or this Vltra's. */
+export type ScopeRole = 'opencode' | 'vltra'
 
-/** One process: what it costs now. */
-export type ProcessUsage = {
-  readonly pid: number
-  /** Its command name (`/proc/<pid>/stat`'s, a version suffix dropped: `next-server`). */
-  readonly name: string
+/**
+ * One leaf cgroup holding processes (an agent's pnpm command's `run-*.scope`, a service, a Docker
+ * container) at one moment: its counters as the kernel keeps them and the process that stands for
+ * it.
+ */
+export type ScopeReading = {
+  /** Under the cgroup v2 root: `/user.slice/…/app.slice/run-p1-i2.scope`. */
+  readonly path: string
+  readonly role: ScopeRole | undefined
   /**
-   * Its working directory, else its nearest ancestor's when it hides its own (a sandboxed agent
-   * shell's); absent when none is readable (another user's).
+   * Set for a process tree an agent started inside OpenCode's (or Vltra's) cgroup, split out of it
+   * (`<cgroup>#<root pid>`): a command, not the service.
+   */
+  readonly within: ScopeRole | undefined
+  /** CPU time used since it started, microseconds (`cpu.stat` `usage_usec`). */
+  readonly usage: number
+  /** In RAM (`memory.current`, its page cache included), bytes. */
+  readonly memory: number
+  /** Swapped out (`memory.swap.current`), bytes. */
+  readonly swap: number
+  /** Its own tasks' memory stall (`memory.pressure` `some`); absent without PSI. */
+  readonly pressure: PressureWindow | undefined
+  /** How many processes it holds. */
+  readonly pids: number
+  /** The command line of its oldest process with a readable one; empty when none is. */
+  readonly argv: ReadonlyArray<string>
+  /** Its processes' names (`next-server`, `workerd`), most frequent first, at most eight. */
+  readonly names: ReadonlyArray<string>
+  /** Browsers it runs: Chrome processes whose parent is not one (`+ 4 Chromes`). */
+  readonly browsers: number
+  /**
+   * The oldest process's folder, else its nearest ancestor's (a sandboxed agent shell hides its
+   * own); absent when none is readable.
    */
   readonly cwd: string | undefined
-  /** Cores it used lately (CPU seconds per second over the last sample window). */
-  readonly cores: number
-  /** Resident plus swapped-out memory, bytes. */
-  readonly memory: number
-  readonly role: ProcessRole | undefined
+  /** When its oldest process started, epoch ms. */
+  readonly started: number | undefined
+  /**
+   * The OpenCode session whose agent started it (`OPENCODE_SESSION_ID` in the oldest process's
+   * environment, else its nearest ancestor's); absent for anything else, or when hidden.
+   */
+  readonly session: string | undefined
+}
+
+/** Every leaf cgroup under `user.slice` and `system.slice`, read at `at`. */
+export type ScopesReading = {
+  /** Epoch ms. */
+  readonly at: number
+  /** The whole machine's CPU time since boot, microseconds (the root's `cpu.stat`). */
+  readonly usage: number | undefined
+  readonly scopes: ReadonlyArray<ScopeReading>
 }
 
 export type HostOperations = {
   /** The machine's load, memory, pressure and disk; none off Linux (no `/proc/loadavg`). */
   readonly reading: Effect.Effect<Option.Option<HostReading>>
   /**
-   * Every readable process with its CPU over the time since the previous call (or over a short
-   * wait when there is none recent) and its memory. Bounded in count and time; none when `/proc`
-   * cannot be listed or the walk ran out of time.
+   * The leaf cgroups and their counters (bounded in count and time); none without cgroup v2 or when
+   * the walk ran out of time.
    */
-  readonly processes: Effect.Effect<Option.Option<ReadonlyArray<ProcessUsage>>>
-  /**
-   * The given processes (a cgroup's), read as `processes` reads each but without a second sample:
-   * their CPU is averaged over their life. Gone or unreadable ones are left out.
-   */
-  readonly processesOf: (pids: ReadonlyArray<number>) => Effect.Effect<ReadonlyArray<ProcessUsage>>
+  readonly scopes: Effect.Effect<Option.Option<ScopesReading>>
 }
 
 /**
- * The host Vltra, OpenCode and every agent share (Linux `/proc`): how loaded it is, and on request
- * which processes load it. Read-only.
+ * The host Vltra, OpenCode and every agent share (Linux `/proc`, cgroup v2): how loaded it is, and
+ * its cgroups' counters, which the sampler turns into who uses it. Read-only.
  */
 export class Host extends Context.Service<Host, HostOperations>()('@vltra/Host') {}

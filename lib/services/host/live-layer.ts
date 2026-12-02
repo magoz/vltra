@@ -1,69 +1,59 @@
-import { readdir, readFile, readlink, statfs } from 'node:fs/promises'
+import { readdirSync, readFileSync, readlinkSync } from 'node:fs'
+import { readFile, statfs } from 'node:fs/promises'
 import { availableParallelism, homedir, hostname } from 'node:os'
 import path from 'node:path'
-import { Clock, Config, Duration, Effect, Layer, Option, Ref, Semaphore } from 'effect'
+import { Clock, Config, Effect, Layer, Option } from 'effect'
 import {
-  busiestCgroup,
-  coresUsed,
+  agentTrees,
+  browserCount,
   cwdPath,
-  inheritedFolders,
+  isWrapper,
   maxAncestors,
+  oldestFirst,
+  parseBytes,
   parseCgroupPath,
   parseCgroupProcs,
+  parseCmdline,
+  parseCpuUsage,
   parseLoadAverage,
   parseMemInfo,
   parsePressure,
+  parseSessionId,
   parseStat,
   parseStatus,
   parseUptime,
-  processName
+  processName,
+  scopeNames
 } from '@/lib/services/host/proc'
-import type { ProcStat } from '@/lib/services/host/proc'
+import type { ProcStat, ScopeMember } from '@/lib/services/host/proc'
 import { Host } from '@/lib/services/host/service'
 import type {
   CgroupPressure,
   CgroupReading,
   DiskUse,
-  HostOperations,
-  ProcessUsage
+  ScopeReading,
+  ScopeRole,
+  ScopesReading
 } from '@/lib/services/host/service'
 import { serviceFilePath } from '@/lib/services/opencode/config'
 import { servicePid } from '@/lib/services/opencode/mapping'
 import { launcherRoots } from '@/lib/services/repos/git'
 
-// Linux `/proc` (the summary: `loadavg`, `uptime`, `meminfo`, `pressure/*`, OpenCode's and
-// Vltra's `<pid>/cgroup`; the heaviest: `<pid>/stat`, `status`, `cwd`, OpenCode's `cmdline`), the
-// cgroup v2 tree (`memory.pressure`, `cgroup.procs`) and `statfs` of the launcher roots.
+// Linux `/proc` (`loadavg`, `uptime`, `meminfo`, `pressure/*`; per process `stat`, `cmdline`, `cwd`,
+// `cgroup`), the cgroup v2 tree (`cpu.stat`, `memory.current`, `memory.swap.current`,
+// `memory.pressure`, `cgroup.procs`) and `statfs` of the launcher roots.
 
 /**
- * Clock ticks per second of `/proc/<pid>/stat`'s CPU times. Node cannot ask `sysconf`; every
- * Linux build Vltra runs on (x86-64, arm64) uses 100.
+ * Clock ticks per second of `/proc/<pid>/stat`'s times. Node cannot ask `sysconf`; every Linux
+ * build Vltra runs on (x86-64, arm64) uses 100.
  */
 const clockTick = 100
 
-/** More processes than this are not looked at: a fork bomb must not stall the request. */
-const maxProcesses = 4096
-
-/** Processes read at once. */
-const concurrency = 64
-
-/** The whole walk gives up after this (a stuck `/proc` read, a huge machine). */
-const walkTimeout = Duration.seconds(5)
-
-/** Without a sample this recent to compare with, the walk samples twice this far apart. */
-const sampleGap = 500
-
-/** A previous sample older than this says little about now; take a fresh pair. */
-const sampleMaxAge = 60_000
-
-/** Asked again this soon (the desktop and phone panel together), the last answer stands. */
-const reuseWithin = 1000
-
-/** The cgroup subtrees searched for the one waiting most on memory: users' and services'. */
+/** The cgroup subtrees walked: users' (agents' commands, services) and the system's (Docker). */
 const cgroupTrees = ['user.slice', 'system.slice']
 
 /**
- * How many levels under the root the search goes: an agent's pnpm scope is 5 down
+ * How many levels under the root the walk goes: an agent's pnpm scope is 5 down
  * (`/user.slice/user-1000.slice/user@1000.service/app.slice/run-….scope`).
  */
 const cgroupDepth = 6
@@ -74,19 +64,14 @@ const maxCgroups = 1024
 /** A cgroup's processes looked at, at most. */
 const maxCgroupPids = 256
 
+/** Processes tried, oldest first, for a readable command line. */
+const commandTries = 4
+
 /** Processes come and go mid-read, and others' are unreadable: any failure is `fallback`. */
 const read = <A>(attempt: () => Promise<A>, fallback: A) =>
   Effect.promise(() => attempt().catch(() => fallback))
 
 const text = (file: string) => read(() => readFile(file, 'utf8'), undefined)
-
-/** CPU ticks per process at one moment; `start` tells a reused pid apart. */
-type Sample = {
-  readonly at: number
-  readonly ticks: ReadonlyMap<number, { readonly ticks: number; readonly start: number }>
-}
-
-type Answer = { readonly at: number; readonly processes: ReadonlyArray<ProcessUsage> }
 
 export type HostOptions = {
   /** `/proc`; tests point it at a sample tree. */
@@ -114,14 +99,423 @@ const diskUse = (directory: string) =>
     undefined
   )
 
+/** A file's text, or undefined (gone, unreadable, another user's). Synchronous: see `readScopes`. */
+const textNow = (file: string): string | undefined => {
+  try {
+    return readFileSync(file, 'utf8')
+  } catch {
+    return undefined
+  }
+}
+
+const folderNow = (proc: string, pid: number): string | undefined => {
+  try {
+    return cwdPath(readlinkSync(path.join(proc, String(pid), 'cwd')))
+  } catch {
+    return undefined
+  }
+}
+
+const statNow = (proc: string, pid: number): ProcStat | undefined => {
+  const content = textNow(path.join(proc, String(pid), 'stat'))
+
+  return content === undefined ? undefined : parseStat(content)
+}
+
+/**
+ * The cgroups without children under `cgroupTrees` (cgroup v2 keeps processes in those), down to
+ * `cgroupDepth`, a level at a time; at most `maxCgroups`.
+ */
+const leafCgroups = (root: string): ReadonlyArray<string> => {
+  const leaves: Array<string> = []
+  let level: ReadonlyArray<string> = cgroupTrees.map(name => `/${name}`)
+
+  for (let depth = 1; level.length > 0 && leaves.length < maxCgroups; depth += 1) {
+    const next: Array<string> = []
+
+    for (const group of level) {
+      let children: ReadonlyArray<string> = []
+
+      try {
+        children = readdirSync(path.join(root, group), { withFileTypes: true })
+          .filter(entry => entry.isDirectory())
+          .map(entry => `${group}/${entry.name}`)
+      } catch {
+        children = []
+      }
+
+      if (children.length === 0 || depth === cgroupDepth) leaves.push(group)
+      else next.push(...children)
+    }
+
+    level = next.slice(0, Math.max(0, maxCgroups - leaves.length))
+  }
+
+  return leaves.slice(0, maxCgroups)
+}
+
+/**
+ * The folder of `pid` or of its nearest ancestor with a readable one: a sandboxed agent shell's
+ * command hides its folder down to the scope's first process; the shell outside it has it. Not past
+ * a service manager (`systemd`): an orphan reparented to it says nothing of its folder.
+ */
+const ancestorFolder = (proc: string, pid: number): string | undefined => {
+  let current: number | undefined = pid
+
+  for (let step = 0; current !== undefined && current > 1 && step < maxAncestors; step += 1) {
+    const item = statNow(proc, current)
+
+    if (item === undefined || item.comm === 'systemd') return undefined
+
+    const found = folderNow(proc, current)
+
+    if (found !== undefined) return found
+
+    current = item.ppid
+  }
+
+  return undefined
+}
+
+/**
+ * The OpenCode session in the environment of `pid` or of its nearest ancestor with a readable one
+ * (a sandboxed command hides its own); not past a service manager (`systemd`).
+ */
+const ancestorSession = (proc: string, pid: number): string | undefined => {
+  let current: number | undefined = pid
+
+  for (let step = 0; current !== undefined && current > 1 && step < maxAncestors; step += 1) {
+    const environ = textNow(path.join(proc, String(current), 'environ'))
+
+    if (environ !== undefined) return parseSessionId(environ)
+
+    const item = statNow(proc, current)
+
+    if (item === undefined || item.comm === 'systemd') return undefined
+
+    current = item.ppid
+  }
+
+  return undefined
+}
+
+/** The first of `members` (oldest first) with a readable command line, and that one. */
+const representative = (proc: string, members: ReadonlyArray<ScopeMember>) => {
+  for (const member of members.slice(0, commandTries)) {
+    const content = textNow(path.join(proc, String(member.pid), 'cmdline'))
+    const argv = content === undefined ? [] : parseCmdline(content)
+
+    if (argv.length > 0) return { member, argv }
+  }
+
+  return undefined
+}
+
+/**
+ * What the walk remembers between readings: each process's census fields (a pid seen 10 s ago is
+ * the same process: pids wrap after millions), and each cgroup's representative command line and
+ * folder by its pid. Only new processes are read in full.
+ */
+type WalkMemory = {
+  readonly members: Map<number, ScopeMember>
+  readonly places: Map<string, Place>
+  /** CPU ticks of the processes in split cgroups (`splitScope`), by pid. */
+  readonly ticks: Map<number, { readonly start: number; readonly ticks: number }>
+  /** The CPU time each split part has used since the walk first saw it, µs: its counter. */
+  readonly usage: Map<string, number>
+  /** Seconds since boot at that walk; a process started after it is new since. */
+  readonly uptime: Array<number>
+}
+
+const emptyMemory = (): WalkMemory => ({
+  members: new Map(),
+  places: new Map(),
+  ticks: new Map(),
+  usage: new Map(),
+  uptime: []
+})
+
+/** What stands for a cgroup: its oldest process's command line, folder and OpenCode session. */
+type Place = {
+  readonly argv: ReadonlyArray<string>
+  readonly cwd: string | undefined
+  readonly session: string | undefined
+}
+
+/**
+ * OpenCode's (or Vltra's) cgroup split into the service and the process trees agents started in it
+ * (`agentTrees`; an orphan's tree only with an agent's session in its environment): each tree a
+ * scope of its own (`<cgroup>#<root pid>`, `within` the role), its command the oldest non-wrapper
+ * process's (`bash loop.sh`), its folder and session from there (up its ancestors), its CPU the sum
+ * of its processes' `stat` ticks since the last walk, its memory their `status` RSS and swap; the
+ * service keeps the rest (the cgroup's memory less the trees'). The parts' CPU counters accumulate
+ * per-process deltas, so they only grow as `scopeCores` expects.
+ */
+const splitScope = (
+  options: Pick<HostOptions, 'proc' | 'cgroup'>,
+  memo: WalkMemory,
+  seen: WalkMemory,
+  whole: ScopeReading,
+  pids: ReadonlyArray<number>,
+  uptime: number,
+  at: number
+): ReadonlyArray<ScopeReading> => {
+  const stats = pids.slice(0, maxCgroupPids).flatMap(pid => {
+    const item = statNow(options.proc, pid)
+
+    return item === undefined || item.state === 'Z' ? [] : [item]
+  })
+
+  const [before] = memo.uptime
+
+  /** CPU µs since the last walk: a process new since then counts whole, one unseen before as 0. */
+  const delta = (item: ProcStat) => {
+    const previous = memo.ticks.get(item.pid)
+
+    seen.ticks.set(item.pid, { start: item.start, ticks: item.ticks })
+
+    const ticks =
+      previous !== undefined && previous.start === item.start
+        ? Math.max(0, item.ticks - previous.ticks)
+        : before !== undefined && item.start / clockTick >= before
+          ? item.ticks
+          : 0
+
+    return (ticks * 1e6) / clockTick
+  }
+
+  const members = stats.map(item => ({
+    pid: item.pid,
+    ppid: item.ppid,
+    start: item.start,
+    name: processName(item.comm),
+    usage: delta(item)
+  }))
+
+  const counter = (key: string, used: number) => {
+    const total = (memo.usage.get(key) ?? 0) + used
+
+    seen.usage.set(key, total)
+
+    return total
+  }
+
+  const usageOf = (tree: ReadonlyArray<{ readonly usage: number }>) =>
+    tree.reduce((sum, member) => sum + member.usage, 0)
+
+  const [server] = oldestFirst(members)
+
+  const trees: ReadonlyMap<number, ReadonlyArray<(typeof members)[number]>> = server === undefined
+    ? new Map()
+    : agentTrees(members, server.pid)
+
+  const split = Array.from(trees, ([root, tree]) => {
+    const key = `${whole.path}#${root}`
+    const working = oldestFirst(tree.filter(member => !isWrapper(member.name)))
+    const found = representative(options.proc, working)
+    const first = found?.member ?? working[0] ?? tree[0]
+
+    const memory = tree.reduce(
+      (sum, member) => {
+        const status = textNow(path.join(options.proc, String(member.pid), 'status'))
+        const used = status === undefined ? { rss: 0, swap: 0 } : parseStatus(status)
+
+        return { rss: sum.rss + used.rss, swap: sum.swap + used.swap }
+      },
+      { rss: 0, swap: 0 }
+    )
+
+    const rootMember = tree.find(member => member.pid === root)
+
+    const reading: ScopeReading = {
+      path: key,
+      role: undefined,
+      within: whole.role,
+      usage: counter(key, usageOf(tree)),
+      memory: memory.rss,
+      swap: memory.swap,
+      pressure: undefined,
+      pids: tree.length,
+      argv: found?.argv ?? [],
+      names: scopeNames(tree),
+      browsers: browserCount(tree),
+      cwd:
+        first === undefined
+          ? undefined
+          : (folderNow(options.proc, first.pid) ?? ancestorFolder(options.proc, first.ppid)),
+      started:
+        rootMember === undefined
+          ? undefined
+          : Math.round(at - (uptime - rootMember.start / clockTick) * 1000),
+      session: first === undefined ? undefined : ancestorSession(options.proc, first.pid)
+    }
+
+    return { tree, reading, orphan: rootMember?.ppid !== server?.pid }
+  })
+
+  // An orphan nobody's session claims (a Chrome helper of OpenCode's browser) stays OpenCode's.
+  const kept = split.filter(part => !part.orphan || part.reading.session !== undefined)
+  const parts = kept.map(part => part.reading)
+
+  const inTrees = new Set(kept.flatMap(part => part.tree.map(item => item.pid)))
+  const rest = members.filter(member => !inTrees.has(member.pid))
+
+  const service: ScopeReading = {
+    ...whole,
+    usage: counter(whole.path, usageOf(rest)),
+    memory: Math.max(0, whole.memory - parts.reduce((sum, part) => sum + part.memory, 0)),
+    swap: Math.max(0, whole.swap - parts.reduce((sum, part) => sum + part.swap, 0)),
+    pids: rest.length,
+    names: scopeNames(rest),
+    browsers: browserCount(rest)
+  }
+
+  return [service, ...parts]
+}
+
+/** One leaf: none when it holds no process (or went away). */
+const readScope = (
+  options: Pick<HostOptions, 'proc' | 'cgroup'>,
+  memo: WalkMemory,
+  seen: WalkMemory,
+  group: string,
+  roles: ReadonlyMap<string, ScopeRole>,
+  uptime: number,
+  at: number
+): ReadonlyArray<ScopeReading> => {
+  const file = (name: string) => textNow(path.join(options.cgroup, group, name))
+  const procs = file('cgroup.procs')
+  const pids = procs === undefined ? [] : parseCgroupProcs(procs)
+
+  if (pids.length === 0) return []
+
+  const cpu = file('cpu.stat')
+  const memory = file('memory.current')
+  const swap = file('memory.swap.current')
+  const pressure = file('memory.pressure')
+
+  const members = pids.slice(0, maxCgroupPids).flatMap((pid): ReadonlyArray<ScopeMember> => {
+    const known = memo.members.get(pid)
+
+    if (known !== undefined) {
+      seen.members.set(pid, known)
+
+      return [known]
+    }
+
+    const item = statNow(options.proc, pid)
+
+    if (item === undefined || item.state === 'Z') return []
+
+    const member = {
+      pid: item.pid,
+      ppid: item.ppid,
+      start: item.start,
+      name: processName(item.comm)
+    }
+
+    seen.members.set(pid, member)
+
+    return [member]
+  })
+
+  const oldest = oldestFirst(members)
+
+  const remembered =
+    oldest[0] === undefined ? undefined : memo.places.get(`${group}:${oldest[0].pid}`)
+
+  const found = remembered === undefined ? representative(options.proc, oldest) : undefined
+  const first = found?.member ?? oldest[0]
+
+  const cwd =
+    remembered !== undefined
+      ? remembered.cwd
+      : first === undefined
+        ? undefined
+        : (folderNow(options.proc, first.pid) ??
+          (first.ppid > 1 ? ancestorFolder(options.proc, first.ppid) : undefined))
+
+  const argv = remembered?.argv ?? found?.argv ?? []
+
+  const session =
+    remembered !== undefined
+      ? remembered.session
+      : first === undefined
+        ? undefined
+        : ancestorSession(options.proc, first.pid)
+
+  if (oldest[0] !== undefined) {
+    seen.places.set(`${group}:${oldest[0].pid}`, { argv, cwd, session })
+  }
+
+  const reading: ScopeReading = {
+    path: group,
+    role: roles.get(group),
+    within: undefined,
+    usage: (cpu === undefined ? undefined : parseCpuUsage(cpu)) ?? 0,
+    memory: (memory === undefined ? undefined : parseBytes(memory)) ?? 0,
+    swap: (swap === undefined ? undefined : parseBytes(swap)) ?? 0,
+    pressure: pressure === undefined ? undefined : parsePressure(pressure)?.some,
+    pids: pids.length,
+    argv,
+    names: scopeNames(members),
+    browsers: browserCount(members),
+    cwd,
+    started:
+      first === undefined ? undefined : Math.round(at - (uptime - first.start / clockTick) * 1000),
+    session
+  }
+
+  return reading.role === undefined
+    ? [reading]
+    : splitScope(options, memo, seen, reading, pids, uptime, at)
+}
+
+/**
+ * Every leaf cgroup under `user.slice` and `system.slice` with its counters and the process that
+ * stands for it. Synchronous on purpose: a few hundred small reads of kernel files (procfs, cgroupfs
+ * answer from memory) take a few ms this way, against 100+ ms through the promise API's thread
+ * pool; bounded by `maxCgroups` and `maxCgroupPids`. None without a cgroup v2 tree.
+ */
+const readScopes = (
+  options: Pick<HostOptions, 'proc' | 'cgroup'>,
+  memo: WalkMemory,
+  roles: ReadonlyMap<string, ScopeRole>,
+  at: number
+): Option.Option<ScopesReading> => {
+  const seen = emptyMemory()
+
+  const uptimeText = textNow(path.join(options.proc, 'uptime'))
+  const uptime = (uptimeText === undefined ? undefined : parseUptime(uptimeText)) ?? 0
+  const rootCpu = textNow(path.join(options.cgroup, 'cpu.stat'))
+  const usage = rootCpu === undefined ? undefined : parseCpuUsage(rootCpu)
+
+  const scopes = leafCgroups(options.cgroup).flatMap(group =>
+    readScope(options, memo, seen, group, roles, uptime, at)
+  )
+
+  // Only what is still there is remembered.
+  memo.members.clear()
+  memo.places.clear()
+  memo.ticks.clear()
+  memo.usage.clear()
+  seen.members.forEach((member, pid) => memo.members.set(pid, member))
+  seen.places.forEach((place, key) => memo.places.set(key, place))
+  seen.ticks.forEach((ticks, pid) => memo.ticks.set(pid, ticks))
+  seen.usage.forEach((used, key) => memo.usage.set(key, used))
+  memo.uptime.splice(0, memo.uptime.length, uptime)
+
+  // No tree at all (no cgroup v2 here).
+  if (scopes.length === 0 && usage === undefined) return Option.none()
+
+  return Option.some({ at, usage, scopes })
+}
+
 export const makeHost = (options: HostOptions) =>
   Effect.gen(function* () {
     const proc = (...parts: ReadonlyArray<string>) => path.join(options.proc, ...parts)
-    const previous = yield* Ref.make<Sample | undefined>(undefined)
-    const last = yield* Ref.make<Answer | undefined>(undefined)
-    const walking = yield* Semaphore.make(1)
-
     const cgroupFile = (group: string, file: string) => path.join(options.cgroup, group, file)
+    const memo = emptyMemory()
 
     const cgroupPressure = (group: string) =>
       Effect.map(text(cgroupFile(group, 'memory.pressure')), content => {
@@ -133,85 +527,32 @@ export const makeHost = (options: HostOptions) =>
         return pressure
       })
 
-    /** The memory pressure of `pid`'s cgroup. */
+    /** The cgroup of `pid`. */
+    const cgroupOf = (pid: number | undefined) =>
+      pid === undefined
+        ? Effect.succeed(undefined)
+        : Effect.map(text(proc(String(pid), 'cgroup')), content =>
+            content === undefined ? undefined : parseCgroupPath(content)
+          )
+
     const pressureOf = (pid: number | undefined) =>
-      Effect.gen(function* () {
-        if (pid === undefined) return undefined
-
-        const content = yield* text(proc(String(pid), 'cgroup'))
-        const group = content === undefined ? undefined : parseCgroupPath(content)
-
-        return group === undefined ? undefined : yield* cgroupPressure(group)
-      })
+      Effect.flatMap(cgroupOf(pid), group =>
+        group === undefined ? Effect.succeed(undefined) : cgroupPressure(group)
+      )
 
     const openCodePid = Effect.map(text(options.serviceFile), content =>
       content === undefined ? undefined : servicePid(content)
     )
 
-    const subgroups = (group: string) =>
-      read(
-        () =>
-          readdir(path.join(options.cgroup, group), { withFileTypes: true }).then(entries =>
-            entries.filter(entry => entry.isDirectory()).map(entry => `${group}/${entry.name}`)
-          ),
-        []
-      )
-
-    /**
-     * The cgroups without children under `cgroupTrees` (cgroup v2 keeps processes in those), down
-     * to `cgroupDepth`, a level at a time; at most `maxCgroups`.
-     */
-    const leafCgroups = Effect.gen(function* () {
-      const leaves: Array<string> = []
-      let level: ReadonlyArray<string> = cgroupTrees.map(name => `/${name}`)
-
-      for (let depth = 1; level.length > 0 && leaves.length < maxCgroups; depth += 1) {
-        const listed = yield* Effect.forEach(
-          level,
-          group => Effect.map(subgroups(group), children => ({ group, children })),
-          { concurrency }
-        )
-
-        const next: Array<string> = []
-
-        for (const { group, children } of listed) {
-          if (children.length === 0 || depth === cgroupDepth) leaves.push(group)
-          else next.push(...children)
-        }
-
-        level = next.slice(0, Math.max(0, maxCgroups - leaves.length))
-      }
-
-      return leaves.slice(0, maxCgroups)
-    })
-
     const cgroups = Effect.gen(function* () {
-      const [opencode, vltra, leaves] = yield* Effect.all(
-        [Effect.flatMap(openCodePid, pressureOf), pressureOf(options.self), leafCgroups],
+      const [opencode, vltra] = yield* Effect.all(
+        [Effect.flatMap(openCodePid, pressureOf), pressureOf(options.self)],
         { concurrency: 'unbounded' }
       )
 
-      const pressures = (yield* Effect.forEach(leaves, cgroupPressure, { concurrency })).filter(
-        item => item !== undefined
-      )
+      if (opencode === undefined && vltra === undefined) return undefined
 
-      const owners = new Set([opencode?.path, vltra?.path].filter(item => item !== undefined))
-      const top = busiestCgroup(pressures, owners)
-
-      const procs =
-        top === undefined ? undefined : yield* text(cgroupFile(top.path, 'cgroup.procs'))
-
-      const busiest =
-        top === undefined
-          ? undefined
-          : {
-              ...top,
-              pids: (procs === undefined ? [] : parseCgroupProcs(procs)).slice(0, maxCgroupPids)
-            }
-
-      if (opencode === undefined && vltra === undefined && busiest === undefined) return undefined
-
-      const reading: CgroupReading = { opencode, vltra, busiest }
+      const reading: CgroupReading = { opencode, vltra }
 
       return reading
     })
@@ -247,224 +588,34 @@ export const makeHost = (options: HostOptions) =>
       })
     })
 
-    const pids = read(
-      () =>
-        readdir(options.proc).then(names =>
-          names
-            .filter(name => /^\d+$/.test(name))
-            .toSorted((left, right) => Number(left) - Number(right))
-            .slice(0, maxProcesses)
-        ),
-      undefined
-    )
-
-    const stat = (pid: string) =>
-      Effect.map(text(proc(pid, 'stat')), content =>
-        content === undefined ? undefined : parseStat(content)
+    const scopes = Effect.gen(function* () {
+      const [opencode, vltra] = yield* Effect.all(
+        [Effect.flatMap(openCodePid, cgroupOf), cgroupOf(options.self)],
+        { concurrency: 'unbounded' }
       )
-
-    const ticksOf = (stats: ReadonlyArray<ProcStat | undefined>, at: number): Sample => ({
-      at,
-      ticks: new Map(
-        stats.flatMap(item =>
-          item === undefined ? [] : [[item.pid, { ticks: item.ticks, start: item.start }] as const]
-        )
-      )
-    })
-
-    /** Whether the process is OpenCode's server (`opencode serve`), not a TUI or `run`. */
-    const isOpenCodeServer = (pid: string) =>
-      Effect.map(text(proc(pid, 'cmdline')), argv => argv?.split('\0')[1] === 'serve')
-
-    const usage = (item: ProcStat, before: Sample, at: number, uptime: number) =>
-      Effect.gen(function* () {
-        const pid = String(item.pid)
-        const name = processName(item.comm)
-
-        const [status, link, server] = yield* Effect.all(
-          [
-            text(proc(pid, 'status')),
-            read(() => readlink(proc(pid, 'cwd')), undefined),
-            name === 'opencode' ? isOpenCodeServer(pid) : Effect.succeed(false)
-          ],
-          { concurrency: 'unbounded' }
-        )
-
-        // Gone since its stat was read: nothing to show.
-        if (status === undefined) return undefined
-
-        const memory = parseStatus(status)
-        const earlier = before.ticks.get(item.pid)
-
-        // Not in the previous sample (started since): its average over its life, at least half a
-        // second of it, so a process a tick old does not read as a whole core.
-        const cores =
-          earlier !== undefined && earlier.start === item.start
-            ? coresUsed({
-                before: earlier.ticks,
-                after: item.ticks,
-                seconds: (at - before.at) / 1000,
-                tick: clockTick
-              })
-            : coresUsed({
-                before: 0,
-                after: item.ticks,
-                seconds: Math.max(sampleGap / 1000, uptime - item.start / clockTick),
-                tick: clockTick
-              })
-
-        const usage: ProcessUsage & { readonly ppid: number } = {
-          pid: item.pid,
-          ppid: item.ppid,
-          name,
-          cwd: link === undefined ? undefined : cwdPath(link),
-          cores,
-          memory: memory.rss + memory.swap,
-          role: item.pid === options.self ? 'vltra' : server ? 'opencode' : undefined
-        }
-
-        return usage
-      })
-
-    /** Each live process read (zombies have exited: their CPU spent, their memory freed). */
-    const usages = (stats: ReadonlyArray<ProcStat | undefined>, before: Sample, at: number) =>
-      Effect.gen(function* () {
-        const uptimeText = yield* text(proc('uptime'))
-        const uptime = (uptimeText === undefined ? undefined : parseUptime(uptimeText)) ?? 0
-
-        const live = stats.filter(
-          (item): item is ProcStat => item !== undefined && item.state !== 'Z'
-        )
-
-        const walked = (yield* Effect.forEach(live, item => usage(item, before, at, uptime), {
-          concurrency
-        })).filter(item => item !== undefined)
-
-        const folders = inheritedFolders(walked)
-
-        return walked.map(({ ppid: _parent, ...item }): ProcessUsage => ({
-          ...item,
-          cwd: folders.get(item.pid)
-        }))
-      })
-
-    const walk = Effect.gen(function* () {
-      const listed = yield* pids
-
-      if (listed === undefined) return Option.none()
-
-      const recent = yield* Ref.get(previous)
-      const started = yield* Clock.currentTimeMillis
-
-      // Without a recent sample, take one now and compare with another a moment later.
-      const before =
-        recent !== undefined && started - recent.at <= sampleMaxAge
-          ? recent
-          : yield* Effect.gen(function* () {
-              const sample = ticksOf(
-                yield* Effect.forEach(listed, stat, { concurrency }),
-                yield* Clock.currentTimeMillis
-              )
-
-              yield* Effect.sleep(Duration.millis(sampleGap))
-
-              return sample
-            })
 
       const at = yield* Clock.currentTimeMillis
-      const stats = yield* Effect.forEach(listed, stat, { concurrency })
 
-      yield* Ref.set(previous, ticksOf(stats, at))
+      // Vltra last: run by hand, it may share a cgroup with nothing of OpenCode's.
+      const roles = new Map<string, ScopeRole>(
+        [
+          ...(opencode === undefined ? [] : [[opencode, 'opencode'] as const]),
+          ...(vltra === undefined ? [] : [[vltra, 'vltra'] as const])
+        ].filter(([group]) => group !== '/')
+      )
 
-      const processes = yield* usages(stats, before, at)
-
-      yield* Ref.set(last, { at, processes })
-
-      return Option.some(processes)
+      return yield* Effect.sync(() => readScopes(options, memo, roles, at))
     })
 
-    const processes = walking.withPermits(1)(
-      Effect.gen(function* () {
-        const answer = yield* Ref.get(last)
-        const now = yield* Clock.currentTimeMillis
-
-        if (answer !== undefined && now - answer.at < reuseWithin) {
-          return Option.some(answer.processes)
-        }
-
-        return yield* walk.pipe(
-          Effect.timeoutOrElse({ duration: walkTimeout, orElse: () => Effect.succeedNone })
-        )
-      })
-    )
-
-    /** The folder of `pid` or of its nearest ancestor with a readable one. */
-    const ancestorFolder = (pid: number | undefined) =>
-      Effect.gen(function* () {
-        let current = pid
-
-        for (let step = 0; current !== undefined && current > 1 && step < maxAncestors; step += 1) {
-          const link = yield* read(() => readlink(proc(String(current), 'cwd')), undefined)
-
-          if (link !== undefined) return cwdPath(link)
-
-          current = (yield* stat(String(current)))?.ppid
-        }
-
-        return undefined
-      })
-
-    const processesOf: HostOperations['processesOf'] = pids =>
-      Effect.gen(function* () {
-        const at = yield* Clock.currentTimeMillis
-
-        const stats = yield* Effect.forEach(pids.slice(0, maxCgroupPids).map(String), stat, {
-          concurrency
-        })
-
-        // No earlier sample: each one's CPU over its life.
-        const members = yield* usages(stats, { at, ticks: new Map() }, at)
-
-        const parents = new Map(
-          stats.flatMap(item => (item === undefined ? [] : [[item.pid, item.ppid] as const]))
-        )
-
-        // A sandboxed agent shell's command hides its folder all the way to the scope's first
-        // process: that one's nearest ancestor outside the cgroup (the shell, in OpenCode's) has it.
-        const outside = yield* Effect.forEach(
-          members.filter(
-            item => item.cwd === undefined && !parents.has(parents.get(item.pid) ?? 0)
-          ),
-          item =>
-            Effect.map(
-              ancestorFolder(parents.get(item.pid)),
-              (cwd): [number, string | undefined] => [item.pid, cwd]
-            ),
-          { concurrency }
-        )
-
-        const found = new Map(outside)
-
-        const folders = inheritedFolders(
-          members.map(item => ({
-            pid: item.pid,
-            ppid: parents.get(item.pid) ?? 0,
-            cwd: item.cwd ?? found.get(item.pid)
-          }))
-        )
-
-        return members.map(item => ({ ...item, cwd: folders.get(item.pid) }))
-      })
-
-    return Host.of({ reading, processes, processesOf })
+    return Host.of({ reading, scopes })
   })
 
 const HomeDirectory = Config.string('HOME').pipe(Config.withDefault(homedir()))
 
 /**
  * The live machine: `/proc`, `/sys/fs/cgroup`, OpenCode's service file (`OPENCODE_SERVICE_FILE`,
- * else `$XDG_STATE_HOME/opencode/service.json`), the first launcher root's filesystem (`VLTRA_LAUNCHER_ROOTS`, as the
- * launcher reads it), `os.availableParallelism` cores.
+ * else `$XDG_STATE_HOME/opencode/service.json`), the first launcher root's filesystem
+ * (`VLTRA_LAUNCHER_ROOTS`, as the launcher reads it), `os.availableParallelism` cores.
  */
 export const HostLive = Layer.effect(
   Host,

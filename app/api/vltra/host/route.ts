@@ -8,7 +8,7 @@ const encodeSummary = Schema.encodeEffect(HostSummary)
 
 const noStore = { 'cache-control': 'no-store' }
 
-/** The host's load, memory, pressure and disk (the header's `CPU 41% · RAM 38%`). */
+/** The host's load, memory, pressure and disk (the header's `CPU 41% · RAM 38%`), its last hour. */
 export async function GET() {
   // Reads `/proc` at request time.
   await connection()

@@ -67,7 +67,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Retired checkouts' test DBs      | `lib/data/vltra/test-databases.ts`, `lib/services/docker/`        | `test:pg` containers by label; `docker` CLI; fake in tests |
 | Branch clean-up (leftovers)      | `lib/data/vltra/branch-cleanup.ts`, `Repos.branches`              | On GitHub vs only here; deletes checked on the server      |
 | Subscription usage (header)      | `lib/services/usage/`, `lib/data/vltra/usage.ts`                  | Reads `usage`'s `/api/usage`; one pool per provider        |
-| Host load (header, phone meter)  | `lib/services/host/`, `lib/data/vltra/host.ts`                    | `/proc`; `host-load.tsx`; `/api/vltra/host`, `/heaviest`   |
+| Host load (header, phone meter)  | `lib/services/host/`, `lib/data/vltra/host*.ts`                   | Sampler, who, hour; `host-panel.tsx`; `/host`, `/usage`    |
 | Test doubles                     | `lib/**/testing/`                                                 | Fake OpenCode / Repos layers, throwaway `opencode serve`   |
 | Conventions                      | `patterns/`                                                       | Effect, TypeScript, testing, long-lived watcher, OpenCode  |
 
@@ -156,41 +156,79 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   are `meter-cells.tsx` (`Cells`, `labelClass`).
 - Host load (desktop header, after the usage line and a hairline, `HostLoad` in `host-load.tsx`;
   kept under 84rem, where two short figures still fit beside the count line): the machine
-  Vltra, OpenCode and the agents share (`lib/services/host/`, `Host`: Linux `/proc` and `statfs`
-  of the first launcher root; pure parsers in `proc.ts`; `makeFakeHost` in `testing/`), projected
-  by `host.ts` into `GET /api/vltra/host` (`503` off Linux: nothing shows), polled by `use-host.ts`
-  every 10 s while the page shows and shared (`HostContext`, `useHostSummary`). The line reads
-  `CPU 41% · RAM 38%`: CPU is the 1-minute load over the cores, red once it reaches them
-  (`cpuOverloaded`); the memory figure is RAM in use, or swap in red while what the owner uses
-  stalls on memory (`memoryStalled`: OpenCode's or Vltra's cgroup PSI memory `some` avg60 ≥ 5%,
-  `memoryStallLimit` in `lib/data/vltra/host-limits.ts`; RAM in red without swap; without their
-  cgroups, the system-wide PSI). Red never means only that the machine stalls: agents' pnpm
-  commands run in `systemd-run --user --scope` cgroups of their own (`app.slice/run-*.scope`), so
-  one hungry job (model checkers) can stall the machine alone. `Host.reading`'s `cgroups`
-  (`/sys/fs/cgroup`): OpenCode's (`/proc/<pid>/cgroup` of the pid in its `service.json`,
-  `serviceFilePath`) and Vltra's own (`process.pid`), and the leaf cgroup under `user.slice` /
-  `system.slice` (6 levels, 1024 at most) with the highest memory `some` avg10 besides those two
-  (`busiestCgroup`), with its pids; past the limit `loadHostSummary` names it
-  (`Host.processesOf`, `heaviestByMemory`: `everystate ×4`) and places it (`Repos.inspect` up its
-  folder: repo · branch), `HostSummary.memoryWaits`. Hover or focus opens the panel (the same
-  `Tooltip` as `UsagePoolDetail`): the hostname, uptime and cores; CPU, RAM, swap and disk as ten
-  cells with % and absolute values (`HostResources`), the load averages and CPU stall under CPU,
-  under swap `stallNote`: red `OpenCode waits on memory 7% of the time` (+ the other cgroup), or
-  muted `everystate ×4 (o-o · <branch>) waits on memory 16% of the time; OpenCode unaffected`,
-  none without a stall; then `HeaviestList`, from
-  `GET /api/vltra/host/heaviest` (`useHeaviest`: when it opens, every 5 s while open, dropped on
-  close): five groups (one program in one folder, `workerd ×2`) ranked by their larger share of
-  the machine, cores of all or memory (RSS + swap) of RAM (`machineShare`), each its name, cores
-  and memory over where it runs: `repo · branch · <session title>` (linked: opens it in Agents),
-  `OpenCode itself` (`opencode serve`), `Vltra itself` (this pid), a folder, or another user's.
-  The walk (`Host.processes`) reads every pid's `stat`, `status` and `cwd` (a hidden `cwd` takes
-  its nearest ancestor's), CPU from the previous walk's ticks (else two samples 500 ms apart),
-  skips zombies, caps at 4096 pids and 5 s, and answers a second ask within 1 s from the last
-  walk; checkouts come from `Repos.list`, sessions from the store (`sessionIn`: a working one
-  there, else the latest). Formatting in `host-view.ts`. Phone: a fourth column in
-  `UsageMeters`, `CPU`, its % and ten cells; while OpenCode or Vltra stall (`memoryStalled`) the
-  figure is the swap one in red (`79% swap`; the cells stay the CPU's); a tap opens its own sheet (the hostname,
-  `HostResources`, `HeaviestList`; a session link closes it).
+  Vltra, OpenCode and the agents share (`lib/services/host/`, `Host`: Linux `/proc`, the cgroup v2
+  tree and `statfs` of the first launcher root; pure parsers in `proc.ts`; `makeFakeHost` in
+  `testing/`), projected by `host.ts` into `GET /api/vltra/host` (`503` off Linux: nothing shows),
+  polled by `use-host.ts` every 10 s while the page shows and shared (`HostContext`,
+  `useHostSummary`). The line reads `CPU 41% · RAM 38%`: CPU is the 1-minute load over the cores,
+  red once it reaches them (`cpuOverloaded`); the memory figure is RAM in use, or swap in red while
+  what the owner uses stalls on memory (`memoryStalled`: OpenCode's or Vltra's cgroup PSI memory
+  `some` avg60 ≥ 5%, `memoryStallLimit` in `lib/data/vltra/host-limits.ts`; RAM in red without
+  swap; without their cgroups, the system-wide PSI). Red never means only that the machine
+  stalls: one hungry job can stall it alone.
+  **Who uses it** (DESIGN.md "Host"): the dotfiles pnpm shim runs every pnpm command in a
+  `systemd-run --user --scope` of its own (`app.slice/run-*.scope`), so a leaf cgroup is one
+  command. The **sampler** (`host-sampler.ts`, `HostSampler`, forked in the runtime from boot like
+  the notifier; at once, 1 s later, then every 10 s) reads `Host.scopes`: each leaf cgroup under
+  `user.slice` / `system.slice` (6 levels, 1024 at most, 256 pids each): `cpu.stat` `usage_usec`,
+  `memory.current`, `memory.swap.current`, `memory.pressure`, `cgroup.procs`; its oldest process
+  with a readable `cmdline` stands for it (argv, folder: a hidden `cwd` takes its nearest
+  ancestor's, never past `systemd`; start → age; the session that ran it, `OPENCODE_SESSION_ID`
+  from its or its nearest ancestor's `environ`, nothing else of it kept: `parseSessionId`), its
+  processes' names and Chrome count (`browserCount`). OpenCode's (and Vltra's) cgroup is split
+  (`splitScope`, `agentTrees`): commands an agent runs in OpenCode's shell tool without pnpm
+  (`zsh -c /tmp/loop.sh`) live in `opencode.service`, so each tree under a shell child of `opencode
+serve` (or an orphan whose parent is outside the cgroup, when an agent's session is in its environment;
+  OpenCode's browser's helpers stay OpenCode's) is a scope of its own
+  (`<cgroup>#<root pid>`, `within: 'opencode'`; trees of wrappers only, a shell waiting on a pnpm
+  scope, stay OpenCode's): command from its oldest non-wrapper (`bash loop.sh`), folder and session
+  up its ancestors, CPU from per-process `stat` tick deltas (accumulated per part, so the counter
+  only grows), memory from `status`; the service keeps the rest. With no session known it is its
+  own group, `OpenCode shell · /tmp` (`HostGroup.label`), never Services. Synchronous reads on purpose (~15–25 ms a sample on Box against 120+ through
+  the promise API), pids and representatives remembered between samples. `scopeCores`: the CPU
+  delta over the interval (a cgroup new since then counts from zero; the machine's from the root
+  `cpu.stat`); Docker containers (`docker-<id>.scope`) labelled through `Docker.labelled`
+  (`o-o.test-pg`, `yolk.test-pg`, `alchemy.runtime`; asked when an unseen container appears, at
+  most once a minute; unreachable: unlabelled). It keeps the latest sample and the last hour (360
+  compact `HistoryPoint`s: cores, memory, OpenCode's stall, the top three commands); lost on
+  restart. `host-usage.ts` (pure): `commandText` (`pnpm <script> <args>` without pnpm's flags,
+  `next-server`, `chrome`, `workerd serve`), `kindOf` (services by role or unit — `.service`,
+  `session-*.scope` (Herdr) —; containers: test DB by label or postgres, alchemy → test, else
+  service; the rest by `kindRules`: model check, test, build, dev server, browser, database,
+  other), `scopeFolder` (a hidden folder from a `node_modules` program path or a test DB's label),
+  `placeOf` (innermost launcher checkout), `attribute`: the session in its environment (at work
+  when it, its root or another session there is), else `sessionIn` (sessions there: a subagent at
+  work before its parent, then the latest; none at work: the latest), `hostUsage`: each command under its
+  root session's track (a subagent's title on its row), places with no session as their own group,
+  OpenCode / Vltra / idle test databases (an active one, ≥ 0.1 core, joins its working session) /
+  other services apart, and **leftovers**: over an hour old (`leftoverAfter`) with no session at
+  work there; groups and commands heaviest first by cores share + memory share (`weight`); alike
+  commands in one place merged (`chrome ×4`). `GET /api/vltra/host/usage` (`loadHostUsage`: the
+  latest sample, checkouts from `HostSampler.checkouts`, `Repos.list` refreshed in the
+  background once a minute old, sessions from the store; no walk on request; `503` until sampled).
+  `host-history.ts` (pure): `byMinute` (epoch minutes, averages; the minute's top command by
+  summed cores), `spikes` (≥ a quarter of the cores, ten minutes apart, two at most), `hostHistory`
+  → `HostSummary.history` (served with the summary). The panel (`host-panel.tsx`, `HostPanel`,
+  design "B · By session"), in the header's `Tooltip` on hover or focus (`useHostUsage`: when it
+  opens, every 10 s while open, dropped on close): the hostname and `32 cores · 62 GB · up 32
+days`; CPU (`CPU · 29 of 32 cores in use`) and memory (`Memory · 21 GB RAM + 13 GB swap`) as one
+  stacked bar each, kinds largest first in the Stats ink steps (`--chart-1..5`; `barParts`), the
+  empty part `bg-muted`, the load past the cores red; captions `model checks 22 · tests 5.3 ·
+services 1.0` with `load 163%` (red at the cores) and the top memory kinds with `stallNote`
+  (`OpenCode unaffected` muted, `OpenCode waits on memory 7%` red); `disk 72% · …`; then the
+  groups (on hover five of those using a twentieth of a core or a tenth of a GB, then `N more`;
+  three leftovers; the panel scrolls past the window's height): the root session's title linked (opens it in Agents), cores,
+  GB, `o-o · 3 sessions working · 2 commands`, its commands (kind tag, command and subagent,
+  cores, GB · age, a red `waits on memory 10%` tag at the stall limit on its cgroup's avg10, the
+  branch; a one-command group says it on one line); `Services` muted; `Leftovers` in a dashed box;
+  then `Last hour` (`HistoryGraph`): 60 one-minute bars of cores in use on a 1.3 × cores scale, dashed line at the cores, a bar red when
+  that minute's load reached the cores (tasks queued), up to two spikes labelled (`13:10 models:check, 21 cores`), a thin
+  memory row (RAM + swap in use, red where OpenCode or Vltra stalled), times (start, now);
+  fewer minutes after a restart sit right with `since 13:40`. Formatting in `host-view.ts`. Phone:
+  a fourth column in `UsageMeters`, `CPU`, its % and ten cells; while OpenCode or Vltra stall
+  (`memoryStalled`) the figure is the swap one in red (`79% swap`; the cells stay the CPU's); a tap
+  opens its own sheet (the hostname and facts, `HostPanel` with every group; a session link closes
+  it).
 - Every move is a history write that Next syncs into `useSearchParams` (no router navigation, no
   fetch, no remount): `nav.show` pushes an entry (Back returns), `setProject` replaces it,
   `openSession` (the launcher) pushes Agents with the session, `openProject` (the phone's Projects

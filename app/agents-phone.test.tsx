@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { vi } from 'vitest'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
 import {
-  heaviestList,
+  crowdedUsage,
+  hostHistoryUntil,
   neighbourStallHost,
   quietHost,
   swappingHost
@@ -14,7 +15,7 @@ import { hour, now, vltraLive } from '@/app/testing/vltra-scenario'
 import { defaultWakeTime, presetText, snoozePresets } from '@/app/snooze-time'
 import { swipeDistance } from '@/app/use-swipe'
 import type { LiveVltra } from '@/lib/data/vltra/board'
-import type { HostSummary, VltraRow } from '@/lib/data/vltra/types'
+import type { HostSummary, HostUsage, VltraRow } from '@/lib/data/vltra/types'
 
 const renderPhone = (
   options: {
@@ -415,8 +416,16 @@ describe('working, next up and the tiles', () => {
 })
 
 describe('host load', () => {
+  /** Seven more tracks, the first the scenario's busy session. */
+  const phoneUsage: HostUsage = {
+    ...crowdedUsage(7),
+    groups: crowdedUsage(7).groups.map((group, index) =>
+      index === 0 ? { ...group, session: { id: 'ses_busy', title: 'Model checking' } } : group
+    )
+  }
+
   const renderWithHost = (host: HostSummary | undefined) => {
-    const fetched = phoneFetch({ host, heaviest: heaviestList })
+    const fetched = phoneFetch({ host, hostUsage: phoneUsage })
 
     render(<TestDashboard live={vltraLive()} now={now} actions={fakeActions().actions} />)
 
@@ -469,24 +478,30 @@ describe('host load', () => {
     ).toHaveLength(9)
   })
 
-  it('opens its own sheet: the resources, then the heaviest; a session link opens it', async () => {
-    const fetched = renderWithHost(swappingHost)
+  it('opens its own sheet: panel B with every group and the hour; a session link opens it', async () => {
+    const fetched = renderWithHost({ ...swappingHost, history: hostHistoryUntil(now) })
 
     await waitFor(() => hostButton())
     fireEvent.click(hostButton())
 
     expect(within(sheet()).getByText('box')).toBeTruthy()
-    expect(within(sheet()).getByText('up 32 days · 32 cores')).toBeTruthy()
-    expect(within(sheet()).getByRole('meter', { name: 'Swap' }).getAttribute('data-low')).toBe(
-      'true'
+    expect(within(sheet()).getByText('32 cores · 62 GB · up 32 days')).toBeTruthy()
+    expect(within(sheet()).getByText('OpenCode waits on memory 7%').className).toContain(
+      'text-destructive'
     )
-    expect(within(sheet()).getByText('OpenCode waits on memory 7% of the time')).toBeTruthy()
 
-    const link = await within(sheet()).findByRole('link', { name: /Model checking/ })
+    const who = await within(sheet()).findByRole('list', { name: 'Who' })
 
-    expect(fetched.requests).toContain('/api/vltra/host/heaviest')
+    // All of them: no `N more` in the sheet.
+    expect(within(who).getAllByRole('listitem', { name: /./ })).toHaveLength(9)
+    expect(within(sheet()).queryByText(/more$/)).toBeNull()
+    expect(within(sheet()).getByRole('region', { name: 'Services' })).toBeTruthy()
+    expect(within(sheet()).getByRole('region', { name: 'Leftovers' })).toBeTruthy()
+    expect(within(sheet()).getByRole('region', { name: 'Last hour' })).toBeTruthy()
+    expect(within(sheet()).getByText('waits on memory 10%').className).toContain('text-destructive')
+    expect(fetched.requests).toContain('/api/vltra/host/usage')
 
-    fireEvent.click(link)
+    fireEvent.click(within(who).getByRole('link', { name: 'Model checking' }))
 
     await waitFor(() => expect(testLocation()).toContain('session=ses_busy'))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'box load' })).toBeNull())

@@ -1,8 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { HeaviestList, HostResources, hostFacts } from '@/app/host-load'
-import { cpuOverloaded, cpuPercent, memoryHeadline } from '@/app/host-view'
+import { HostPanel } from '@/app/host-panel'
+import { cpuOverloaded, cpuPercent, hostFacts, memoryHeadline } from '@/app/host-view'
 import { Cells, labelClass } from '@/app/meter-cells'
 import {
   accountCount,
@@ -13,7 +13,7 @@ import {
   shortAccount,
   usageAccounts
 } from '@/app/usage-view'
-import { useHeaviest, useHostSummary } from '@/app/use-host'
+import { useHostSummary, useHostUsage } from '@/app/use-host'
 import { useUsageSummary } from '@/app/use-usage'
 import { useVltra } from '@/app/vltra-context'
 import { relativeTime } from '@/app/vltra-format'
@@ -245,8 +245,8 @@ function HostMeter({ host, narrow }: { readonly host: HostSummary; readonly narr
 }
 
 /**
- * The host's sheet: its name, uptime and cores, the resources as in the desktop panel, then the
- * heaviest processes (read while it is open; a session link closes it and opens the session).
+ * The host's sheet: its name, cores, RAM and uptime, then the desktop panel's body with every group
+ * (read while it is open; a session link closes it and opens the session).
  */
 function HostSheet({
   host,
@@ -257,7 +257,8 @@ function HostSheet({
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
 }) {
-  const heaviest = useHeaviest(open)
+  const usage = useHostUsage(open)
+  const { now } = useVltra()
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -266,9 +267,8 @@ function HostSheet({
           <SheetTitle>{host.hostname}</SheetTitle>
           <SheetDescription>{hostFacts(host)}</SheetDescription>
         </SheetHeader>
-        <div className="px-4 pt-2 pb-3 text-xs">
-          <HostResources host={host} />
-          <HeaviestList heaviest={heaviest} onOpened={() => onOpenChange(false)} />
+        <div className="px-4 pt-2 pb-3 text-xs leading-[1.4]">
+          <HostPanel host={host} usage={usage} now={now} onOpened={() => onOpenChange(false)} />
         </div>
       </SheetContent>
     </Sheet>
@@ -282,7 +282,7 @@ const meterButton =
  * The phone's usage, on Agents under the state: one box with a column per pool (`Claude`, `161%`
  * and `2d` to its first reset, ten cells of what is left, red at 10% or less), then the host's
  * (`CPU`, `HostMeter`). A tap on the pools opens every account's windows in a sheet; on the host,
- * its resources and heaviest processes in another. Each part shows once loaded; nothing without
+ * the host panel (`HostPanel`) in another. Each part shows once loaded; nothing without
  * either.
  */
 export function UsageMeters({ className }: { readonly className?: string }) {

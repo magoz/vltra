@@ -2,17 +2,17 @@
 
 import { Option, Schema } from 'effect'
 import { createContext, useContext, useEffect, useState } from 'react'
-import { HostHeaviest, HostSummary } from '@/lib/data/vltra/types'
+import { HostSummary, HostUsage } from '@/lib/data/vltra/types'
 
 const decodeSummary = Schema.decodeUnknownOption(Schema.fromJsonString(HostSummary))
 
-const decodeHeaviest = Schema.decodeUnknownOption(Schema.fromJsonString(HostHeaviest))
+const decodeUsage = Schema.decodeUnknownOption(Schema.fromJsonString(HostUsage))
 
 /** The kernel's averages move by the second; every 10 s keeps the header honest and cheap. */
 const summaryEvery = 10_000
 
-/** The heaviest list walks every process: only while it shows, every 5 s. */
-const heaviestEvery = 5_000
+/** The sampler reads every 10 s: asking more often only gets the same sample. */
+const usageEvery = 10_000
 
 /** Reads `url` and decodes it; undefined on any failure (Vltra unreachable, 503 off Linux). */
 const load = <A>(url: string, decode: (text: string) => Option.Option<A>) =>
@@ -55,17 +55,17 @@ export function useHost(): HostSummary | undefined {
   return summary
 }
 
-/** The heaviest list: none while the first read runs, `unavailable` when it failed. */
-export type Heaviest = HostHeaviest | 'unavailable' | undefined
+/** Who uses the host: none while the first read runs, `unavailable` when it failed. */
+export type HostUsageState = HostUsage | 'unavailable' | undefined
 
 /**
- * The heaviest processes (`GET /api/vltra/host/heaviest`) while `open` (the header's panel, the
- * phone's sheet): read when it opens and every 5 s after; the last list stays meanwhile (a failed
- * refresh keeps it), and is dropped when it closes, so a later open never shows minutes-old
- * processes.
+ * Who uses the host (`GET /api/vltra/host/usage`, the sampler's latest sample) while `open` (the
+ * header's panel, the phone's sheet): read when it opens and every 10 s after; the last answer
+ * stays meanwhile (a failed refresh keeps it), and is dropped when it closes, so a later open never
+ * shows minutes-old commands.
  */
-export function useHeaviest(open: boolean): Heaviest {
-  const [heaviest, setHeaviest] = useState<Heaviest>()
+export function useHostUsage(open: boolean): HostUsageState {
+  const [usage, setUsage] = useState<HostUsageState>()
 
   useEffect(() => {
     if (!open) return
@@ -73,10 +73,10 @@ export function useHeaviest(open: boolean): Heaviest {
     let disposed = false
 
     const refresh = () => {
-      void load('/api/vltra/host/heaviest', decodeHeaviest).then(next => {
+      void load('/api/vltra/host/usage', decodeUsage).then(next => {
         if (disposed) return
 
-        setHeaviest(current =>
+        setUsage(current =>
           next !== undefined ? next : current === undefined ? 'unavailable' : current
         )
       })
@@ -84,16 +84,16 @@ export function useHeaviest(open: boolean): Heaviest {
 
     refresh()
 
-    const timer = setInterval(refresh, heaviestEvery)
+    const timer = setInterval(refresh, usageEvery)
 
     return () => {
       disposed = true
       clearInterval(timer)
-      setHeaviest(undefined)
+      setUsage(undefined)
     }
   }, [open])
 
-  return heaviest
+  return usage
 }
 
 /** The shell's summary for what is inside it (the phone's meters), so the page polls once. */

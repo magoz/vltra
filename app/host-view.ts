@@ -1,9 +1,19 @@
 import { memoryStallLimit } from '@/lib/data/vltra/host-limits'
 import { homePath } from '@/lib/data/vltra/projects-view'
-import type { HostConsumer, HostMemoryWaits, HostSpace, HostSummary } from '@/lib/data/vltra/types'
+import type {
+  HostCommand,
+  HostGroup,
+  HostHistory,
+  HostKind,
+  HostMinute,
+  HostServices,
+  HostShare,
+  HostSpace,
+  HostSummary
+} from '@/lib/data/vltra/types'
 
 // The host's load as the desktop header, its panel and the phone's meter and sheet show it. Pure;
-// the summary comes from `GET /api/vltra/host` (`use-host.ts`).
+// the summary comes from `GET /api/vltra/host`, who uses it from `/host/usage` (`use-host.ts`).
 
 /** CPU as the load over the cores (`93%`; past 100% when tasks queue for a core). */
 export const cpuPercent = (host: HostSummary): number =>
@@ -78,13 +88,13 @@ export const gigabytes = (bytes: number): string => {
 export const spaceText = (space: HostSpace): string =>
   `${gigabytes(space.used)} / ${gigabytes(space.total)} GB`
 
-/** A group's memory: `4.4 GB`, or `85 MB` under a tenth of one. */
+/** A command's memory: `4.4 GB`, or `85 MB` under a tenth of one. */
 export const memoryText = (bytes: number): string =>
   bytes >= gibibyte / 10 ? `${gigabytes(bytes)} GB` : `${Math.round(bytes / 2 ** 20)} MB`
 
-/** A group's CPU: `0.4` under one core, `1.5 cores`, `19 cores` from ten. */
-export const coresText = (cores: number): string =>
-  cores < 1 ? cores.toFixed(1) : `${cores >= 10 ? Math.round(cores) : cores.toFixed(1)} cores`
+/** Cores as a figure: `21`, `5.3`, `1.0`, `0.0`. */
+export const coresFigure = (cores: number): string =>
+  cores >= 10 ? `${Math.round(cores)}` : cores.toFixed(1)
 
 /** `up 32 days`, `up 5 h`, `up 12 min`. */
 export const uptimeText = (seconds: number): string => {
@@ -97,61 +107,215 @@ export const uptimeText = (seconds: number): string => {
   return hours >= 1 ? `up ${hours} h` : `up ${Math.max(1, Math.floor(seconds / 60))} min`
 }
 
-const loadFigure = (value: number) => value.toFixed(1)
+/** `32 cores · 62 GB · up 32 days`: beside the host's name in the panel and the sheet. */
+export const hostFacts = (host: HostSummary): string =>
+  [
+    `${host.cores} cores`,
+    host.memory === undefined ? undefined : `${gigabytes(host.memory.total)} GB`,
+    uptimeText(host.uptime)
+  ]
+    .filter(part => part !== undefined)
+    .join(' · ')
 
-/** Under CPU: `load 29.6 · 22.7 · 18.4 (1, 5, 15 min); waited for a CPU 10% of the time`. */
-export const cpuNote = (host: HostSummary): string => {
-  const load = `load ${[host.load.one, host.load.five, host.load.fifteen].map(loadFigure).join(' · ')} (1, 5, 15 min)`
+/** How long a command has run: `40s`, `12m`, `6h`, `2d`. */
+export const ageText = (seconds: number): string => {
+  if (seconds < 60) return `${Math.floor(seconds)}s`
 
-  return host.cpuPressure === undefined
-    ? load
-    : `${load}; waited for a CPU ${Math.round(host.cpuPressure.some)}% of the time`
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`
+
+  if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h`
+
+  return `${Math.floor(seconds / 86_400)}d`
 }
 
-/** `everystate ×4 (o-o · fix/lost-send-ack)`: a cgroup waiting on memory, by its program. */
-export const waiterName = (waiter: NonNullable<HostMemoryWaits['other']>): string => {
-  const name = waiter.processes > 1 ? `${waiter.name} ×${waiter.processes}` : waiter.name
-  const place = waiter.place
-
-  switch (place.kind) {
-    case 'checkout':
-      return `${name} (${place.repo} · ${place.branch ?? 'detached'})`
-    case 'directory':
-      return `${name} (${homePath(place.directory)})`
-    case 'opencode':
-      return `${name} (OpenCode)`
-    case 'vltra':
-      return `${name} (Vltra)`
-    case 'unknown':
-      return name
-  }
+const kindNames: Readonly<Record<HostKind, string>> = {
+  'model-check': 'model checks',
+  test: 'tests',
+  browser: 'browsers',
+  'dev-server': 'dev servers',
+  build: 'builds',
+  database: 'databases',
+  service: 'services',
+  other: 'other'
 }
 
-const waitsText = (who: string, some: number) =>
-  `${who} waits on memory ${Math.round(some)}% of the time`
+const kindTags: Readonly<Record<HostKind, string>> = {
+  'model-check': 'model check',
+  test: 'test',
+  browser: 'browser',
+  'dev-server': 'dev server',
+  build: 'build',
+  database: 'database',
+  service: 'service',
+  other: 'other'
+}
 
-/** The line under swap (or RAM without swap): who waits on memory; `bad` when it is red. */
+/** A kind in the bars' captions: `model checks`. */
+export const kindName = (kind: HostKind): string => kindNames[kind]
+
+/** A command's tag: its kind (`model check`), `e2e` for an end-to-end run. */
+export const kindTag = (command: Pick<HostCommand, 'kind' | 'command'>): string =>
+  command.kind === 'test' && /e2e|playwright/.test(command.command) ? 'e2e' : kindTags[command.kind]
+
+/** `pnpm test:e2e + 4 Chromes`, `chrome ×3`. */
+export const commandName = (command: HostCommand): string =>
+  [
+    command.command,
+    command.instances > 1 ? ` ×${command.instances}` : '',
+    command.browsers > 0
+      ? ` + ${command.browsers} ${command.browsers === 1 ? 'Chrome' : 'Chromes'}`
+      : ''
+  ].join('')
+
+/** A part of a stacked bar: a kind in its ink step, the rest, the empty part or the queue. */
+export type BarPart = {
+  readonly key: string
+  readonly value: number
+  /** 1–4 the four largest kinds, 5 the others and what no cgroup accounts for. */
+  readonly tone: 1 | 2 | 3 | 4 | 5 | 'empty' | 'over'
+}
+
+const tones = [1, 2, 3, 4] as const
+
+/**
+ * One stacked bar: the kinds largest first in ink steps (the fifth on, and what `used` holds beyond
+ * them, as one), then the empty part up to `capacity`, then `over` (past it, red).
+ */
+export const barParts = (input: {
+  readonly shares: ReadonlyArray<{ readonly key: string; readonly value: number }>
+  readonly used: number
+  readonly capacity: number
+  readonly over: number
+}): ReadonlyArray<BarPart> => {
+  const sorted = input.shares
+    .filter(share => share.value > 0)
+    .toSorted((left, right) => right.value - left.value)
+
+  const sum = sorted.reduce((total, share) => total + share.value, 0)
+
+  const ranked = tones.flatMap((tone, index): ReadonlyArray<BarPart> => {
+    const share = sorted[index]
+
+    return share === undefined ? [] : [{ key: share.key, value: share.value, tone }]
+  })
+
+  const rest =
+    sorted.slice(tones.length).reduce((total, share) => total + share.value, 0) +
+    Math.max(0, input.used - sum)
+
+  const empty = Math.max(0, input.capacity - Math.max(input.used, sum))
+
+  return [
+    ...ranked,
+    ...(rest > 0 ? [{ key: 'rest', value: rest, tone: 5 as const }] : []),
+    ...(empty > 0 ? [{ key: 'empty', value: empty, tone: 'empty' as const }] : []),
+    ...(input.over > 0 ? [{ key: 'over', value: input.over, tone: 'over' as const }] : [])
+  ]
+}
+
+/** The red part past the cores shows at most this share of them, so the kinds stay readable. */
+const overShown = 0.5
+
+/** The CPU bar: cores by kind, the cores left, the load past them in red (half the cores at most). */
+export const cpuParts = (
+  host: HostSummary,
+  kinds: ReadonlyArray<HostShare>,
+  used: number
+): ReadonlyArray<BarPart> =>
+  barParts({
+    shares: kinds.map(share => ({ key: share.kind, value: share.cores })),
+    used,
+    capacity: host.cores,
+    over: Math.min(host.cores * overShown, Math.max(0, host.load.one - host.cores))
+  })
+
+/** RAM and swap in use, and both together. */
+const memorySpace = (host: HostSummary): HostSpace => ({
+  used: (host.memory?.used ?? 0) + (host.swap?.used ?? 0),
+  total: (host.memory?.total ?? 0) + (host.swap?.total ?? 0)
+})
+
+/** The memory bar: RAM + swap by kind over both. */
+export const memoryParts = (
+  host: HostSummary,
+  kinds: ReadonlyArray<HostShare>
+): ReadonlyArray<BarPart> => {
+  const space = memorySpace(host)
+
+  return barParts({
+    shares: kinds.map(share => ({ key: share.kind, value: share.memory })),
+    used: space.used,
+    capacity: space.total,
+    over: 0
+  })
+}
+
+/** Kinds this small leave the captions. */
+const captionCores = 0.05
+
+const captionMemory = gibibyte / 20
+
+/** `model checks 22 · tests 5.3 · services 1.0`: the three kinds using most cores. */
+export const cpuCaption = (kinds: ReadonlyArray<HostShare>): string =>
+  kinds
+    .filter(share => share.cores >= captionCores)
+    .toSorted((left, right) => right.cores - left.cores)
+    .slice(0, 3)
+    .map(share => `${kindName(share.kind)} ${coresFigure(share.cores)}`)
+    .join(' · ')
+
+/** `databases 6.7 · model checks 6.1 · tests 5.6 GB`: the three kinds holding most memory. */
+export const memoryCaption = (kinds: ReadonlyArray<HostShare>): string => {
+  const top = kinds
+    .filter(share => share.memory >= captionMemory)
+    .toSorted((left, right) => right.memory - left.memory)
+    .slice(0, 3)
+    .map(share => `${kindName(share.kind)} ${gigabytes(share.memory)}`)
+    .join(' · ')
+
+  // The unit stays with its figure when the caption wraps.
+  return top === '' ? '' : `${top}\u00a0GB`
+}
+
+/** `CPU · 29 of 32 cores in use`. */
+export const cpuLabel = (host: HostSummary, used: number): string =>
+  `CPU · ${coresFigure(used)} of ${host.cores} cores in use`
+
+/** `Memory · 21 GB RAM + 13 GB swap`. */
+export const memoryLabel = (host: HostSummary): string =>
+  [
+    `Memory · ${gigabytes(host.memory?.used ?? 0)} GB RAM`,
+    host.swap === undefined ? undefined : `${gigabytes(host.swap.used)} GB swap`
+  ]
+    .filter(part => part !== undefined)
+    .join(' + ')
+
+/** `load 163%`: the 1-minute load over the cores; `bad` from all cores busy. */
+export const loadText = (host: HostSummary) => ({
+  text: `load ${Math.round(cpuPercent(host))}%`,
+  bad: cpuOverloaded(host)
+})
+
+/** `disk 72% · 115 / 160 GB`. */
+export const diskText = (disk: HostSpace): string =>
+  `disk ${Math.round(spacePercent(disk))}% · ${spaceText(disk)}`
+
+/** The note under the memory bar; `bad` when it is red. */
 export type StallNote = { readonly text: string; readonly bad: boolean }
 
 /**
- * Under swap (or RAM without swap): OpenCode or Vltra stalling, red (`OpenCode waits on memory 7%
- * of the time`, then the other cgroup waiting most, when one is past the limit); else, while
- * another stalls, muted and named (`everystate ×4 (o-o · <branch>) waits on memory 16% of the time;
- * OpenCode unaffected`), or the machine's stall when none is named. Without cgroup readings, the
- * machine's stall in red, as the header judges it. Nothing while nothing stalls.
+ * Whether OpenCode (and Vltra) wait on memory: red `OpenCode waits on memory 7%` while one stalls
+ * past the limit, else muted `OpenCode unaffected`. Without their cgroups, the machine's stall in
+ * red, as the header judges it, else nothing.
  */
 export const stallNote = (host: HostSummary): StallNote | undefined => {
   const own = ownWaits(host)
-  const other = host.memoryWaits?.other
-  const otherText = other === undefined ? undefined : waitsText(waiterName(other), other.some)
-  const machine = `tasks stalled on memory ${Math.round(host.memoryPressure?.some ?? 0)}% of the time`
-
   const [first] = own
 
   if (first === undefined) {
     return machineStalled(host)
       ? {
-          text: `${host.swap === undefined ? 'short of memory' : 'swapping'}: ${machine}`,
+          text: `tasks wait on memory ${Math.round(host.memoryPressure?.some ?? 0)}%`,
           bad: true
         }
       : undefined
@@ -159,48 +323,137 @@ export const stallNote = (host: HostSummary): StallNote | undefined => {
 
   const stalled = own.filter(wait => wait.some >= memoryStallLimit)
 
-  if (stalled.length > 0) {
-    return {
-      text: [
-        ...stalled.map(wait => waitsText(wait.who, wait.some)),
-        ...(otherText === undefined ? [] : [otherText])
-      ].join('; '),
-      bad: true
-    }
+  if (stalled.length === 0) return { text: `${first.who} unaffected`, bad: false }
+
+  return {
+    text: stalled.map(wait => `${wait.who} waits on memory ${Math.round(wait.some)}%`).join(' · '),
+    bad: true
   }
-
-  const unaffected = `${first.who} unaffected`
-
-  if (otherText !== undefined) return { text: `${otherText}; ${unaffected}`, bad: false }
-
-  return machineStalled(host) ? { text: `${machine}; ${unaffected}`, bad: false } : undefined
 }
 
-/** `workerd ×2`. */
-export const consumerName = (consumer: HostConsumer): string =>
-  consumer.processes > 1 ? `${consumer.name} ×${consumer.processes}` : consumer.name
+/** A command's red tag, when its tasks wait on memory past the limit: `waits on memory 10%`. */
+export const memoryWaitText = (command: HostCommand): string | undefined =>
+  command.memoryWait >= memoryStallLimit
+    ? `waits on memory ${Math.round(command.memoryWait)}%`
+    : undefined
+
+/** Where a command runs, under it: its branch, else its folder. */
+export const commandPlace = (command: HostCommand): string | undefined =>
+  command.branch ?? (command.directory === undefined ? undefined : homePath(command.directory))
+
+/** A place's name: `legendary-10x · feat/downstream-todos-decisions`, `~/scratch`, `unknown folder`. */
+export const placeName = (place: Pick<HostCommand, 'repo' | 'branch' | 'directory'>): string => {
+  if (place.repo !== undefined) {
+    return place.branch === undefined ? place.repo : `${place.repo} · ${place.branch}`
+  }
+
+  return place.directory === undefined ? 'unknown folder' : homePath(place.directory)
+}
+
+/** A group's title: its root session's, else its place's (`OpenCode shell · /tmp/x`). */
+export const groupTitle = (group: HostGroup): string => {
+  if (group.session !== undefined) return group.session.title ?? group.session.id
+
+  return group.label === undefined ? placeName(group) : `${group.label} · ${placeName(group)}`
+}
+
+const count = (value: number, one: string, many: string) => `${value} ${value === 1 ? one : many}`
+
+/** Under a group's title: `o-o · 3 sessions working · 2 commands` (`no session` for a place's). */
+export const groupMeta = (group: HostGroup): string =>
+  [
+    group.session === undefined ? undefined : group.repo,
+    group.session === undefined
+      ? 'no session'
+      : group.working > 0
+        ? `${count(group.working, 'session', 'sessions')} working`
+        : 'not working',
+    count(
+      group.commands.reduce((sum, item) => sum + item.instances, 0),
+      'command',
+      'commands'
+    )
+  ]
+    .filter(part => part !== undefined)
+    .join(' · ')
+
+/** `OpenCode 1.9 GB · Vltra 1.1 GB · 7 test databases 6.7 GB (idle, warm on purpose) · 31 others 2.1 GB`. */
+export const servicesText = (services: HostServices): string =>
+  [
+    services.opencode === undefined
+      ? undefined
+      : `OpenCode ${memoryText(services.opencode.memory)}`,
+    services.vltra === undefined ? undefined : `Vltra ${memoryText(services.vltra.memory)}`,
+    services.databases.count === 0
+      ? undefined
+      : `${count(services.databases.count, 'test database', 'test databases')} ${memoryText(services.databases.memory)} (idle, warm on purpose)`,
+    services.others.count === 0
+      ? undefined
+      : `${services.others.count} other ${memoryText(services.others.memory)}`
+  ]
+    .filter(part => part !== undefined)
+    .join(' · ')
+
+/** The services' totals. */
+export const servicesTotals = (services: HostServices) => {
+  const parts = [services.opencode, services.vltra, services.databases, services.others]
+
+  return {
+    cores: parts.reduce((sum, part) => sum + (part?.cores ?? 0), 0),
+    memory: parts.reduce((sum, part) => sum + (part?.memory ?? 0), 0)
+  }
+}
+
+/** A leftover after its command: ` in legendary-10x · feat/x, 6h, 0.5 GB`. */
+export const leftoverText = (command: HostCommand): string =>
+  [
+    ` in ${placeName(command)}`,
+    command.age === undefined ? undefined : ageText(command.age),
+    memoryText(command.memory)
+  ]
+    .filter(part => part !== undefined)
+    .join(', ')
+
+const minute = 60_000
+
+/** Minutes the graph draws, the current one last. */
+export const graphMinutes = 60
 
 /**
- * A group's second line: `o-o · fix/lost-send-ack · <its session's title>` (`no session` when none
- * lives there), `OpenCode itself`, `Vltra itself`, the folder, or `another user's` when unreadable.
+ * The graph's 60 slots, oldest first, the last the current minute: each the minute's reading, or
+ * none (no sample then: before the sampler started, or a gap).
  */
-export const placeText = (consumer: HostConsumer): string => {
-  const place = consumer.place
+export const historySlots = (
+  history: HostHistory,
+  now: number
+): ReadonlyArray<HostMinute | undefined> => {
+  const last = Math.floor(now / minute) * minute
+  const byStart = new Map(history.minutes.map(item => [item.at, item]))
 
-  switch (place.kind) {
-    case 'opencode':
-      return 'OpenCode itself'
-    case 'vltra':
-      return 'Vltra itself'
-    case 'directory':
-      return homePath(place.directory)
-    case 'unknown':
-      return "another user's"
-    case 'checkout':
-      return [
-        place.repo,
-        place.branch ?? 'detached',
-        place.session === undefined ? 'no session' : (place.session.title ?? 'untitled session')
-      ].join(' · ')
-  }
+  return Array.from({ length: graphMinutes }, (_, index) =>
+    byStart.get(last - (graphMinutes - 1 - index) * minute)
+  )
 }
+
+/**
+ * The graph's last moment: now, or the latest minute when the page's clock (it ticks slower than
+ * the sampler) has not reached it yet.
+ */
+export const graphEnd = (history: HostHistory, now: number): number =>
+  Math.max(now, history.minutes.at(-1)?.at ?? now)
+
+/** The CPU graph's top, cores: a third over the cores (the dashed line), or the peak past that. */
+export const graphScale = (history: HostHistory, cores: number): number =>
+  Math.max(cores * 1.3, ...history.minutes.map(item => item.cores))
+
+/** The slot of a minute in `historySlots`, 0 the oldest. */
+export const slotOf = (at: number, now: number): number =>
+  graphMinutes - 1 - Math.round((Math.floor(now / minute) * minute - at) / minute)
+
+/** `13:10`, in the browser's zone. */
+export const clockText = (at: number): string =>
+  new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
+
+/** A spike's label: `13:10 models:check, 21 cores`. */
+export const spikeText = (spike: HostHistory['spikes'][number]): string =>
+  `${clockText(spike.at)} ${spike.command}, ${coresFigure(spike.cores)} ${spike.cores === 1 ? 'core' : 'cores'}`

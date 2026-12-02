@@ -840,63 +840,61 @@ export const HostSpace = Schema.Struct({ used: Schema.Number, total: Schema.Numb
 
 export type HostSpace = typeof HostSpace.Type
 
-/** The OpenCode session that lives where a process runs: one working there, else the latest. */
-export const HostSession = Schema.Struct({
-  id: Schema.String,
-  title: Schema.optional(Schema.String),
-  state: VltraState
-})
-
-export type HostSession = typeof HostSession.Type
-
 /**
- * Where a heavy process runs: OpenCode's server or this Vltra; a launcher checkout (repository,
- * branch, its session); another folder; or unknown (another user's process).
- */
-export const HostPlace = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal('opencode') }),
-  Schema.Struct({ kind: Schema.Literal('vltra') }),
-  Schema.Struct({
-    kind: Schema.Literal('checkout'),
-    repo: Schema.String,
-    directory: Schema.String,
-    /** Absent when detached. */
-    branch: Schema.optional(Schema.String),
-    session: Schema.optional(HostSession)
-  }),
-  Schema.Struct({ kind: Schema.Literal('directory'), directory: Schema.String }),
-  Schema.Struct({ kind: Schema.Literal('unknown') })
-])
-
-export type HostPlace = typeof HostPlace.Type
-
-/**
- * Who waits on memory, by cgroup (PSI `some`, %): OpenCode's service (its server and the agents'
- * shells) and Vltra over the last minute (`avg60`), each absent when its cgroup is unknown; and the
- * other cgroup waiting most over the last 10 s (`avg10`), named by its heaviest program, only when
- * at the stall limit or past it (`memoryStallLimit`).
+ * Who waits on memory, by cgroup (PSI `some` over the last minute, `avg60`, %): OpenCode's service
+ * (its server and the agents' shells) and Vltra, each absent when its cgroup is unknown.
  */
 export const HostMemoryWaits = Schema.Struct({
   opencode: Schema.optional(Schema.Number),
-  vltra: Schema.optional(Schema.Number),
-  other: Schema.optional(
-    Schema.Struct({
-      /** Its heaviest program (by memory) and how many of it: `everystate` ×4. */
-      name: Schema.String,
-      processes: Schema.Number,
-      place: HostPlace,
-      some: Schema.Number
-    })
-  )
+  vltra: Schema.optional(Schema.Number)
 })
 
 export type HostMemoryWaits = typeof HostMemoryWaits.Type
+
+/** One minute of the last hour: its average cores in use and memory (RAM + swap) in use, bytes. */
+export const HostMinute = Schema.Struct({
+  /** The minute's start, epoch ms. */
+  at: Schema.Number,
+  cores: Schema.Number,
+  /** The 1-minute load average, averaged: past the cores, tasks queued for one. */
+  load: Schema.Number,
+  memory: Schema.Number,
+  /** OpenCode or Vltra waited on memory past the limit at some point in it. */
+  stalled: Schema.Boolean
+})
+
+export type HostMinute = typeof HostMinute.Type
+
+/** A minute that stood out, with the command using the most CPU in it (`models:check`). */
+export const HostSpike = Schema.Struct({
+  at: Schema.Number,
+  command: Schema.String,
+  /** That command's cores over the minute. */
+  cores: Schema.Number
+})
+
+export type HostSpike = typeof HostSpike.Type
+
+/**
+ * The last hour by minute from Vltra's sampler (in memory: a restart starts over). Minutes with no
+ * sample are left out; `since` is the oldest sample kept, `memoryTotal` RAM + swap.
+ */
+export const HostHistory = Schema.Struct({
+  since: Schema.Number,
+  memoryTotal: Schema.Number,
+  minutes: Schema.Array(HostMinute),
+  /** At most two, the largest first. */
+  spikes: Schema.Array(HostSpike)
+})
+
+export type HostHistory = typeof HostHistory.Type
 
 /**
  * `GET /api/vltra/host`: the machine Vltra, OpenCode and the agents share. `memory` is RAM in use
  * (total less what is available); `swap` absent without swap; `disk` the launcher roots'
  * filesystem, its total what is usable without the root reserve (as `df`'s Use%); `memoryWaits`
- * absent without cgroup v2 PSI. Every optional part is absent when the kernel does not report it.
+ * absent without cgroup v2 PSI; `history` absent until the sampler has a sample. Every optional
+ * part is absent when the kernel does not report it.
  */
 export const HostSummary = Schema.Struct({
   hostname: Schema.String,
@@ -909,28 +907,128 @@ export const HostSummary = Schema.Struct({
   swap: Schema.optional(HostSpace),
   memoryPressure: Schema.optional(HostPressure),
   memoryWaits: Schema.optional(HostMemoryWaits),
-  disk: Schema.optional(HostSpace)
+  disk: Schema.optional(HostSpace),
+  history: Schema.optional(HostHistory)
 })
 
 export type HostSummary = typeof HostSummary.Type
 
-/** Processes of one program in one folder (`workerd ×2`), summed. */
-export const HostConsumer = Schema.Struct({
-  name: Schema.String,
-  processes: Schema.Number,
-  /** Cores used lately. */
+/**
+ * What a command is, from its command line (`HostKind` rules in `host-usage.ts`): model checkers,
+ * tests and e2e runs, browsers, dev servers, builds and checks, databases, services, the rest.
+ */
+export const HostKind = Schema.Literals([
+  'model-check',
+  'test',
+  'browser',
+  'dev-server',
+  'build',
+  'database',
+  'service',
+  'other'
+])
+
+export type HostKind = typeof HostKind.Type
+
+/** One kind's share of the machine: cores, memory (RAM + swap), bytes. */
+export const HostShare = Schema.Struct({
+  kind: HostKind,
   cores: Schema.Number,
-  /** Resident plus swapped-out memory, bytes. */
-  memory: Schema.Number,
-  place: HostPlace
+  memory: Schema.Number
 })
 
-export type HostConsumer = typeof HostConsumer.Type
+export type HostShare = typeof HostShare.Type
 
-/** `GET /api/vltra/host/heaviest`: the five processes (grouped) taking most of the machine. */
-export const HostHeaviest = Schema.Struct({ consumers: Schema.Array(HostConsumer) })
+/**
+ * One command (a leaf cgroup: an agent's pnpm command, a browser, a container), or several alike
+ * in one place (`instances`).
+ */
+export const HostCommand = Schema.Struct({
+  kind: HostKind,
+  /** `pnpm models:check`, `next-server`, `chrome`. */
+  command: Schema.String,
+  instances: Schema.Number,
+  /** Browsers it started (`+ 4 Chromes`); 0 for browsers themselves. */
+  browsers: Schema.Number,
+  /** The subagent working there, when it is not the track's root session. */
+  agent: Schema.optional(Schema.String),
+  cores: Schema.Number,
+  /** RAM + swap, bytes. */
+  memory: Schema.Number,
+  /** How long it has run, seconds (the longest of its instances). */
+  age: Schema.optional(Schema.Number),
+  /** Its tasks' memory stall over the last 10 s (PSI `some`, %; the largest of its instances). */
+  memoryWait: Schema.Number,
+  /** Where it runs: a checkout (repo, branch), else a folder; none when hidden. */
+  repo: Schema.optional(Schema.String),
+  branch: Schema.optional(Schema.String),
+  directory: Schema.optional(Schema.String)
+})
 
-export type HostHeaviest = typeof HostHeaviest.Type
+export type HostCommand = typeof HostCommand.Type
+
+/**
+ * Who uses the machine: an OpenCode root session's track (its subagents' commands too), or, with
+ * no session there, the place itself.
+ */
+export const HostGroup = Schema.Struct({
+  /** What a group with no session is besides its place: `OpenCode shell` (its shell tool's command). */
+  label: Schema.optional(Schema.String),
+  session: Schema.optional(
+    Schema.Struct({ id: Schema.String, title: Schema.optional(Schema.String) })
+  ),
+  repo: Schema.optional(Schema.String),
+  branch: Schema.optional(Schema.String),
+  directory: Schema.optional(Schema.String),
+  /** Its sessions working now (the root and its subagents). */
+  working: Schema.Number,
+  cores: Schema.Number,
+  memory: Schema.Number,
+  /** Heaviest first. */
+  commands: Schema.Array(HostCommand)
+})
+
+export type HostGroup = typeof HostGroup.Type
+
+/** A part of the services: how many, their memory and cores. */
+export const HostTally = Schema.Struct({
+  count: Schema.Number,
+  cores: Schema.Number,
+  memory: Schema.Number
+})
+
+export type HostTally = typeof HostTally.Type
+
+/** What belongs to no session: OpenCode, Vltra, idle test databases, other services. */
+export const HostServices = Schema.Struct({
+  opencode: Schema.optional(HostTally),
+  vltra: Schema.optional(HostTally),
+  databases: HostTally,
+  others: HostTally
+})
+
+export type HostServices = typeof HostServices.Type
+
+/**
+ * `GET /api/vltra/host/usage`: the sampler's latest sample (every 10 s) by who: the whole machine's
+ * cores in use, each kind's share, the sessions' tracks and places heaviest first, the services,
+ * and the leftovers (commands running over an hour with no session working there).
+ */
+export const HostUsage = Schema.Struct({
+  /** When it was sampled, epoch ms. */
+  at: Schema.Number,
+  /** Cores in use, the whole machine (the root cgroup's CPU over the last interval). */
+  cores: Schema.Number,
+  /** Largest first by cores. */
+  kinds: Schema.Array(HostShare),
+  groups: Schema.Array(HostGroup),
+  services: HostServices,
+  leftovers: Schema.Array(HostCommand),
+  /** How long reading the cgroups took, ms. */
+  cost: Schema.Number
+})
+
+export type HostUsage = typeof HostUsage.Type
 
 /** A browser that gets Vltra's notifications (Web Push), as Settings lists it. */
 export const PushDevice = Schema.Struct({

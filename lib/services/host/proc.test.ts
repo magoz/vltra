@@ -1,18 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import {
-  busiestCgroup,
-  coresUsed,
+  agentTrees,
+  browserCount,
   cwdPath,
-  inheritedFolders,
+  oldestFirst,
+  parseBytes,
   parseCgroupPath,
   parseCgroupProcs,
+  parseCmdline,
+  parseCpuUsage,
   parseLoadAverage,
   parseMemInfo,
   parsePressure,
+  parseSessionId,
   parseStat,
   parseStatus,
   parseUptime,
-  processName
+  processName,
+  scopeNames
 } from '@/lib/services/host/proc'
 
 describe('loadavg', () => {
@@ -128,17 +133,14 @@ describe('cgroups', () => {
     expect(parseCgroupProcs('')).toEqual([])
   })
 
-  it('picks the cgroup waiting most on memory now, the excluded aside', () => {
-    const group = (path: string, avg10: number) => ({
-      path,
-      memory: { some: { avg10, avg60: 0 }, full: undefined }
-    })
-
-    const groups = [group('/a', 3), group(opencode, 40), group('/b', 16), group('/c', 16)]
-
-    expect(busiestCgroup(groups, new Set([opencode]))?.path).toBe('/b')
-    expect(busiestCgroup(groups, new Set())?.path).toBe(opencode)
-    expect(busiestCgroup([group('/a', 0)], new Set())).toBeUndefined()
+  it("reads a cgroup's CPU time and byte counters", () => {
+    expect(parseCpuUsage('usage_usec 220850131\nuser_usec 200000000\nsystem_usec 20850131\n')).toBe(
+      220_850_131
+    )
+    expect(parseCpuUsage('nr_periods 0\n')).toBeUndefined()
+    expect(parseBytes('6544130048\n')).toBe(6_544_130_048)
+    expect(parseBytes('max\n')).toBeUndefined()
+    expect(parseBytes('')).toBeUndefined()
   })
 })
 
@@ -167,14 +169,6 @@ describe('process stat and status', () => {
     expect(parseStat('')).toBeUndefined()
     expect(parseStat('12 (x) S 1')).toBeUndefined()
   })
-
-  it('reads resident and swapped memory in bytes, none for kernel threads', () => {
-    expect(parseStatus('Name:\tgrep\nVmRSS:\t    2672 kB\nVmSwap:\t     100 kB\n')).toEqual({
-      rss: 2672 * 1024,
-      swap: 100 * 1024
-    })
-    expect(parseStatus('Name:\tkworker/0:1\nState:\tI (idle)\n')).toEqual({ rss: 0, swap: 0 })
-  })
 })
 
 describe('names, folders, cores', () => {
@@ -187,33 +181,104 @@ describe('names, folders, cores', () => {
     expect(cwdPath('/home/me/dev/x (deleted)')).toBe('/home/me/dev/x')
   })
 
-  it('turns CPU ticks over wall time into cores', () => {
-    expect(coresUsed({ before: 100, after: 1100, seconds: 5, tick: 100 })).toBe(2)
-    expect(coresUsed({ before: 100, after: 100, seconds: 0, tick: 100 })).toBe(0)
+  it('splits a command line on NULs, keeping empty arguments inside it', () => {
+    expect(parseCmdline('node\0/usr/bin/pnpm\0-s\0models:check\0')).toEqual([
+      'node',
+      '/usr/bin/pnpm',
+      '-s',
+      'models:check'
+    ])
+    expect(parseCmdline('a\0\0b\0')).toEqual(['a', '', 'b'])
+    expect(parseCmdline('')).toEqual([])
   })
 })
 
-describe('inherited folders', () => {
-  it("takes the nearest ancestor's folder when a process hides its own", () => {
-    const folders = inheritedFolders([
-      { pid: 1, ppid: 0, cwd: undefined },
-      { pid: 10, ppid: 1, cwd: '/repos/o-o-fix' },
-      { pid: 11, ppid: 10, cwd: undefined },
-      { pid: 12, ppid: 11, cwd: undefined },
-      { pid: 20, ppid: 1, cwd: undefined }
-    ])
+describe('environment', () => {
+  it('keeps only the OpenCode session that ran it, when it looks like one', () => {
+    expect(
+      parseSessionId(
+        'PATH=/usr/bin\0OPENCODE_SESSION_ID=ses_dd9e246b3ffebtNd3dahmKYxif\0SECRET=x\0'
+      )
+    ).toBe('ses_dd9e246b3ffebtNd3dahmKYxif')
+    expect(parseSessionId('OPENCODE_SESSION_ID=$(rm -rf)\0')).toBeUndefined()
+    expect(parseSessionId('PATH=/usr/bin\0')).toBeUndefined()
+  })
+})
 
-    expect(folders.get(12)).toBe('/repos/o-o-fix')
-    expect(folders.get(10)).toBe('/repos/o-o-fix')
-    expect(folders.get(20)).toBeUndefined()
+describe("a cgroup's processes", () => {
+  const member = (pid: number, ppid: number, name: string, start = pid) => ({
+    pid,
+    ppid,
+    name,
+    start
   })
 
-  it('stops on a loop', () => {
+  it('names them most frequent first, at most eight', () => {
+    const members = [
+      member(1, 0, 'node'),
+      member(2, 1, 'workerd'),
+      member(3, 1, 'workerd'),
+      member(4, 1, 'esbuild')
+    ]
+
+    expect(scopeNames(members)).toEqual(['workerd', 'esbuild', 'node'])
+    expect(scopeNames(members, 1)).toEqual(['workerd'])
+  })
+
+  it('counts browsers, not their renderers and helpers', () => {
     expect(
-      inheritedFolders([
-        { pid: 1, ppid: 2, cwd: undefined },
-        { pid: 2, ppid: 1, cwd: undefined }
-      ]).get(1)
-    ).toBeUndefined()
+      browserCount([
+        member(10, 1, 'node'),
+        member(11, 10, 'chrome'),
+        member(12, 11, 'chrome'),
+        member(13, 11, 'chrome_crashpad'),
+        member(14, 10, 'headless_shell'),
+        member(15, 14, 'headless_shell')
+      ])
+    ).toBe(2)
+  })
+
+  it('lists the oldest first, ties by pid', () => {
+    expect(
+      oldestFirst([member(5, 1, 'b', 200), member(9, 1, 'a', 100), member(3, 1, 'c', 200)]).map(
+        item => item.pid
+      )
+    ).toEqual([9, 3, 5])
+  })
+})
+
+describe("agents' trees in a service's cgroup", () => {
+  const member = (pid: number, ppid: number, name: string) => ({ pid, ppid, name, start: pid })
+
+  it('splits the shells the server started and orphans, leaving the server and its tools', () => {
+    const trees = agentTrees(
+      [
+        member(200, 942, 'opencode'),
+        member(201, 200, 'browse'),
+        member(202, 201, 'chrome'),
+        member(210, 200, 'zsh'),
+        member(211, 210, 'zsh'),
+        member(212, 211, 'loop.sh'),
+        member(213, 212, 'MainThread'),
+        member(220, 200, 'zsh'),
+        member(221, 220, 'timeout'),
+        member(230, 942, 'agent-browser'),
+        member(231, 230, 'chrome')
+      ],
+      200
+    )
+
+    expect(Array.from(trees, ([root, tree]) => [root, tree.map(item => item.pid)])).toEqual([
+      [210, [210, 211, 212, 213]],
+      [230, [230, 231]]
+    ])
+  })
+
+  it("reads a process's resident and swapped memory", () => {
+    expect(parseStatus('Name:\tgrep\nVmRSS:\t    2672 kB\nVmSwap:\t     100 kB\n')).toEqual({
+      rss: 2672 * 1024,
+      swap: 100 * 1024
+    })
+    expect(parseStatus('Name:\tkworker/0:1\n')).toEqual({ rss: 0, swap: 0 })
   })
 })

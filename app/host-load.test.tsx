@@ -7,24 +7,39 @@ import {
   testLocation,
   WithVltra
 } from '@/app/testing/dashboard-fixtures'
+import { clockText } from '@/app/host-view'
 import {
-  heaviestList,
+  busyHost,
+  busyUsage,
+  crowdedUsage,
+  hostHistoryUntil,
   neighbourStallHost,
   quietHost,
   swappingHost
 } from '@/app/testing/host-fixtures'
 import { phoneFetch } from '@/app/testing/phone'
 import { now, vltraLive } from '@/app/testing/vltra-scenario'
-import type { HostSummary } from '@/lib/data/vltra/types'
+import type { HostSummary, HostUsage } from '@/lib/data/vltra/types'
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
 
+/** 13:22:30 on the design's day. */
+const clock = Date.UTC(2026, 11, 2, 13, 22, 30)
+
+/** `busyUsage` with its first track the scenario's busy session. */
+const sessionUsage: HostUsage = {
+  ...busyUsage,
+  groups: busyUsage.groups.map((group, index) =>
+    index === 0 ? { ...group, session: { id: 'ses_busy', title: 'Model checking' } } : group
+  )
+}
+
 const renderLoad = (host: HostSummary) =>
   render(
-    <WithVltra actions={fakeActions().actions} now={0}>
+    <WithVltra actions={fakeActions().actions} now={clock}>
       <HostLoad host={host} />
     </WithVltra>
   )
@@ -49,8 +64,8 @@ describe('host load (desktop header)', () => {
     expect(within(line()).getByText('93%').closest('.text-destructive')).toBeNull()
   })
 
-  it('keeps RAM in ink while another job stalls alone, and names it muted in the panel', async () => {
-    phoneFetch({ heaviest: heaviestList })
+  it('keeps RAM in ink while another job stalls alone; the panel says OpenCode is unaffected', async () => {
+    phoneFetch({ hostUsage: busyUsage })
     renderLoad(neighbourStallHost)
 
     expect(line().textContent).toBe('CPU 35% · RAM 39%')
@@ -58,15 +73,10 @@ describe('host load (desktop header)', () => {
 
     fireEvent.focus(within(line()).getByRole('button'))
 
-    const resources = await screen.findByRole('group', { name: 'Resources' })
+    const resources = await screen.findByRole('region', { name: 'Resources' })
 
-    const note = within(resources).getByText(
-      'everystate ×4 (o-o · feat/owner-context-cache) waits on memory 16% of the time; OpenCode unaffected'
-    )
-
-    expect(note.className).toContain('text-muted-foreground')
-    expect(within(resources).getByRole('meter', { name: 'Swap' }).getAttribute('data-low')).toBe(
-      'false'
+    expect(within(resources).getByText('OpenCode unaffected').className).not.toContain(
+      'text-destructive'
     )
   })
 
@@ -78,85 +88,163 @@ describe('host load (desktop header)', () => {
     )
   })
 
-  it('opens the panel on focus: resources, notes, then the heaviest, read while open', async () => {
-    const fetched = phoneFetch({ heaviest: heaviestList })
+  it('opens panel B on focus: bars by kind, who, services, leftovers, the last hour', async () => {
+    const fetched = phoneFetch({ hostUsage: busyUsage })
 
-    renderLoad(swappingHost)
+    renderLoad({ ...busyHost, history: hostHistoryUntil(clock) })
 
     fireEvent.focus(within(line()).getByRole('button'))
 
-    const resources = await screen.findByRole('group', { name: 'Resources' })
+    const resources = await screen.findByRole('region', { name: 'Resources' })
     const panel = resources.parentElement
 
     if (panel === null) throw new Error('no panel')
 
     expect(within(panel).getByText('box')).toBeTruthy()
-    expect(within(panel).getByText('up 32 days · 32 cores')).toBeTruthy()
+    expect(within(panel).getByText('32 cores · 62 GB · up 32 days')).toBeTruthy()
 
-    const meter = (name: string) => within(resources).getByRole('meter', { name })
-    const filled = (name: string) => meter(name).querySelectorAll('[data-filled="true"]').length
+    await waitFor(() => within(resources).getByText('CPU · 29 of 32 cores in use'))
 
-    expect(filled('CPU')).toBe(9)
-    expect(meter('CPU').getAttribute('data-low')).toBe('false')
-    expect(filled('RAM')).toBe(4)
-    expect(filled('Swap')).toBe(7)
-    expect(meter('Swap').getAttribute('data-low')).toBe('true')
-    expect(filled('Disk')).toBe(7)
-    expect(within(resources).getByText('30 / 32')).toBeTruthy()
-    expect(within(resources).getByText('28 / 62 GB')).toBeTruthy()
-    expect(within(resources).getByText('115 / 160 GB')).toBeTruthy()
-    expect(
-      within(resources).getByText(
-        'load 29.6 · 22.7 · 18.4 (1, 5, 15 min); waited for a CPU 10% of the time'
+    const tones = (name: string) =>
+      Array.from(within(resources).getByRole('img', { name }).children, part =>
+        part.getAttribute('data-tone')
       )
+
+    expect(tones('CPU by kind')).toEqual(['1', '2', '3', '4', '5', 'empty', 'over'])
+    expect(
+      within(resources).getByRole('img', { name: 'CPU by kind' }).lastElementChild?.className
+    ).toContain('bg-destructive')
+    expect(within(resources).getByText('model checks 22 · tests 5.3 · services 1.0')).toBeTruthy()
+    expect(within(resources).getByText('load 163%').className).toContain('text-destructive')
+    expect(within(resources).getByText('Memory · 21 GB RAM + 13 GB swap')).toBeTruthy()
+    expect(tones('Memory by kind')).toEqual(['1', '2', '3', '4', '5', 'empty'])
+    expect(
+      within(resources).getByText('model checks 6.8 · databases 6.7 · tests 5.6 GB')
     ).toBeTruthy()
-    expect(
-      within(resources).getByText('OpenCode waits on memory 7% of the time').className
-    ).toContain('text-destructive')
+    expect(within(resources).getByText('disk 72% · 115 / 160 GB')).toBeTruthy()
 
-    const heaviest = within(panel).getByRole('region', { name: 'Heaviest' })
-
-    await waitFor(() => expect(within(heaviest).getAllByRole('listitem')).toHaveLength(5))
+    const who = within(panel).getByRole('list', { name: 'Who' })
+    const effect = within(who).getByRole('listitem', { name: 'EFFECT UI: feat/effect-ui-port' })
 
     expect(
-      within(heaviest)
+      within(effect)
+        .getByRole('link', { name: 'EFFECT UI: feat/effect-ui-port' })
+        .getAttribute('href')
+    ).toBe('/?session=ses_effect')
+    expect(within(effect).getByText('26 cores')).toBeTruthy()
+    expect(within(effect).getByText('12 GB')).toBeTruthy()
+    expect(within(effect).getByText('o-o · 3 sessions working · 2 commands')).toBeTruthy()
+    expect(
+      within(effect)
         .getAllByRole('listitem')
         .map(item => item.textContent)
     ).toEqual([
-      'everystate19 cores4.4 GBo-o · fix/lost-send-ack · Model checking',
-      'next-server0.12.8 GBspeldosa · feat/sales-page-redesign · no session',
-      'opencode0.41.0 GBOpenCode itself',
-      'workerd ×20.71.7 GB~/scratch',
-      'next-server0.20.8 GBVltra itself'
+      'model checkpnpm models:check · String-width agent216.1 GB · 12mwaits on memory 10%tooling/string-width-final',
+      'e2epnpm test:e2e + 4 Chromes · Test-speed agent5.35.6 GB · 3mfeat/native-session-runtime-effect-ui'
     ])
+    expect(within(effect).getByText('waits on memory 10%').className).toContain('text-destructive')
+
+    const lost = within(who).getByRole('listitem', { name: 'Lost send ack (agent)' })
+
+    expect(lost.querySelector('p:last-child')?.textContent).toBe(
+      'o-o · fix/lost-send-ack · pnpm models:chart 1m'
+    )
+
+    const services = within(panel).getByRole('region', { name: 'Services' })
+
+    expect(services.className).toContain('text-muted-foreground')
+    expect(services.textContent).toBe(
+      'Services1.4 cores10 GBOpenCode 1.9 GB · Vltra 1.1 GB · 7 test databases 6.7 GB (idle, warm on purpose) · 30 other 0.4 GB'
+    )
+
+    const leftovers = within(panel).getByRole('region', { name: 'Leftovers' })
+
+    expect(leftovers.className).toContain('border-dashed')
+    expect(leftovers.textContent).toBe(
+      'Leftovers · nothing working there:next dev in legendary-10x · feat/downstream-todos-decisions, 6h, 0.5 GB'
+    )
+
+    const hour = within(panel).getByRole('region', { name: 'Last hour' })
+    const bars = within(hour).getByRole('img', { name: 'CPU by minute' })
+
+    expect(bars.querySelectorAll('i')).toHaveLength(60)
+    expect(bars.querySelectorAll('i[data-over="true"]')).toHaveLength(13)
     expect(
-      within(heaviest)
-        .getByRole('link', { name: /Model checking/ })
-        .getAttribute('href')
-    ).toBe('/?session=ses_busy')
-    expect(fetched.requests).toContain('/api/vltra/host/heaviest')
+      within(hour).getByText(`${clockText(clock - 10 * 60_000)} models:check, 21 cores`)
+    ).toBeTruthy()
+    expect(
+      within(hour)
+        .getByRole('img', { name: 'Memory by minute' })
+        .querySelectorAll('i[data-stalled="true"]')
+    ).toHaveLength(1)
+    expect(within(hour).queryByText(/^since/)).toBeNull()
+    expect(within(hour).getByText(clockText(clock))).toBeTruthy()
+    expect(fetched.requests).toContain('/api/vltra/host/usage')
   })
 
-  it('reads RAM without swap, and its stall under it', async () => {
-    renderLoad({ ...swappingHost, swap: undefined })
-
-    expect(line().textContent).toBe('CPU 93% · RAM 45%')
+  it('shows five groups on hover, then how many more', async () => {
+    phoneFetch({ hostUsage: crowdedUsage(5) })
+    renderLoad(busyHost)
 
     fireEvent.focus(within(line()).getByRole('button'))
 
-    const resources = await screen.findByRole('group', { name: 'Resources' })
+    const who = await screen.findByRole('list', { name: 'Who' })
 
-    expect(within(resources).queryByRole('meter', { name: 'Swap' })).toBeNull()
-    expect(within(resources).getByRole('meter', { name: 'RAM' }).getAttribute('data-low')).toBe(
-      'true'
-    )
-    expect(within(resources).getByText('OpenCode waits on memory 7% of the time')).toBeTruthy()
+    expect(within(who).getAllByRole('listitem', { name: /./ })).toHaveLength(5)
+    expect(screen.getByText('2 more')).toBeTruthy()
+  })
+
+  it('keeps groups using next to nothing and past three leftovers behind `N more` on hover', async () => {
+    const [leftover] = busyUsage.leftovers
+
+    if (leftover === undefined) throw new Error('no leftover')
+
+    phoneFetch({
+      hostUsage: {
+        ...busyUsage,
+        groups: [
+          ...busyUsage.groups,
+          { directory: '/tmp/idle', working: 0, cores: 0, memory: 2 ** 20, commands: [] }
+        ],
+        leftovers: [1, 2, 3, 4].map(index => ({ ...leftover, directory: `/tmp/left-${index}` }))
+      }
+    })
+    renderLoad(busyHost)
+
+    fireEvent.focus(within(line()).getByRole('button'))
+
+    const who = await screen.findByRole('list', { name: 'Who' })
+
+    expect(within(who).queryByRole('listitem', { name: '/tmp/idle' })).toBeNull()
+    expect(who.nextElementSibling?.textContent).toBe('1 more')
+
+    const leftovers = screen.getByRole('region', { name: 'Leftovers' })
+
+    expect(within(leftovers).getAllByRole('listitem')).toHaveLength(3)
+    expect(within(leftovers).getByText('1 more')).toBeTruthy()
+  })
+
+  it('draws a short hour right-aligned, since when; says while who is read or unavailable', async () => {
+    phoneFetch()
+    renderLoad({ ...busyHost, history: hostHistoryUntil(clock, 20) })
+
+    fireEvent.focus(within(line()).getByRole('button'))
+
+    const hour = await screen.findByRole('region', { name: 'Last hour' })
+    const bars = Array.from(within(hour).getByRole('img', { name: 'CPU by minute' }).children)
+
+    expect(bars.slice(0, 40).every(bar => bar.getAttribute('style') === 'height: 0px;')).toBe(true)
+    expect(bars[59]?.getAttribute('style')).not.toBe('height: 0px;')
+    expect(
+      within(hour).getByText(`since ${clockText(hostHistoryUntil(clock, 20).since)}`)
+    ).toBeTruthy()
+    await screen.findByText('Unavailable')
   })
 })
 
 describe('host load in the dashboard', () => {
   it('sits after the usage line and a hairline; a session link opens the session', async () => {
-    phoneFetch({ host: swappingHost, heaviest: heaviestList })
+    phoneFetch({ host: swappingHost, hostUsage: sessionUsage })
 
     render(<TestDashboard live={vltraLive()} now={now} actions={fakeActions().actions} />)
 

@@ -1,21 +1,43 @@
 import { describe, expect, it } from 'vitest'
 import {
-  consumerName,
-  coresText,
-  cpuNote,
+  ageText,
+  barParts,
+  commandName,
+  coresFigure,
+  cpuCaption,
+  cpuLabel,
   cpuOverloaded,
+  cpuParts,
   cpuPercent,
+  groupMeta,
+  graphEnd,
+  groupTitle,
+  historySlots,
+  hostFacts,
+  kindTag,
+  leftoverText,
+  loadText,
+  memoryCaption,
   memoryHeadline,
+  memoryLabel,
+  memoryParts,
   memoryStalled,
   memoryText,
-  placeText,
+  memoryWaitText,
+  servicesText,
+  slotOf,
   spaceText,
   stallNote,
-  uptimeText,
-  waiterName
+  uptimeText
 } from '@/app/host-view'
-import { neighbourStallHost, swappingHost } from '@/app/testing/host-fixtures'
-import type { HostConsumer, HostMemoryWaits, HostSummary } from '@/lib/data/vltra/types'
+import {
+  busyHost,
+  busyUsage,
+  hostHistoryUntil,
+  neighbourStallHost,
+  swappingHost
+} from '@/app/testing/host-fixtures'
+import type { HostMemoryWaits, HostSummary } from '@/lib/data/vltra/types'
 
 const gib = 2 ** 30
 
@@ -65,8 +87,6 @@ describe('thresholds', () => {
     expect(memoryStalled({ ...quiet, memoryPressure: { some: 4.99 } })).toBe(false)
     expect(memoryStalled({ ...quiet, memoryPressure: { some: 5 } })).toBe(true)
     expect(memoryStalled({ ...quiet, memoryPressure: undefined })).toBe(false)
-    // Only another cgroup named: no word on theirs either.
-    expect(memoryStalled({ ...busy, memoryWaits: {} })).toBe(true)
   })
 
   it('the header names RAM normally, swap in red while stalled, RAM in red without swap', () => {
@@ -87,120 +107,164 @@ describe('thresholds', () => {
   })
 })
 
-describe('notes', () => {
-  it('says the load averages and how long tasks waited for a CPU', () => {
-    expect(cpuNote(busy)).toBe(
-      'load 29.6 · 22.7 · 18.4 (1, 5, 15 min); waited for a CPU 10% of the time'
-    )
-    expect(cpuNote({ ...busy, cpuPressure: undefined })).toBe(
-      'load 29.6 · 22.7 · 18.4 (1, 5, 15 min)'
-    )
+describe('the stall note', () => {
+  it('says OpenCode is unaffected, muted, while it does not wait', () => {
+    expect(stallNote(neighbourStallHost)).toEqual({ text: 'OpenCode unaffected', bad: false })
   })
 
-  const other = neighbourStallHost.memoryWaits?.other
-
-  it('names another job stalling alone, muted, and says OpenCode is unaffected', () => {
-    expect(stallNote(neighbourStallHost)).toEqual({
-      text: 'everystate ×4 (o-o · feat/owner-context-cache) waits on memory 16% of the time; OpenCode unaffected',
-      bad: false
-    })
-    expect(stallNote({ ...neighbourStallHost, memoryWaits: { vltra: 0, other } })).toEqual({
-      text: 'everystate ×4 (o-o · feat/owner-context-cache) waits on memory 16% of the time; Vltra unaffected',
-      bad: false
-    })
-  })
-
-  it('without a job named, the machine stalling, muted, OpenCode unaffected', () => {
-    expect(stallNote({ ...busy, memoryWaits: { opencode: 0.3, vltra: 0 } })).toEqual({
-      text: 'tasks stalled on memory 10% of the time; OpenCode unaffected',
-      bad: false
-    })
-  })
-
-  it('says OpenCode or Vltra waits on memory, red, then the other job', () => {
-    expect(stallNote(swappingHost)).toEqual({
-      text: 'OpenCode waits on memory 7% of the time',
-      bad: true
-    })
-    expect(stallNote({ ...busy, memoryWaits: { opencode: 7.2, vltra: 5.5, other } })).toEqual({
-      text: 'OpenCode waits on memory 7% of the time; Vltra waits on memory 6% of the time; everystate ×4 (o-o · feat/owner-context-cache) waits on memory 16% of the time',
+  it('says OpenCode or Vltra waits on memory, red', () => {
+    expect(stallNote(swappingHost)).toEqual({ text: 'OpenCode waits on memory 7%', bad: true })
+    expect(stallNote({ ...swappingHost, memoryWaits: { opencode: 6, vltra: 8 } })).toEqual({
+      text: 'OpenCode waits on memory 6% · Vltra waits on memory 8%',
       bad: true
     })
   })
 
-  it('without their cgroups, the machine stalling, red', () => {
-    expect(stallNote(busy)).toEqual({
-      text: 'swapping: tasks stalled on memory 10% of the time',
-      bad: true
-    })
-    expect(stallNote({ ...busy, swap: undefined })).toEqual({
-      text: 'short of memory: tasks stalled on memory 10% of the time',
-      bad: true
-    })
-  })
-
-  it('says nothing while nothing stalls', () => {
+  it("without their cgroups, the machine's stall in red, else nothing", () => {
+    expect(stallNote(busy)).toEqual({ text: 'tasks wait on memory 10%', bad: true })
     expect(stallNote(quiet)).toBeUndefined()
-    expect(stallNote({ ...quiet, memoryWaits: { opencode: 0, vltra: 0 } })).toBeUndefined()
-  })
-
-  it('names a waiting job by its program, count and place', () => {
-    const waiter = (place: NonNullable<HostMemoryWaits['other']>['place'], processes = 1) => ({
-      name: 'node',
-      processes,
-      place,
-      some: 9
-    })
-
-    expect(waiterName(waiter({ kind: 'unknown' }, 0))).toBe('node')
-    expect(waiterName(waiter({ kind: 'directory', directory: '/tmp/x' }))).toBe('node (/tmp/x)')
-    expect(waiterName(waiter({ kind: 'checkout', repo: 'vltra', directory: '/r/vltra' }, 2))).toBe(
-      'node ×2 (vltra · detached)'
-    )
   })
 })
 
 describe('figures', () => {
-  it('writes sizes in GB, cores, uptime', () => {
+  it('writes sizes in GB, cores, ages, uptime and the facts', () => {
     expect(spaceText({ used: 28 * gib, total: 62 * gib })).toBe('28 / 62 GB')
     expect(memoryText(4.4 * gib)).toBe('4.4 GB')
-    expect(memoryText(0.8 * gib)).toBe('0.8 GB')
     expect(memoryText(85 * 2 ** 20)).toBe('85 MB')
-    expect(coresText(0.43)).toBe('0.4')
-    expect(coresText(1.46)).toBe('1.5 cores')
-    expect(coresText(19.2)).toBe('19 cores')
-    expect(uptimeText(32 * 86_400 + 5)).toBe('up 32 days')
-    expect(uptimeText(86_400)).toBe('up 1 day')
+    expect([21.04, 5.33, 1, 0].map(coresFigure)).toEqual(['21', '5.3', '1.0', '0.0'])
+    expect([40, 12 * 60, 6 * 3600 + 59, 3 * 86_400].map(ageText)).toEqual([
+      '40s',
+      '12m',
+      '6h',
+      '3d'
+    ])
     expect(uptimeText(5 * 3600)).toBe('up 5 h')
-    expect(uptimeText(30)).toBe('up 1 min')
+    expect(hostFacts(busyHost)).toBe('32 cores · 62 GB · up 32 days')
   })
 
-  it("names a group and where it runs, with the session's title", () => {
-    const consumer = (place: HostConsumer['place'], processes = 1): HostConsumer => ({
-      name: 'workerd',
-      processes,
-      cores: 0.7,
-      memory: 1.7 * gib,
-      place
-    })
+  it('names commands: tags, instances, browsers, memory waits', () => {
+    const [effect] = busyUsage.groups
+    const [check, e2e] = effect?.commands ?? []
 
-    expect(consumerName(consumer({ kind: 'unknown' }, 2))).toBe('workerd ×2')
-    expect(
-      placeText(
-        consumer({
-          kind: 'checkout',
-          repo: 'o-o',
-          directory: '/x',
-          branch: 'fix/lost-send-ack',
-          session: { id: 'ses_1', title: 'Model checking', state: 'working' }
-        })
-      )
-    ).toBe('o-o · fix/lost-send-ack · Model checking')
-    expect(placeText(consumer({ kind: 'checkout', repo: 'speldosa', directory: '/x' }))).toBe(
-      'speldosa · detached · no session'
+    if (check === undefined || e2e === undefined) throw new Error('no commands')
+
+    expect(kindTag(check)).toBe('model check')
+    expect(kindTag(e2e)).toBe('e2e')
+    expect(kindTag({ kind: 'test', command: 'pnpm test' })).toBe('test')
+    expect(commandName(e2e)).toBe('pnpm test:e2e + 4 Chromes')
+    expect(commandName({ ...check, command: 'chrome', instances: 3 })).toBe('chrome ×3')
+    expect(memoryWaitText(check)).toBe('waits on memory 10%')
+    expect(memoryWaitText(e2e)).toBeUndefined()
+  })
+
+  it('titles groups by session, else by place; says how many work and run', () => {
+    const [effect, lost] = busyUsage.groups
+
+    if (effect === undefined || lost === undefined) throw new Error('no groups')
+
+    expect(groupTitle(effect)).toBe('EFFECT UI: feat/effect-ui-port')
+    expect(groupMeta(effect)).toBe('o-o · 3 sessions working · 2 commands')
+    expect(groupMeta({ ...lost, working: 0 })).toBe('o-o · not working · 1 command')
+
+    const place = { ...lost, session: undefined, repo: undefined, directory: '/home/me/scratch' }
+
+    expect(groupTitle(place)).toBe('~/scratch')
+    expect(groupTitle({ ...place, label: 'OpenCode shell', directory: '/tmp' })).toBe(
+      'OpenCode shell · /tmp'
     )
-    expect(placeText(consumer({ kind: 'opencode' }))).toBe('OpenCode itself')
-    expect(placeText(consumer({ kind: 'vltra' }))).toBe('Vltra itself')
-    expect(placeText(consumer({ kind: 'directory', directory: '/home/me/subs' }))).toBe('~/subs')
+    expect(groupMeta(place)).toBe('no session · 1 command')
+  })
+
+  it('sums up the services and the leftovers', () => {
+    expect(servicesText(busyUsage.services)).toBe(
+      'OpenCode 1.9 GB · Vltra 1.1 GB · 7 test databases 6.7 GB (idle, warm on purpose) · 30 other 0.4 GB'
+    )
+    const [leftover] = busyUsage.leftovers
+
+    if (leftover === undefined) throw new Error('no leftover')
+
+    expect(leftoverText(leftover)).toBe(
+      ' in legendary-10x · feat/downstream-todos-decisions, 6h, 0.5 GB'
+    )
+  })
+})
+
+describe('bars', () => {
+  it('stacks the four largest kinds in ink steps, the rest as one, then empty and over', () => {
+    expect(
+      barParts({
+        shares: [
+          { key: 'a', value: 1 },
+          { key: 'b', value: 8 },
+          { key: 'c', value: 0 },
+          { key: 'd', value: 4 },
+          { key: 'e', value: 2 },
+          { key: 'f', value: 0.5 }
+        ],
+        used: 17,
+        capacity: 32,
+        over: 20
+      })
+    ).toEqual([
+      { key: 'b', value: 8, tone: 1 },
+      { key: 'd', value: 4, tone: 2 },
+      { key: 'e', value: 2, tone: 3 },
+      { key: 'a', value: 1, tone: 4 },
+      { key: 'rest', value: 2, tone: 5 },
+      { key: 'empty', value: 15, tone: 'empty' },
+      { key: 'over', value: 20, tone: 'over' }
+    ])
+  })
+
+  it('draws CPU over the cores, the load past them red (half the cores at most); memory over RAM and swap', () => {
+    const cpu = cpuParts(busyHost, busyUsage.kinds, busyUsage.cores)
+
+    // 28.6 of the 29 cores in use by kind: the rest, 0.4, in the fifth step.
+    expect(cpu.map(part => part.tone)).toEqual([1, 2, 3, 4, 5, 'empty', 'over'])
+    expect(cpu.find(part => part.tone === 'over')?.value).toBeCloseTo(16)
+    expect(cpu.find(part => part.tone === 'empty')?.value).toBeCloseTo(3)
+
+    const memory = memoryParts(busyHost, busyUsage.kinds)
+
+    expect(memory.map(part => part.key)).toEqual([
+      'model-check',
+      'database',
+      'test',
+      'service',
+      'rest',
+      'empty'
+    ])
+    expect(memory.reduce((sum, part) => sum + part.value, 0)).toBe(124 * gib)
+  })
+
+  it('captions the three largest kinds and the load', () => {
+    expect(cpuLabel(busyHost, 29)).toBe('CPU · 29 of 32 cores in use')
+    expect(cpuCaption(busyUsage.kinds)).toBe('model checks 22 · tests 5.3 · services 1.0')
+    expect(loadText(busyHost)).toEqual({ text: 'load 163%', bad: true })
+    expect(loadText(swappingHost)).toEqual({ text: 'load 93%', bad: false })
+    expect(memoryLabel(busyHost)).toBe('Memory · 21 GB RAM + 13 GB swap')
+    expect(memoryCaption(busyUsage.kinds)).toBe(
+      'model checks 6.8 · databases 6.7 · tests 5.6\u00a0GB'
+    )
+  })
+})
+
+describe('the last hour', () => {
+  const now = Date.UTC(2026, 11, 2, 13, 22, 30)
+
+  it('lays the minutes in 60 slots, the current one last, missing ones empty', () => {
+    const slots = historySlots(hostHistoryUntil(now, 20), now)
+
+    expect(slots).toHaveLength(60)
+    expect(slots.slice(0, 40).every(slot => slot === undefined)).toBe(true)
+    expect(slots[59]?.at).toBe(Date.UTC(2026, 11, 2, 13, 22))
+    expect(slotOf(Date.UTC(2026, 11, 2, 13, 12), now)).toBe(49)
+  })
+
+  it("ends at the latest minute when the page's clock lags behind it", () => {
+    const history = hostHistoryUntil(now + 60_000, 5)
+
+    expect(graphEnd(history, now)).toBe(Date.UTC(2026, 11, 2, 13, 23))
+    expect(graphEnd(hostHistoryUntil(now, 5), now)).toBe(now)
   })
 })

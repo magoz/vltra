@@ -1,6 +1,8 @@
 import { Effect, Layer, ManagedRuntime } from 'effect'
 import type { Exit } from 'effect'
 import { GitHubStatsLive } from '@/lib/data/vltra/github-stats'
+import { HostSamplerLive } from '@/lib/data/vltra/host-sampler'
+import type { HostSampler } from '@/lib/data/vltra/host-sampler'
 import type { GitHubStats } from '@/lib/data/vltra/github-stats'
 import { LaunchesLive } from '@/lib/data/vltra/launches'
 import type { Launches } from '@/lib/data/vltra/launches'
@@ -50,6 +52,7 @@ export type VltraServices =
   | Launches
   | Usage
   | Host
+  | HostSampler
   | GitHub
   | Push
   | Settings
@@ -57,7 +60,7 @@ export type VltraServices =
 /**
  * Store + OpenCode client + session folder and shell port checks + finished-run summary and stats caches (GitHub's
  * merged pull requests too) + the launcher's repositories, worktree retirement (and its test databases' Docker) and launch registry + the subscription
- * quotas + the host's load + Web Push + the user's settings, with the watcher, the notifier (and any running launch) forked for the
+ * quotas + the host's load + Web Push + the user's settings, with the watcher, the notifier, the host sampler (and any running launch) forked for the
  * lifetime of the runtime.
  */
 export const VltraLayer = Layer.mergeAll(
@@ -66,7 +69,8 @@ export const VltraLayer = Layer.mergeAll(
   NotifierLive,
   SessionSummariesLive,
   GitHubStatsLive,
-  LaunchesLive()
+  LaunchesLive(),
+  HostSamplerLive
 ).pipe(
   // GitHub's stats start all time where OpenCode's do (`Stats.firstMessage`).
   Layer.provideMerge(StatsLive),

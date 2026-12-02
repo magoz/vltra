@@ -2,7 +2,7 @@ import { fireEvent } from '@testing-library/react'
 import { vi } from 'vitest'
 import { launcherList, now } from '@/app/testing/vltra-scenario'
 import { phoneQuery } from '@/app/use-phone-layout'
-import type { HostHeaviest, HostSummary, LauncherList, UsageSummary } from '@/lib/data/vltra/types'
+import type { HostUsage, HostSummary, LauncherList, UsageSummary } from '@/lib/data/vltra/types'
 
 // The phone for component tests: jsdom applies no media queries, so `usePhoneLayout` reads a
 // stubbed `matchMedia`, and the phone's reads (usage, run summaries) a stubbed `fetch`.
@@ -71,7 +71,7 @@ export type Answers = ReadonlyMap<string, string>
 
 /**
  * Answers `fetch` like Vltra for the phone: the launcher list, the usage summary, the host's load
- * and heaviest when given, and the run summaries in `answers` (others 404). `requests` records every URL asked for.
+ * and who uses it when given, and the run summaries in `answers` (others 404). `requests` records every URL asked for.
  */
 export const phoneFetch = (
   options: {
@@ -80,7 +80,8 @@ export const phoneFetch = (
     readonly list?: LauncherList
     /** The host's load; none: 503, as off Linux. */
     readonly host?: HostSummary | undefined
-    readonly heaviest?: HostHeaviest | undefined
+    /** Who uses the host (`/api/vltra/host/usage`); none: 404. */
+    readonly hostUsage?: HostUsage | undefined
   } = {}
 ) => {
   const requests: Array<string> = []
@@ -102,8 +103,8 @@ export const phoneFetch = (
       return Promise.resolve(Response.json(options.host))
     }
 
-    if (url.pathname === '/api/vltra/host/heaviest' && options.heaviest !== undefined) {
-      return Promise.resolve(Response.json(options.heaviest))
+    if (url.pathname === '/api/vltra/host/usage' && options.hostUsage !== undefined) {
+      return Promise.resolve(Response.json(options.hostUsage))
     }
 
     const summary = /^\/api\/vltra\/sessions\/([^/]+)\/summary$/.exec(url.pathname)

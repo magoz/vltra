@@ -1,10 +1,4 @@
-import type {
-  CgroupPressure,
-  LoadAverage,
-  MemoryInfo,
-  Pressure,
-  PressureWindow
-} from '@/lib/services/host/service'
+import type { LoadAverage, MemoryInfo, Pressure, PressureWindow } from '@/lib/services/host/service'
 
 // Parsers for the Linux `/proc` files the host service reads. Pure: each takes the file's text and
 // answers undefined when it is not the shape the kernel writes (another OS, a container's stub).
@@ -99,25 +93,80 @@ export const parseCgroupProcs = (text: string): ReadonlyArray<number> =>
     .filter(line => /^\d+$/.test(line))
     .map(Number)
 
-/**
- * The cgroup waiting most on memory now (`some` avg10), `excluded` ones aside; ties keep the first.
- * Undefined when none waited at all.
- */
-export const busiestCgroup = <Group extends CgroupPressure>(
-  groups: ReadonlyArray<Group>,
-  excluded: ReadonlySet<string>
-): Group | undefined =>
-  groups.reduce<Group | undefined>(
-    (best, group) =>
-      excluded.has(group.path) ||
-      group.memory.some.avg10 <= 0 ||
-      (best !== undefined && group.memory.some.avg10 <= best.memory.some.avg10)
-        ? best
-        : group,
-    undefined
-  )
+/** A cgroup's `cpu.stat`: its CPU time, microseconds (`usage_usec`); undefined without it. */
+export const parseCpuUsage = (text: string): number | undefined => {
+  const value = Number(/^usage_usec (\d+)$/m.exec(text)?.[1])
 
-/** The part of `/proc/<pid>/stat` the heaviest list needs. */
+  return Number.isFinite(value) ? value : undefined
+}
+
+/** A cgroup's byte counter (`memory.current`, `memory.swap.current`): a whole number. */
+export const parseBytes = (text: string): number | undefined => {
+  const trimmed = text.trim()
+
+  return /^\d+$/.test(trimmed) ? Number(trimmed) : undefined
+}
+
+/** `/proc/<pid>/cmdline`: its arguments, NUL-separated (empty for kernel threads and zombies). */
+export const parseCmdline = (text: string): ReadonlyArray<string> =>
+  text.split('\0').filter((part, index, all) => part !== '' || index < all.length - 1)
+
+/**
+ * `/proc/<pid>/environ`: the OpenCode session whose agent ran it (`OPENCODE_SESSION_ID`, which
+ * OpenCode sets in every shell it starts, and their children inherit). Nothing else is kept.
+ */
+export const parseSessionId = (text: string): string | undefined =>
+  text
+    .split('\0')
+    .find(entry => entry.startsWith('OPENCODE_SESSION_ID='))
+    ?.slice('OPENCODE_SESSION_ID='.length)
+    .match(/^ses_[A-Za-z0-9]+$/)?.[0]
+
+/** A process as a cgroup's census needs it. */
+export type ScopeMember = Pick<ProcStat, 'pid' | 'ppid' | 'start'> & { readonly name: string }
+
+/** Its processes' names, most frequent first (ties by name), at most `count`. */
+export const scopeNames = (members: ReadonlyArray<ScopeMember>, count = 8): ReadonlyArray<string> =>
+  Array.from(
+    Map.groupBy(members, member => member.name),
+    ([name, list]) => ({
+      name,
+      count: list.length
+    })
+  )
+    .toSorted((left, right) => right.count - left.count || left.name.localeCompare(right.name))
+    .slice(0, count)
+    .map(item => item.name)
+
+/** Chrome's names, as the kernel cuts them to 15 characters (`chrome-headless-shell`). */
+const browserNames = new Set([
+  'chrome',
+  'chrome-headless',
+  'chromium',
+  'chromium-browse',
+  'headless_shell'
+])
+
+/** A Chrome process (the browser, its renderers, GPU and zygote all carry its name). */
+export const isBrowser = (name: string): boolean => browserNames.has(name)
+
+/**
+ * How many browsers a cgroup runs: its Chrome processes whose parent is not one, so a browser's
+ * renderers and helpers count with it.
+ */
+export const browserCount = (members: ReadonlyArray<ScopeMember>): number => {
+  const browsers = new Set(members.flatMap(member => (isBrowser(member.name) ? [member.pid] : [])))
+
+  return members.filter(member => browsers.has(member.pid) && !browsers.has(member.ppid)).length
+}
+
+/** Its processes, the oldest first (by start; ties by pid), to pick the one standing for it. */
+export const oldestFirst = <Member extends ScopeMember>(
+  members: ReadonlyArray<Member>
+): ReadonlyArray<Member> =>
+  members.toSorted((left, right) => left.start - right.start || left.pid - right.pid)
+
+/** The part of `/proc/<pid>/stat` a cgroup's census needs. */
 export type ProcStat = {
   readonly pid: number
   /** Its parent's pid. */
@@ -184,6 +233,60 @@ export const parseStatus = (text: string): ProcMemory => {
   return { rss: fields.get('VmRSS') ?? 0, swap: fields.get('VmSwap') ?? 0 }
 }
 
+/** Shells an agent's commands run in (OpenCode's shell tool starts `zsh -c …`). */
+const shellNames = new Set(['zsh', 'bash', 'sh', 'dash', 'fish'])
+
+/** Programs that only wait on another: a tree of nothing else does no work of its own. */
+const wrapperNames = new Set([...shellNames, 'timeout', 'flock', 'nohup', 'env', 'tee', 'sleep'])
+
+export const isWrapper = (name: string): boolean => wrapperNames.has(name)
+
+/**
+ * The process trees agents started inside a service's cgroup, by their root's pid: OpenCode runs
+ * its shell tool's commands as children of `opencode serve` (`server`) in its own cgroup, so a
+ * command run there without pnpm's scope (`/tmp/loop.sh`) counts as OpenCode. A root is a shell
+ * whose parent is the server, or a process whose parent is outside the cgroup (an orphan: a daemon
+ * an agent left, reparented to the service manager), the server aside; each process belongs to
+ * the root it descends from. Trees of wrappers only (a shell waiting on a pnpm command, which runs
+ * in a scope of its own) are left to the service. The rest of the cgroup is the service itself.
+ */
+export const agentTrees = <Member extends ScopeMember>(
+  members: ReadonlyArray<Member>,
+  server: number
+): ReadonlyMap<number, ReadonlyArray<Member>> => {
+  const byPid = new Map(members.map(member => [member.pid, member]))
+
+  const isRoot = (member: Member) =>
+    member.pid !== server &&
+    ((member.ppid === server && shellNames.has(member.name)) || !byPid.has(member.ppid))
+
+  const rootOf = (member: Member): number | undefined => {
+    let current: Member | undefined = member
+
+    for (let step = 0; current !== undefined && step < maxAncestors; step += 1) {
+      if (current.pid === server) return undefined
+
+      if (isRoot(current)) return current.pid
+
+      current = byPid.get(current.ppid)
+    }
+
+    return undefined
+  }
+
+  const trees = new Map<number, Array<Member>>()
+
+  for (const member of members) {
+    const root = rootOf(member)
+
+    if (root !== undefined) trees.set(root, [...(trees.get(root) ?? []), member])
+  }
+
+  return new Map(
+    Array.from(trees).filter(([, tree]) => tree.some(member => !isWrapper(member.name)))
+  )
+}
+
 /**
  * A command name without the version some programs put in their title (`next-server (v16.4.1)`,
  * cut by the kernel to `next-server (v1`), so the same program groups as one.
@@ -197,46 +300,5 @@ export const processName = (comm: string): string => {
 /** `readlink /proc/<pid>/cwd`, without the ` (deleted)` the kernel adds for a removed folder. */
 export const cwdPath = (link: string): string => link.replace(/ \(deleted\)$/, '')
 
-/**
- * Cores a process used between two readings of its CPU ticks: CPU seconds per wall second. `tick`
- * is the kernel's clock ticks per second (`getconf CLK_TCK`).
- */
-export const coresUsed = (input: {
-  readonly before: number
-  readonly after: number
-  readonly seconds: number
-  readonly tick: number
-}): number =>
-  input.seconds <= 0 ? 0 : Math.max(0, (input.after - input.before) / input.tick / input.seconds)
-
 /** How far up the parents a folder is looked for. */
 export const maxAncestors = 32
-
-/**
- * Each process's folder, or where its nearest ancestor with a readable one runs: an agent's
- * sandboxed or non-dumpable shell hides its own (`readlink` refused), not its parent's, so its test
- * runners still land in the worktree they run in. Undefined when no ancestor's is readable either.
- */
-export const inheritedFolders = (
-  processes: ReadonlyArray<{
-    readonly pid: number
-    readonly ppid: number
-    readonly cwd: string | undefined
-  }>
-): ReadonlyMap<number, string | undefined> => {
-  const byPid = new Map(processes.map(item => [item.pid, item]))
-
-  const folderOf = (pid: number): string | undefined => {
-    let current = byPid.get(pid)
-
-    for (let step = 0; current !== undefined && step < maxAncestors; step += 1) {
-      if (current.cwd !== undefined) return current.cwd
-
-      current = byPid.get(current.ppid)
-    }
-
-    return undefined
-  }
-
-  return new Map(processes.map(item => [item.pid, folderOf(item.pid)]))
-}
