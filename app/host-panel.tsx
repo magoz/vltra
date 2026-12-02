@@ -210,7 +210,7 @@ const columns = 'grid grid-cols-[minmax(0,1fr)_2.5rem_3.25rem_2rem] items-baseli
 
 const figureCell = 'text-right whitespace-nowrap tabular-nums'
 
-/** The header row over the middle's columns: `CORES`, `GB RAM`, `AGE`. */
+/** The header row over the middle's columns: `CORES`, `RAM` (GB), `AGE`. */
 function ColumnHeads() {
   const head = cn(labelClass, figureCell, '-mr-[0.14em] text-[10px] leading-none tracking-[0.14em]')
 
@@ -218,7 +218,7 @@ function ColumnHeads() {
     <p className={columns}>
       <span />
       <span className={head}>Cores</span>
-      <span className={head}>GB RAM</span>
+      <span className={head}>RAM</span>
       <span className={head}>Age</span>
     </p>
   )

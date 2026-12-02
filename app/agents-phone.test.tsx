@@ -503,7 +503,7 @@ describe('host load', () => {
     expect(within(sheet()).getByLabelText('Cleanup')).toBeTruthy()
     expect(within(sheet()).getByRole('region', { name: 'Last 10 min' })).toBeTruthy()
     // The same columns as the desktop's: one header row, figures without units.
-    expect(within(sheet()).getAllByText('GB RAM')).toHaveLength(1)
+    expect(within(sheet()).getAllByText('RAM')).toHaveLength(1)
     expect(
       Array.from(
         within(who).getByRole('listitem', { name: 'Model checking' }).querySelector('p')

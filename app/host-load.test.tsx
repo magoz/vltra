@@ -172,11 +172,11 @@ describe('host load (desktop header)', () => {
     expect(cells(middle?.firstElementChild?.firstElementChild ?? null)).toEqual([
       '',
       'Cores',
-      'GB RAM',
+      'RAM',
       'Age'
     ])
     expect(middle?.firstElementChild?.className).toContain('sticky')
-    expect(within(panel).getAllByText('GB RAM')).toHaveLength(1)
+    expect(within(panel).getAllByText('RAM')).toHaveLength(1)
 
     // Every row shares one column template, so figures line up across groups and sections.
     const templates = new Set(

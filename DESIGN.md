@@ -251,7 +251,7 @@ the machine's pressure), CPU in red once the load reaches the cores. Hovering it
 split by kind in ink steps (the load past the cores in red), captioned with the largest kinds, the load (red at the
 cores) and whether OpenCode waits on memory (`OpenCode unaffected` muted, `OpenCode waits on memory 7%` red), the
 disk; then who uses the machine as one table, every row in the same columns under one header row (`CORES`,
-`GB RAM`, `AGE`; the figures right-aligned without units, GB with one decimal under 10, the
+`RAM` (in GB), `AGE`; the figures right-aligned without units, GB with one decimal under 10, the
 exact figure on hover), heaviest first (five, then `N more`): each root session (its title opens it; no underline)
 with its totals, `o-o · 3 sessions working · 4 commands (1 small)` under it and a row per command (kind, `pnpm
 models:check · String-width agent`, the branch muted; cores, GB, age); the
