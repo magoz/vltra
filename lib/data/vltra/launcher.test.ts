@@ -21,6 +21,7 @@ import { makeFakeDirectories } from '@/lib/services/directories/testing/fake-dir
 import { OpenCodeRejectedError, OpenCodeRequestError } from '@/lib/services/opencode/errors'
 import { emptySnapshot, makeFakeOpenCode } from '@/lib/services/opencode/testing/fake-opencode'
 import type { FakeOpenCode } from '@/lib/services/opencode/testing/fake-opencode'
+import { Repos } from '@/lib/services/repos/service'
 import type { CheckoutInfo } from '@/lib/services/repos/service'
 import { makeFakeRepos } from '@/lib/services/repos/testing/fake-repos'
 import type { FakeRepos } from '@/lib/services/repos/testing/fake-repos'
@@ -273,6 +274,48 @@ describe('loadLauncher', () => {
         list.entries.find(entry => entry.name === 'vltra')?.worktrees.map(item => item.pr)
       ).toEqual([{ state: 'open', number: 3 }, { state: 'none' }])
       expect(list.entries.find(entry => entry.directory === subs)?.kind).toBe('folder')
+    })
+  )
+
+  it.effect('waits on all PR lookups at once: a cold cache costs one wait, not one a batch', () =>
+    Effect.gen(function* () {
+      const many: RepoCheckout = {
+        name: 'many',
+        directory: '/home/me/dev/repos/many',
+        branch: 'main',
+        worktrees: Array.from({ length: 40 }, (_, index) => ({
+          directory: `/home/me/dev/repos/many-${index}`,
+          branch: `feat/${index}`,
+          owner: 'dotfiles'
+        }))
+      }
+
+      const fake = yield* makeFakeOpenCode(snapshot)
+      const fakeRepos = yield* makeFakeRepos([many])
+      const layer = yield* services(fake, fakeRepos)
+
+      const known = yield* Effect.provide(
+        Effect.gen(function* () {
+          return yield* Repos
+        }),
+        fakeRepos.layer
+      )
+
+      // Every lookup is new: each answers only after `Repos`' longest wait.
+      const fiber = yield* loadLauncher.pipe(
+        Effect.provideService(Repos, {
+          ...known,
+          pullRequest: input => Effect.delay(known.pullRequest(input), '2500 millis')
+        }),
+        Effect.provide(layer),
+        Effect.forkChild
+      )
+
+      yield* TestClock.adjust('2500 millis')
+
+      const list = yield* Fiber.join(fiber)
+
+      expect(list.entries[0]?.worktrees).toHaveLength(40)
     })
   )
 })

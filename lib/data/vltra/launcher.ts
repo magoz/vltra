@@ -186,9 +186,6 @@ export const buildLauncher = (inputs: LauncherInputs): LauncherList => {
   }
 }
 
-/** Waiting on `gh` stays bounded inside `Repos`; this only caps the fibers waiting on it. */
-const prConcurrency = 16
-
 /**
  * `GET /api/vltra/launcher`: scans the launcher roots (and OpenCode's project folders), looks up
  * each worktree branch's PR, and projects them with the watcher's rows.
@@ -217,7 +214,9 @@ export const loadLauncher = Effect.gen(function* () {
         repos.pullRequest({ repo: item.repo, branch: item.branch }),
         pr => [item.directory, pr] as const
       ),
-    { concurrency: prConcurrency }
+    // All at once: `Repos` bounds the `gh` runs itself, and each lookup waits at most a moment
+    // for a new answer, so a cold cache (after a restart) costs one wait, not one per batch.
+    { concurrency: 'unbounded' }
   )
 
   return buildLauncher({
