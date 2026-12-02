@@ -256,7 +256,7 @@ String-width agent`, the branch muted, cores, a small red `10%` when it waits on
 using next to no CPU on one muted line (`Idle: invest pnpm dev 2.0 GB · …`); the services, muted (OpenCode, Vltra,
 the test databases, warm on purpose); then the last 10 minutes, 30 minutes, hour or 24 hours (`10M · 30M · 1H · 24H` on the label row's right, the chosen one in ink,
 kept in the browser; 10 minutes by default): CPU as 60 bars of 10 s, 30 s or a minute, or 48 clock half-hours for the day, of cores in use (a dashed line at the cores, a bar red when the load reached them,
-up to two spikes named: `13:10 models:check, 21 cores`, to the second under a minute, `14:30 …` for the day), a thin memory row (red where OpenCode waited on memory),
+up to two spikes named: `13:10 models:check, 21 cores`, to the second under a minute, `14:30 …` for the day), each row titled with its latest figure (`CPU · cores in use 21 of 32`), then memory (RAM + swap in use, a dashed line at RAM, red where OpenCode waited on memory),
 times under it (start and now; the day's also its middle), `since 13:40` while less than the range was sampled (no date; the axis stays the range, the bars right-aligned; the history survives restarts, so rare); last, one narrow line for the leftovers (commands over an hour
 old with no session at work there): `~5 GB to clean up`, a cell per GB, `8 leftovers`, the list on hover. The panel is at most 70% of the window tall: the bars stay on top, the hour and the cleanup line
 at the foot, and only who uses the machine scrolls between them (the pointer can move into it). No connection word while live: `reconnecting…` (muted) once a reconnect lasts 3s,

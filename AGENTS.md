@@ -253,8 +253,10 @@ HOURS`, the answer's range) and on its right the picker (`RangePicker`: `10M · 
   half-hours) of cores in use on a 1.3 × cores scale, dashed line at the cores, a bar red when
   that bucket's load reached the cores (`overloaded`: tasks queued), up to two spikes labelled
   (`13:10 models:check, 21 cores`; under a minute to the second, `13:10:30`; the day's
-  `14:30 models:check, 21 cores`), a thin memory row (RAM + swap in use, red where OpenCode or
-  Vltra stalled), times (start, `CPU · memory`, now; the day's start, middle (`axisMiddle`), now);
+  `14:30 models:check, 21 cores`), each row titled with its latest figure (`CPU · cores in use`
+  `21 of 32`, `Memory · RAM + swap in use` `34 GB`), the memory row 28px on RAM's scale (a
+  dashed line at RAM, swap in use above it; red where OpenCode or Vltra stalled), times (start,
+  now; the day's also its middle, `axisMiddle`);
   always the range's axis: with less of it sampled (no saved history) the bars sit right
   with `since 13:40` by the label (no date: the day's too); last, only with leftovers, one
   narrow line (`CleanupLine`): `~5 GB to clean up` (rough: `<1 GB`, else whole GB),

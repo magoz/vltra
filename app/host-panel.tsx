@@ -421,7 +421,7 @@ function CleanupLine({ leftovers }: { readonly leftovers: ReadonlyArray<HostComm
 
 const graphHeight = 64
 
-const memoryHeight = 12
+const memoryHeight = 28
 
 /**
  * The graph's range picker on its label row: `10M · 30M · 1H · 24H`, the chosen one in ink. The choice
@@ -464,7 +464,8 @@ function RangePicker() {
  * The last 10 minutes, 30 minutes or hour (the picker on its label row) in 60 buckets of 10 s, 30 s
  * or a minute, or the last 24 hours in 48 half-hours: CPU as bars of cores in use on the cores' scale (the dashed line at the cores; a bar
  * red when the load reached them: tasks queued for a core), up to two spikes named; under it memory
- * (RAM + swap in use) as a thin row, red where OpenCode or Vltra waited on memory; times under
+ * (RAM + swap in use, a dashed line at RAM), red where OpenCode or Vltra waited on memory; each row
+ * titled with its latest figure; times under
  * both (start, now; the day's also its middle). The axis is always the range: buckets with no
  * sample stay empty, and with less than the range sampled (no saved history) the bars sit right,
  * `since 13:40` by the label.
@@ -472,10 +473,13 @@ function RangePicker() {
 export function HistoryGraph({
   history,
   cores,
+  ram,
   now: clock
 }: {
   readonly history: HostHistory
   readonly cores: number
+  /** RAM in bytes: the memory row's dashed line; swap in use draws past it. */
+  readonly ram?: number | undefined
   readonly now: number
 }) {
   const end = graphEnd(history, clock)
@@ -485,6 +489,10 @@ export function HistoryGraph({
   const partial = isPartial(history, end)
   const middle = axisMiddle(history, end)
   const text = rangeText[history.range]
+  const latest = slots.findLast(slot => slot !== undefined)
+  const memoryPeak = Math.max(0, ...slots.map(slot => slot?.memory ?? 0))
+  // RAM's line with room above it; swap in use draws past it, never off the row.
+  const memoryScale = Math.max((ram ?? history.memoryTotal) * 1.15, memoryPeak * 1.05, 1)
 
   return (
     <section aria-label={text.label} className="border-hairline mt-2.5 border-t pt-2">
@@ -500,6 +508,12 @@ export function HistoryGraph({
           ) : null}
         </span>
         <RangePicker />
+      </p>
+      <p className="text-muted-foreground mt-2 flex justify-between text-[10.5px] leading-none">
+        <span>CPU · cores in use</span>
+        <span className="text-foreground tabular-nums">
+          {latest === undefined ? '' : `${coresFigure(latest.cores)} of ${cores}`}
+        </span>
       </p>
       <div
         role="img"
@@ -546,11 +560,17 @@ export function HistoryGraph({
           )
         })}
       </div>
+      <p className="text-muted-foreground mt-2 flex justify-between text-[10.5px] leading-none">
+        <span>Memory · RAM + swap in use</span>
+        <span className="text-foreground tabular-nums">
+          {latest === undefined ? '' : `${gigabytes(latest.memory)} GB`}
+        </span>
+      </p>
       <div
         role="img"
         aria-label={`Memory by ${text.bar}`}
         style={{ height: memoryHeight }}
-        className="mt-0.5 flex items-end gap-px"
+        className="border-border relative mt-1 flex items-end gap-px border-b"
       >
         {slots.map((slot, index) => (
           <i
@@ -558,9 +578,9 @@ export function HistoryGraph({
             data-stalled={slot?.stalled === true}
             style={{
               height:
-                slot === undefined || history.memoryTotal <= 0
+                slot === undefined
                   ? 0
-                  : `${Math.max(1, (slot.memory / history.memoryTotal) * memoryHeight)}px`
+                  : `${Math.max(1, (slot.memory / memoryScale) * memoryHeight)}px`
             }}
             className={cn(
               'block flex-1',
@@ -568,10 +588,17 @@ export function HistoryGraph({
             )}
           />
         ))}
+        {ram === undefined ? null : (
+          <span
+            aria-hidden
+            style={{ bottom: (ram / memoryScale) * memoryHeight }}
+            className="border-muted-foreground absolute inset-x-0 border-t border-dashed opacity-60"
+          />
+        )}
       </div>
       <p className="text-muted-foreground mt-1 flex justify-between text-[10.5px]">
         <span>{clockText(start)}</span>
-        <span>{middle === undefined ? 'CPU · memory' : clockText(middle)}</span>
+        <span>{middle === undefined ? '' : clockText(middle)}</span>
         <span>{clockText(end)}</span>
       </p>
     </section>
@@ -664,7 +691,12 @@ export function HostPanel({
       </Middle>
       <div className="shrink-0">
         {read?.history === undefined ? null : (
-          <HistoryGraph history={read.history} cores={host.cores} now={now} />
+          <HistoryGraph
+            history={read.history}
+            cores={host.cores}
+            ram={host.memory?.total}
+            now={now}
+          />
         )}
         {leftovers.length === 0 ? null : <CleanupLine leftovers={leftovers} />}
       </div>

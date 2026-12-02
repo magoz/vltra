@@ -193,7 +193,9 @@ describe('host load (desktop header)', () => {
         .querySelectorAll('i[data-stalled="true"]')
     ).toHaveLength(1)
     expect(within(range).queryByText(/^since/)).toBeNull()
-    expect(within(range).getByText('CPU · memory')).toBeTruthy()
+    // Each row says what it is, with its latest figure.
+    expect(within(range).getByText('CPU · cores in use')).toBeTruthy()
+    expect(within(range).getByText('Memory · RAM + swap in use')).toBeTruthy()
     expect(within(range).getByText(clockText(clock))).toBeTruthy()
     expect(fetched.requests).toContain('/api/vltra/host/usage?range=10m')
   })
