@@ -118,13 +118,12 @@ describe('host load (desktop header)', () => {
     expect(
       within(resources).getByRole('img', { name: 'CPU by kind' }).lastElementChild?.className
     ).toContain('bg-destructive')
-    expect(within(resources).getByText('model checks 22 · tests 5.3 · services 1.0')).toBeTruthy()
+    // Each bar's legend: a swatch in the part's tone, the kind and its figure.
+    expect(within(resources).getAllByText('model checks')).toHaveLength(2)
     expect(within(resources).getByText('load 163%').className).toContain('text-destructive')
     expect(within(resources).getByText('Memory · 21 GB RAM + 13 GB swap')).toBeTruthy()
     expect(tones('Memory by kind')).toEqual(['1', '2', '3', '4', '5', 'empty'])
-    expect(
-      within(resources).getByText('model checks 6.8 · databases 6.7 · tests 5.6 GB')
-    ).toBeTruthy()
+    expect(within(resources).getByText('6.8 GB')).toBeTruthy()
     expect(within(resources).getByText('disk 72% · 115 / 160 GB')).toBeTruthy()
 
     const who = within(panel).getByRole('list', { name: 'Who' })
@@ -139,7 +138,7 @@ describe('host load (desktop header)', () => {
     ])
     expect(link.className).toContain('focus-visible:ring-[3px]')
     expect(within(effect).getByText('26 cores')).toBeTruthy()
-    expect(within(effect).getByText('12 GB')).toBeTruthy()
+    expect(within(effect).getByText('12 GB RAM')).toBeTruthy()
     expect(within(effect).getByText('o-o · 3 sessions working · 2 commands')).toBeTruthy()
     expect(
       within(effect)
@@ -165,9 +164,13 @@ describe('host load (desktop header)', () => {
     const services = within(panel).getByRole('region', { name: 'Services' })
 
     expect(services.className).toContain('text-muted-foreground')
-    expect(services.textContent).toBe(
-      'Services1.4 cores10 GBOpenCode 1.9 GB · Vltra 1.1 GB · 7 test databases 6.7 GB (idle, warm on purpose) · 30 other 0.4 GB'
-    )
+    // One row per service, its CPU and memory in their own columns.
+    expect(Array.from(services.querySelectorAll('li'), row => row.textContent)).toEqual([
+      'OpenCode0.81.9 GB',
+      'Vltra0.21.1 GB',
+      'Test databases ×7 · idle, kept warm0.36.7 GB',
+      'System services ×30 · Caddy, Tailscale, Docker…0.10.4 GB'
+    ])
 
     // Leftovers are one narrow line after the graph: a rough figure, a cell per GB, the list on hover.
     const cleanup = within(panel).getByLabelText('Cleanup')
@@ -281,14 +284,15 @@ describe('host load (desktop header)', () => {
 
     expect(within(who).getAllByRole('listitem', { name: /./ })).toHaveLength(2)
     expect(who.nextElementSibling).toBe(idle)
-    expect(idle.textContent).toBe('Idle: invest pnpm dev 2.0 GB · o-o chrome 0.1 GB')
+    // One row each, its memory in its own column.
+    expect(Array.from(idle.querySelectorAll('li'), row => row.textContent)).toEqual([
+      'invest pnpm dev2.0 GB',
+      'o-o chrome0.1 GB'
+    ])
     expect(idle.className).toContain('text-muted-foreground')
-    expect(idle.getAttribute('title')).toBe(
-      'Investor portal for invest.duck.tech: pnpm dev, 2.0 GB\no-o · feat/x: chrome, 0.1 GB'
+    expect(within(idle).getByRole('link', { name: 'invest pnpm dev' }).getAttribute('href')).toBe(
+      '/?session=ses_invest'
     )
-    expect(
-      within(idle).getByRole('link', { name: 'invest pnpm dev 2.0 GB' }).getAttribute('href')
-    ).toBe('/?session=ses_invest')
     expect(idle.nextElementSibling?.getAttribute('aria-label')).toBe('Services')
   })
 
@@ -314,7 +318,7 @@ describe('host load (desktop header)', () => {
     const who = await screen.findByRole('list', { name: 'Who' })
 
     expect(within(who).queryByRole('listitem', { name: '/tmp/idle' })).toBeNull()
-    expect(who.nextElementSibling?.textContent).toBe('Idle: idle 1 MB')
+    expect(who.nextElementSibling?.textContent).toBe('Idleidle0.0 GB')
 
     const cleanup = screen.getByLabelText('Cleanup')
 

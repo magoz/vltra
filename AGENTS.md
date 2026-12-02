@@ -233,17 +233,19 @@ cores, range)` (`count` and `bucket` on the answer). The panel (`host-panel.tsx`
   middle alone scrolls (thin, a hairline at its top edge once scrolled): pinned on top the hostname
   and `32 cores · 62 GB · up 32 days`; CPU (`CPU · 29 of 32 cores in use`) and memory (`Memory · 21 GB RAM + 13 GB swap`) as one
   stacked bar each, kinds largest first in the Stats ink steps (`--chart-1..5`; `barParts`), the
-  empty part `bg-muted`, the load past the cores red; captions `model checks 22 · tests 5.3 ·
-services 1.0` with `load 163%` (red at the cores) and the top memory kinds with `stallNote`
+  empty part `bg-muted`, the load past the cores red; under each a legend (`Legend`,
+  `legendEntries`: the bar's parts in order, a swatch in their tone, the kind and its figure; no
+  dot-joined captions) with `load 163%` (red at the cores) or `stallNote`
   (`OpenCode unaffected` muted, `OpenCode waits on memory 7%` red); `disk 72% · …`; then, scrolling, the
-  busy groups (≥ a twentieth of a core, `isIdleGroup`; on hover five, then `N more`): the root session's title linked (opens it in Agents; `SessionLink`: never underlined, the focus ring for the keyboard), cores,
-  GB, `o-o · 3 sessions working · 4 commands (1 small)` (`small`: under a twentieth of a core and
+  busy groups (≥ a twentieth of a core, `isIdleGroup`; on hover five, then `N more`): the root session's title linked (opens it in Agents; `SessionLink`: never underlined, the focus ring for the keyboard), `21 cores`,
+  `5.9 GB RAM` (RAM + swap: Box's swap is zram, in RAM), `o-o · 3 sessions working · 4 commands (1 small)` (`small`: under a twentieth of a core and
   a tenth of a GB, `isNoticeableCommand`, no row), a line per command (kind tag, command and
   subagent, the branch as a muted suffix that gives way first, cores, a small red `10%` at the
   stall limit on its cgroup's avg10, titled `waits on memory 10% of the time` (`memoryWaitNote`),
-  GB · age; a one-command group says it on one line); the idle groups on one muted line
-  (`IdleLine`: `Idle: invest pnpm dev 2.0 GB · o-o chrome 0.1 GB`, `idleText`, a session's part
-  linked, each in full in its `title`); `Services` muted; pinned at the foot, once `usage` is read,
+  GB · age; a one-command group says it on one line); `Idle`, muted, a row per idle group
+  (`IdleLine`: `invest pnpm dev`, `idleText`, linked to its session, its GB in a column);
+  `Services`, muted, a row per service (`serviceRows`: OpenCode, Vltra, `Test databases ×7 · idle,
+kept warm`, `System services ×30 · Caddy, Tailscale, Docker…`, cores and GB in columns); pinned at the foot, once `usage` is read,
   the graph (`HistoryGraph`): its label (`LAST 10 MIN`, `LAST 30 MIN`, `LAST HOUR`, `LAST 24
 HOURS`, the answer's range) and on its right the picker (`RangePicker`: `10M · 30M · 1H · 24H`,
   the chosen one in ink; `use-host-range.ts`, `useHostRange`: localStorage `vltra.host.range`,

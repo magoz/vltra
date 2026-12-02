@@ -252,32 +252,41 @@ export const memoryParts = (
   })
 }
 
-/** Kinds this small leave the captions. */
-const captionCores = 0.05
-
-const captionMemory = gibibyte / 20
-
-/** `model checks 22 · tests 5.3 · services 1.0`: the three kinds using most cores. */
-export const cpuCaption = (kinds: ReadonlyArray<HostShare>): string =>
-  kinds
-    .filter(share => share.cores >= captionCores)
-    .toSorted((left, right) => right.cores - left.cores)
-    .slice(0, 3)
-    .map(share => `${kindName(share.kind)} ${coresFigure(share.cores)}`)
-    .join(' · ')
-
-/** `databases 6.7 · model checks 6.1 · tests 5.6 GB`: the three kinds holding most memory. */
-export const memoryCaption = (kinds: ReadonlyArray<HostShare>): string => {
-  const top = kinds
-    .filter(share => share.memory >= captionMemory)
-    .toSorted((left, right) => right.memory - left.memory)
-    .slice(0, 3)
-    .map(share => `${kindName(share.kind)} ${gigabytes(share.memory)}`)
-    .join(' · ')
-
-  // The unit stays with its figure when the caption wraps.
-  return top === '' ? '' : `${top}\u00a0GB`
+/** One entry of a bar's legend: its tone (the bar's swatch), what it is, its figure. */
+export type LegendEntry = {
+  readonly key: string
+  readonly tone: 1 | 2 | 3 | 4 | 5
+  readonly name: string
+  readonly value: number
 }
+
+const isKind = (key: string): key is HostKind => key in kindNames
+
+/**
+ * A bar's legend, in the bar's order: the kinds it draws (`rest`: everything else, `other`), each
+ * at least `least`; the empty and red parts have none.
+ */
+export const legendEntries = (
+  parts: ReadonlyArray<BarPart>,
+  least: number
+): ReadonlyArray<LegendEntry> =>
+  parts.flatMap((part): ReadonlyArray<LegendEntry> =>
+    part.tone === 'empty' || part.tone === 'over' || part.value < least
+      ? []
+      : [
+          {
+            key: part.key,
+            tone: part.tone,
+            name: isKind(part.key) ? kindName(part.key) : 'other',
+            value: part.value
+          }
+        ]
+  )
+
+/** Kinds this small leave the captions. */
+export const captionCores = 0.05
+
+export const captionMemory = gibibyte / 20
 
 /** `CPU · 29 of 32 cores in use`. */
 export const cpuLabel = (host: HostSummary, used: number): string =>
@@ -414,8 +423,7 @@ export const idleText = (group: HostGroup): string => {
   return [
     group.repo ?? (group.directory === undefined ? groupTitle(group) : baseName(group.directory)),
     first === undefined ? undefined : commandName(first),
-    others.length > 0 ? `+${others.length}` : undefined,
-    memoryText(group.memory)
+    others.length > 0 ? `+${others.length}` : undefined
   ]
     .filter(part => part !== undefined)
     .join(' ')
@@ -435,22 +443,38 @@ export const idleTitle = (groups: ReadonlyArray<HostGroup>): string =>
     )
     .join('\n')
 
-/** `OpenCode 1.9 GB · Vltra 1.1 GB · 7 test databases 6.7 GB (idle, warm on purpose) · 31 others 2.1 GB`. */
-export const servicesText = (services: HostServices): string =>
+/** One row of the services list: a name, its note, cores and memory. */
+export type ServiceRow = {
+  readonly name: string
+  readonly note?: string
+  readonly cores: number
+  readonly memory: number
+}
+
+/**
+ * The services as rows, in a fixed order: OpenCode (its server; agents' commands are counted with
+ * their sessions), Vltra, the idle test databases (kept warm on purpose), the other system services
+ * (Caddy, Tailscale, Docker, Herdr…). A part with nothing is left out.
+ */
+export const serviceRows = (services: HostServices): ReadonlyArray<ServiceRow> =>
   [
-    services.opencode === undefined
-      ? undefined
-      : `OpenCode ${memoryText(services.opencode.memory)}`,
-    services.vltra === undefined ? undefined : `Vltra ${memoryText(services.vltra.memory)}`,
+    services.opencode === undefined ? undefined : { name: 'OpenCode', ...services.opencode },
+    services.vltra === undefined ? undefined : { name: 'Vltra', ...services.vltra },
     services.databases.count === 0
       ? undefined
-      : `${count(services.databases.count, 'test database', 'test databases')} ${memoryText(services.databases.memory)} (idle, warm on purpose)`,
+      : {
+          name: `Test databases ×${services.databases.count}`,
+          note: 'idle, kept warm',
+          ...services.databases
+        },
     services.others.count === 0
       ? undefined
-      : `${services.others.count} other ${memoryText(services.others.memory)}`
-  ]
-    .filter(part => part !== undefined)
-    .join(' · ')
+      : {
+          name: `System services ×${services.others.count}`,
+          note: 'Caddy, Tailscale, Docker…',
+          ...services.others
+        }
+  ].filter(row => row !== undefined)
 
 /** The services' totals. */
 export const servicesTotals = (services: HostServices) => {

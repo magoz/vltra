@@ -9,7 +9,9 @@ import {
   commandName,
   commandPlace,
   coresFigure,
-  cpuCaption,
+  captionCores,
+  captionMemory,
+  legendEntries,
   cpuLabel,
   cpuParts,
   diskText,
@@ -29,20 +31,19 @@ import {
   kindTag,
   leftoverText,
   loadText,
-  memoryCaption,
   memoryLabel,
   memoryParts,
   memoryText,
   memoryWaitNote,
   placeName,
   rangeText,
-  servicesText,
+  serviceRows,
   servicesTotals,
   slotOf,
   spikeText,
   stallNote
 } from '@/app/host-view'
-import type { BarPart, MemoryWaitNote } from '@/app/host-view'
+import type { BarPart, LegendEntry, MemoryWaitNote } from '@/app/host-view'
 import { labelClass } from '@/app/meter-cells'
 import { isPlainClick } from '@/app/session-row'
 import type { HostUsageState } from '@/app/use-host'
@@ -118,6 +119,30 @@ function Caption({ left, right }: { readonly left: ReactNode; readonly right?: R
   )
 }
 
+/** A bar's legend: a swatch in its tone, the kind, its figure; one entry after another. */
+function Legend({
+  entries,
+  figure
+}: {
+  readonly entries: ReadonlyArray<LegendEntry>
+  readonly figure: (value: number) => string
+}) {
+  return (
+    <span className="flex flex-wrap gap-x-3 gap-y-0.5">
+      {entries.map(entry => (
+        <span key={entry.key} className="inline-flex items-center gap-1 whitespace-nowrap">
+          <i
+            aria-hidden
+            style={{ background: toneBackground[entry.tone] }}
+            className="block size-2 shrink-0"
+          />
+          {entry.name} <span className="text-foreground tabular-nums">{figure(entry.value)}</span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
 /** CPU and memory as one bar each, split by kind (from `usage` once read), and the disk. */
 function UsageBars({
   host,
@@ -130,15 +155,17 @@ function UsageBars({
   const used = usage?.cores ?? Math.min(host.load.one, host.cores)
   const load = loadText(host)
   const stall = stallNote(host)
+  const cpuBar = cpuParts(host, kinds, used)
+  const memoryBar = memoryParts(host, kinds)
 
   return (
     <section aria-label="Resources" className="shrink-0">
       <h3 className={cn(labelClass, 'text-[10px] leading-none tracking-[0.14em]')}>
         {cpuLabel(host, used)}
       </h3>
-      <StackBar label="CPU by kind" parts={cpuParts(host, kinds, used)} />
+      <StackBar label="CPU by kind" parts={cpuBar} />
       <Caption
-        left={cpuCaption(kinds)}
+        left={<Legend entries={legendEntries(cpuBar, captionCores)} figure={coresFigure} />}
         right={<span className={cn(load.bad && 'text-destructive')}>{load.text}</span>}
       />
       {host.memory === undefined ? null : (
@@ -146,9 +173,14 @@ function UsageBars({
           <h3 className={cn(labelClass, 'mt-2 text-[10px] leading-none tracking-[0.14em]')}>
             {memoryLabel(host)}
           </h3>
-          <StackBar label="Memory by kind" parts={memoryParts(host, kinds)} />
+          <StackBar label="Memory by kind" parts={memoryBar} />
           <Caption
-            left={memoryCaption(kinds)}
+            left={
+              <Legend
+                entries={legendEntries(memoryBar, captionMemory)}
+                figure={value => `${gigabytes(value)} GB`}
+              />
+            }
             right={
               stall === undefined ? undefined : (
                 <span className={cn(stall.bad && 'text-destructive')}>{stall.text}</span>
@@ -259,7 +291,7 @@ function Totals({ cores, memory }: { readonly cores: number; readonly memory: nu
         {coresFigure(cores)} cores
       </span>
       <span className="text-muted-foreground text-right font-medium whitespace-nowrap tabular-nums">
-        {gigabytes(memory)} GB
+        {gigabytes(memory)} GB RAM
       </span>
     </>
   )
@@ -337,25 +369,32 @@ function IdleLine({
   readonly onOpened: (() => void) | undefined
 }) {
   return (
-    <p
+    <section
       aria-label="Idle"
-      title={idleTitle(groups)}
-      className="border-hairline text-muted-foreground mt-2 truncate border-t pt-1.5 text-[11px]"
+      className="border-hairline text-muted-foreground mt-2 border-t pt-1.5"
     >
-      Idle:{' '}
-      {groups.map((group, index) => (
-        <Fragment key={group.session?.id ?? group.directory ?? index}>
-          {index === 0 ? null : ' · '}
-          {group.session === undefined ? (
-            idleText(group)
-          ) : (
-            <SessionLink id={group.session.id} onOpened={onOpened}>
-              {idleText(group)}
-            </SessionLink>
-          )}
-        </Fragment>
-      ))}
-    </p>
+      <p className="text-[12.5px] leading-[1.3] font-semibold">Idle</p>
+      <ul className="mt-0.5">
+        {groups.map((group, index) => (
+          <li
+            key={group.session?.id ?? group.directory ?? index}
+            title={idleTitle([group])}
+            className="grid grid-cols-[1fr_auto] gap-x-3 pl-3 text-[11px] leading-[1.5]"
+          >
+            <span className="truncate">
+              {group.session === undefined ? (
+                idleText(group)
+              ) : (
+                <SessionLink id={group.session.id} onOpened={onOpened}>
+                  {idleText(group)}
+                </SessionLink>
+              )}
+            </span>
+            <span className="text-right tabular-nums">{gigabytes(group.memory)} GB</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -370,12 +409,23 @@ function ServicesBlock({ services }: { readonly services: HostServices }) {
     >
       <p className="grid grid-cols-[1fr_auto_auto] gap-x-3 text-[12.5px] leading-[1.3] font-semibold">
         <span>Services</span>
-        <span className="text-right font-medium tabular-nums">
-          {coresFigure(totals.cores)} cores
-        </span>
-        <span className="text-right font-medium tabular-nums">{gigabytes(totals.memory)} GB</span>
+        <Totals cores={totals.cores} memory={totals.memory} />
       </p>
-      <p className="text-[11px]">{servicesText(services)}</p>
+      <ul className="mt-0.5">
+        {serviceRows(services).map(row => (
+          <li
+            key={row.name}
+            className="grid grid-cols-[1fr_auto_auto] gap-x-3 pl-3 text-[11px] leading-[1.5]"
+          >
+            <span className="truncate">
+              <span className="text-foreground">{row.name}</span>
+              {row.note === undefined ? '' : ` · ${row.note}`}
+            </span>
+            <span className="text-right tabular-nums">{coresFigure(row.cores)}</span>
+            <span className="text-right tabular-nums">{gigabytes(row.memory)} GB</span>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }

@@ -6,7 +6,6 @@ import {
   clockText,
   commandName,
   coresFigure,
-  cpuCaption,
   cpuLabel,
   cpuOverloaded,
   cpuParts,
@@ -26,7 +25,6 @@ import {
   kindTag,
   leftoverText,
   loadText,
-  memoryCaption,
   memoryHeadline,
   memoryLabel,
   memoryParts,
@@ -34,7 +32,10 @@ import {
   memoryText,
   memoryWaitNote,
   rangeText,
-  servicesText,
+  serviceRows,
+  legendEntries,
+  captionCores,
+  captionMemory,
   slotOf,
   spikeText,
   spaceText,
@@ -238,17 +239,20 @@ describe('figures', () => {
     expect(isIdleGroup(dev)).toBe(true)
     expect(isIdleGroup(scratch)).toBe(true)
     expect(isIdleGroup(lost)).toBe(false)
-    expect(idleText(dev)).toBe('invest pnpm dev +1 2.0 GB')
-    expect(idleText(scratch)).toBe('scratch 85 MB')
+    expect(idleText(dev)).toBe('invest pnpm dev +1')
+    expect(idleText(scratch)).toBe('scratch')
     expect(idleTitle([dev, scratch])).toBe(
       'Investor portal: pnpm dev, chrome ×2, 2.0 GB\n~/scratch: 85 MB'
     )
   })
 
   it('sums up the services and the leftovers', () => {
-    expect(servicesText(busyUsage.services)).toBe(
-      'OpenCode 1.9 GB · Vltra 1.1 GB · 7 test databases 6.7 GB (idle, warm on purpose) · 30 other 0.4 GB'
-    )
+    expect(serviceRows(busyUsage.services).map(row => row.name)).toEqual([
+      'OpenCode',
+      'Vltra',
+      'Test databases ×7',
+      'System services ×30'
+    ])
     const [leftover] = busyUsage.leftovers
 
     if (leftover === undefined) throw new Error('no leftover')
@@ -309,13 +313,15 @@ describe('bars', () => {
 
   it('captions the three largest kinds and the load', () => {
     expect(cpuLabel(busyHost, 29)).toBe('CPU · 29 of 32 cores in use')
-    expect(cpuCaption(busyUsage.kinds)).toBe('model checks 22 · tests 5.3 · services 1.0')
+    expect(
+      legendEntries(cpuParts(busyHost, busyUsage.kinds, 29), captionCores).map(entry => entry.name)
+    ).toEqual(['model checks', 'tests', 'services', 'databases', 'other'])
     expect(loadText(busyHost)).toEqual({ text: 'load 163%', bad: true })
     expect(loadText(swappingHost)).toEqual({ text: 'load 93%', bad: false })
     expect(memoryLabel(busyHost)).toBe('Memory · 21 GB RAM + 13 GB swap')
-    expect(memoryCaption(busyUsage.kinds)).toBe(
-      'model checks 6.8 · databases 6.7 · tests 5.6\u00a0GB'
-    )
+    expect(
+      legendEntries(memoryParts(busyHost, busyUsage.kinds), captionMemory).map(entry => entry.name)
+    ).toEqual(['model checks', 'databases', 'tests', 'services', 'other'])
   })
 })
 
