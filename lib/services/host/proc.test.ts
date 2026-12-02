@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  busiestCgroup,
   coresUsed,
   cwdPath,
   inheritedFolders,
+  parseCgroupPath,
+  parseCgroupProcs,
   parseLoadAverage,
   parseMemInfo,
   parsePressure,
@@ -91,6 +94,51 @@ describe('pressure', () => {
 
   it('answers nothing without a some line', () => {
     expect(parsePressure('')).toBeUndefined()
+  })
+})
+
+describe('cgroups', () => {
+  const opencode = '/user.slice/user-1000.slice/user@1000.service/session.slice/opencode.service'
+
+  it("reads a process's cgroup v2 path from /proc/<pid>/cgroup", () => {
+    expect(parseCgroupPath(`0::${opencode}\n`)).toBe(opencode)
+    // Hybrid hierarchies list the v1 controllers first.
+    expect(parseCgroupPath(`12:memory:/user.slice\n1:name=systemd:/x\n0::/init.scope\n`)).toBe(
+      '/init.scope'
+    )
+    expect(parseCgroupPath('0::/\n')).toBe('/')
+    expect(parseCgroupPath('12:memory:/user.slice\n')).toBeUndefined()
+    expect(parseCgroupPath('')).toBeUndefined()
+  })
+
+  it("reads a cgroup's memory.pressure as the kernel's", () => {
+    expect(
+      parsePressure(
+        [
+          'some avg10=16.04 avg60=10.31 avg300=4.12 total=12345678',
+          'full avg10=15.90 avg60=10.02 avg300=4.01 total=12000000',
+          ''
+        ].join('\n')
+      )
+    ).toEqual({ some: { avg10: 16.04, avg60: 10.31 }, full: { avg10: 15.9, avg60: 10.02 } })
+  })
+
+  it('reads cgroup.procs, one pid per line', () => {
+    expect(parseCgroupProcs('2526743\n2526750\n\n')).toEqual([2526743, 2526750])
+    expect(parseCgroupProcs('')).toEqual([])
+  })
+
+  it('picks the cgroup waiting most on memory now, the excluded aside', () => {
+    const group = (path: string, avg10: number) => ({
+      path,
+      memory: { some: { avg10, avg60: 0 }, full: undefined }
+    })
+
+    const groups = [group('/a', 3), group(opencode, 40), group('/b', 16), group('/c', 16)]
+
+    expect(busiestCgroup(groups, new Set([opencode]))?.path).toBe('/b')
+    expect(busiestCgroup(groups, new Set())?.path).toBe(opencode)
+    expect(busiestCgroup([group('/a', 0)], new Set())).toBeUndefined()
   })
 })
 

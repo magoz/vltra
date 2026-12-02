@@ -11,9 +11,11 @@ import {
   placeText,
   spaceText,
   stallNote,
-  uptimeText
+  uptimeText,
+  waiterName
 } from '@/app/host-view'
-import type { HostConsumer, HostSummary } from '@/lib/data/vltra/types'
+import { neighbourStallHost, swappingHost } from '@/app/testing/host-fixtures'
+import type { HostConsumer, HostMemoryWaits, HostSummary } from '@/lib/data/vltra/types'
 
 const gib = 2 ** 30
 
@@ -45,11 +47,26 @@ describe('thresholds', () => {
     expect(cpuPercent({ ...busy, load: { ...busy.load, one: 40 } })).toBe(125)
   })
 
-  it('memory stalls from 5% of the last minute', () => {
+  it("memory stalls when OpenCode's or Vltra's cgroup waits 5% of the last minute", () => {
+    const waits = (memoryWaits: HostMemoryWaits) => ({ ...busy, memoryWaits })
+
+    // The machine stalls 10%; only theirs count.
+    expect(memoryStalled(waits({ opencode: 0, vltra: 0 }))).toBe(false)
+    expect(memoryStalled(waits({ opencode: 4.99, vltra: 0 }))).toBe(false)
+    expect(memoryStalled(waits({ opencode: 5, vltra: 0 }))).toBe(true)
+    expect(memoryStalled(waits({ opencode: 0, vltra: 6 }))).toBe(true)
+    expect(memoryStalled(waits({ vltra: 6 }))).toBe(true)
+    expect(memoryStalled(neighbourStallHost)).toBe(false)
+    expect(memoryStalled(swappingHost)).toBe(true)
+  })
+
+  it("without their cgroups, the machine's stall from 5% of the last minute", () => {
     expect(memoryStalled(quiet)).toBe(false)
     expect(memoryStalled({ ...quiet, memoryPressure: { some: 4.99 } })).toBe(false)
     expect(memoryStalled({ ...quiet, memoryPressure: { some: 5 } })).toBe(true)
     expect(memoryStalled({ ...quiet, memoryPressure: undefined })).toBe(false)
+    // Only another cgroup named: no word on theirs either.
+    expect(memoryStalled({ ...busy, memoryWaits: {} })).toBe(true)
   })
 
   it('the header names RAM normally, swap in red while stalled, RAM in red without swap', () => {
@@ -59,6 +76,14 @@ describe('thresholds', () => {
     expect(Math.round(memoryHeadline(busy)?.percent ?? 0)).toBe(79)
     expect(memoryHeadline({ ...busy, swap: undefined })).toMatchObject({ label: 'RAM', bad: true })
     expect(memoryHeadline({ ...quiet, memory: undefined, swap: undefined })).toBeUndefined()
+  })
+
+  it('stays RAM, in ink, while only another job stalls', () => {
+    expect(memoryHeadline(neighbourStallHost)).toMatchObject({ label: 'RAM', bad: false })
+    expect(memoryHeadline({ ...neighbourStallHost, swap: undefined })).toMatchObject({
+      label: 'RAM',
+      bad: false
+    })
   })
 })
 
@@ -72,12 +97,66 @@ describe('notes', () => {
     )
   })
 
-  it('explains a memory stall, only while stalled', () => {
-    expect(stallNote(busy)).toBe('swapping: tasks stalled on memory 10% of the time')
-    expect(stallNote({ ...busy, swap: undefined })).toBe(
-      'short of memory: tasks stalled on memory 10% of the time'
-    )
+  const other = neighbourStallHost.memoryWaits?.other
+
+  it('names another job stalling alone, muted, and says OpenCode is unaffected', () => {
+    expect(stallNote(neighbourStallHost)).toEqual({
+      text: 'everystate ×4 (o-o · feat/owner-context-cache) waits on memory 16% of the time; OpenCode unaffected',
+      bad: false
+    })
+    expect(stallNote({ ...neighbourStallHost, memoryWaits: { vltra: 0, other } })).toEqual({
+      text: 'everystate ×4 (o-o · feat/owner-context-cache) waits on memory 16% of the time; Vltra unaffected',
+      bad: false
+    })
+  })
+
+  it('without a job named, the machine stalling, muted, OpenCode unaffected', () => {
+    expect(stallNote({ ...busy, memoryWaits: { opencode: 0.3, vltra: 0 } })).toEqual({
+      text: 'tasks stalled on memory 10% of the time; OpenCode unaffected',
+      bad: false
+    })
+  })
+
+  it('says OpenCode or Vltra waits on memory, red, then the other job', () => {
+    expect(stallNote(swappingHost)).toEqual({
+      text: 'OpenCode waits on memory 7% of the time',
+      bad: true
+    })
+    expect(stallNote({ ...busy, memoryWaits: { opencode: 7.2, vltra: 5.5, other } })).toEqual({
+      text: 'OpenCode waits on memory 7% of the time; Vltra waits on memory 6% of the time; everystate ×4 (o-o · feat/owner-context-cache) waits on memory 16% of the time',
+      bad: true
+    })
+  })
+
+  it('without their cgroups, the machine stalling, red', () => {
+    expect(stallNote(busy)).toEqual({
+      text: 'swapping: tasks stalled on memory 10% of the time',
+      bad: true
+    })
+    expect(stallNote({ ...busy, swap: undefined })).toEqual({
+      text: 'short of memory: tasks stalled on memory 10% of the time',
+      bad: true
+    })
+  })
+
+  it('says nothing while nothing stalls', () => {
     expect(stallNote(quiet)).toBeUndefined()
+    expect(stallNote({ ...quiet, memoryWaits: { opencode: 0, vltra: 0 } })).toBeUndefined()
+  })
+
+  it('names a waiting job by its program, count and place', () => {
+    const waiter = (place: NonNullable<HostMemoryWaits['other']>['place'], processes = 1) => ({
+      name: 'node',
+      processes,
+      place,
+      some: 9
+    })
+
+    expect(waiterName(waiter({ kind: 'unknown' }, 0))).toBe('node')
+    expect(waiterName(waiter({ kind: 'directory', directory: '/tmp/x' }))).toBe('node (/tmp/x)')
+    expect(waiterName(waiter({ kind: 'checkout', repo: 'vltra', directory: '/r/vltra' }, 2))).toBe(
+      'node ×2 (vltra · detached)'
+    )
   })
 })
 

@@ -161,11 +161,23 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   by `host.ts` into `GET /api/vltra/host` (`503` off Linux: nothing shows), polled by `use-host.ts`
   every 10 s while the page shows and shared (`HostContext`, `useHostSummary`). The line reads
   `CPU 41% · RAM 38%`: CPU is the 1-minute load over the cores, red once it reaches them
-  (`cpuOverloaded`); the memory figure is RAM in use, or swap in red while tasks stall on memory
-  (PSI memory `some` avg60 ≥ 5%, `memoryStallLimit`; RAM in red without swap). Hover or focus
-  opens the panel (the same `Tooltip` as `UsagePoolDetail`): the hostname, uptime and cores; CPU,
-  RAM, swap and disk as ten cells with % and absolute values (`HostResources`), the load averages
-  and CPU stall under CPU, the memory stall under swap in red; then `HeaviestList`, from
+  (`cpuOverloaded`); the memory figure is RAM in use, or swap in red while what the owner uses
+  stalls on memory (`memoryStalled`: OpenCode's or Vltra's cgroup PSI memory `some` avg60 ≥ 5%,
+  `memoryStallLimit` in `lib/data/vltra/host-limits.ts`; RAM in red without swap; without their
+  cgroups, the system-wide PSI). Red never means only that the machine stalls: agents' pnpm
+  commands run in `systemd-run --user --scope` cgroups of their own (`app.slice/run-*.scope`), so
+  one hungry job (model checkers) can stall the machine alone. `Host.reading`'s `cgroups`
+  (`/sys/fs/cgroup`): OpenCode's (`/proc/<pid>/cgroup` of the pid in its `service.json`,
+  `serviceFilePath`) and Vltra's own (`process.pid`), and the leaf cgroup under `user.slice` /
+  `system.slice` (6 levels, 1024 at most) with the highest memory `some` avg10 besides those two
+  (`busiestCgroup`), with its pids; past the limit `loadHostSummary` names it
+  (`Host.processesOf`, `heaviestByMemory`: `everystate ×4`) and places it (`Repos.inspect` up its
+  folder: repo · branch), `HostSummary.memoryWaits`. Hover or focus opens the panel (the same
+  `Tooltip` as `UsagePoolDetail`): the hostname, uptime and cores; CPU, RAM, swap and disk as ten
+  cells with % and absolute values (`HostResources`), the load averages and CPU stall under CPU,
+  under swap `stallNote`: red `OpenCode waits on memory 7% of the time` (+ the other cgroup), or
+  muted `everystate ×4 (o-o · <branch>) waits on memory 16% of the time; OpenCode unaffected`,
+  none without a stall; then `HeaviestList`, from
   `GET /api/vltra/host/heaviest` (`useHeaviest`: when it opens, every 5 s while open, dropped on
   close): five groups (one program in one folder, `workerd ×2`) ranked by their larger share of
   the machine, cores of all or memory (RSS + swap) of RAM (`machineShare`), each its name, cores
@@ -176,8 +188,8 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   skips zombies, caps at 4096 pids and 5 s, and answers a second ask within 1 s from the last
   walk; checkouts come from `Repos.list`, sessions from the store (`sessionIn`: a working one
   there, else the latest). Formatting in `host-view.ts`. Phone: a fourth column in
-  `UsageMeters`, `CPU`, its % and ten cells; while memory stalls the figure is the swap one in
-  red (`79% swap`; the cells stay the CPU's); a tap opens its own sheet (the hostname,
+  `UsageMeters`, `CPU`, its % and ten cells; while OpenCode or Vltra stall (`memoryStalled`) the
+  figure is the swap one in red (`79% swap`; the cells stay the CPU's); a tap opens its own sheet (the hostname,
   `HostResources`, `HeaviestList`; a session link closes it).
 - Every move is a history write that Next syncs into `useSearchParams` (no router navigation, no
   fetch, no remount): `nav.show` pushes an entry (Back returns), `setProject` replaces it,

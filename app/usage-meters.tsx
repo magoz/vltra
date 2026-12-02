@@ -207,7 +207,8 @@ const figureClass = (narrow: boolean) =>
 
 /**
  * The host's column: `CPU`, the CPU % and ten cells of it (red once every core is busy). While
- * tasks stall on memory the figure is the memory one instead, in red with its name (`79% swap`):
+ * OpenCode or Vltra stall on memory (`memoryStalled`; another job stalling alone does not count)
+ * the figure is the memory one instead, in red with its name (`79% swap`):
  * `swap 79%` would not fit a quarter of a phone at this size; the cells stay the CPU's.
  */
 function HostMeter({ host, narrow }: { readonly host: HostSummary; readonly narrow: boolean }) {

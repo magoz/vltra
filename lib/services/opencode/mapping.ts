@@ -11,6 +11,7 @@ import type {
   Session,
   SessionMessage
 } from '@opencode/client/effect'
+import { Info as ServiceInfo } from '@opencode/client/effect/service'
 import { VltraEvent, OpenCodeSignal } from '@/lib/data/vltra/events'
 import type { ResolvedLocation, VltraMarker } from '@/lib/services/opencode/service'
 import type {
@@ -35,6 +36,12 @@ import type {
 
 const millis = (value: DateTime.Utc | undefined) =>
   value === undefined ? undefined : DateTime.toEpochMillis(value)
+
+const decodeServiceInfo = Schema.decodeUnknownOption(Schema.fromJsonString(ServiceInfo))
+
+/** The server's pid in OpenCode's registration file (`service.json`); undefined when unreadable. */
+export const servicePid = (text: string): number | undefined =>
+  Option.getOrUndefined(Option.map(decodeServiceInfo(text), info => info.pid))
 
 export const modelLabel = (model: Model.Ref): string => `${model.providerID}/${model.id}`
 

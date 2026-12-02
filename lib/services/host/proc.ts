@@ -1,4 +1,10 @@
-import type { LoadAverage, MemoryInfo, Pressure, PressureWindow } from '@/lib/services/host/service'
+import type {
+  CgroupPressure,
+  LoadAverage,
+  MemoryInfo,
+  Pressure,
+  PressureWindow
+} from '@/lib/services/host/service'
 
 // Parsers for the Linux `/proc` files the host service reads. Pure: each takes the file's text and
 // answers undefined when it is not the shape the kernel writes (another OS, a container's stub).
@@ -61,8 +67,9 @@ const pressureWindow = (line: string | undefined): PressureWindow | undefined =>
 }
 
 /**
- * `/proc/pressure/cpu` or `memory`: `some avg10=11.20 avg60=6.56 avg300=5.35 total=…`, then the
- * same for `full` (absent from older kernels' cpu file).
+ * `/proc/pressure/cpu` or `memory`, or a cgroup's `memory.pressure` (the same format, its own
+ * tasks only): `some avg10=11.20 avg60=6.56 avg300=5.35 total=…`, then the same for `full` (absent
+ * from older kernels' cpu file).
  */
 export const parsePressure = (text: string): Pressure | undefined => {
   const lines = text.split('\n')
@@ -72,6 +79,43 @@ export const parsePressure = (text: string): Pressure | undefined => {
 
   return { some, full: pressureWindow(lines.find(line => line.startsWith('full '))) }
 }
+
+/**
+ * `/proc/<pid>/cgroup`: the process's cgroup v2 path under the hierarchy's root (the `0::` line,
+ * `0::/user.slice/…/opencode.service`). Undefined without one (cgroup v1 only, or not Linux).
+ */
+export const parseCgroupPath = (text: string): string | undefined => {
+  const line = text.split('\n').find(item => item.startsWith('0::'))
+  const cgroup = line?.slice(3).trim()
+
+  return cgroup !== undefined && cgroup.startsWith('/') ? cgroup : undefined
+}
+
+/** A cgroup's `cgroup.procs`: one pid per line. */
+export const parseCgroupProcs = (text: string): ReadonlyArray<number> =>
+  text
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => /^\d+$/.test(line))
+    .map(Number)
+
+/**
+ * The cgroup waiting most on memory now (`some` avg10), `excluded` ones aside; ties keep the first.
+ * Undefined when none waited at all.
+ */
+export const busiestCgroup = <Group extends CgroupPressure>(
+  groups: ReadonlyArray<Group>,
+  excluded: ReadonlySet<string>
+): Group | undefined =>
+  groups.reduce<Group | undefined>(
+    (best, group) =>
+      excluded.has(group.path) ||
+      group.memory.some.avg10 <= 0 ||
+      (best !== undefined && group.memory.some.avg10 <= best.memory.some.avg10)
+        ? best
+        : group,
+    undefined
+  )
 
 /** The part of `/proc/<pid>/stat` the heaviest list needs. */
 export type ProcStat = {
@@ -166,7 +210,7 @@ export const coresUsed = (input: {
   input.seconds <= 0 ? 0 : Math.max(0, (input.after - input.before) / input.tick / input.seconds)
 
 /** How far up the parents a folder is looked for. */
-const maxAncestors = 32
+export const maxAncestors = 32
 
 /**
  * Each process's folder, or where its nearest ancestor with a readable one runs: an agent's

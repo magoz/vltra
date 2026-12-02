@@ -840,27 +840,6 @@ export const HostSpace = Schema.Struct({ used: Schema.Number, total: Schema.Numb
 
 export type HostSpace = typeof HostSpace.Type
 
-/**
- * `GET /api/vltra/host`: the machine Vltra, OpenCode and the agents share. `memory` is RAM in use
- * (total less what is available); `swap` absent without swap; `disk` the launcher roots'
- * filesystem, its total what is usable without the root reserve (as `df`'s Use%). Every optional
- * part is absent when the kernel does not report it.
- */
-export const HostSummary = Schema.Struct({
-  hostname: Schema.String,
-  cores: Schema.Number,
-  /** Seconds since boot. */
-  uptime: Schema.Number,
-  load: HostLoad,
-  cpuPressure: Schema.optional(HostPressure),
-  memory: Schema.optional(HostSpace),
-  swap: Schema.optional(HostSpace),
-  memoryPressure: Schema.optional(HostPressure),
-  disk: Schema.optional(HostSpace)
-})
-
-export type HostSummary = typeof HostSummary.Type
-
 /** The OpenCode session that lives where a process runs: one working there, else the latest. */
 export const HostSession = Schema.Struct({
   id: Schema.String,
@@ -890,6 +869,50 @@ export const HostPlace = Schema.Union([
 ])
 
 export type HostPlace = typeof HostPlace.Type
+
+/**
+ * Who waits on memory, by cgroup (PSI `some`, %): OpenCode's service (its server and the agents'
+ * shells) and Vltra over the last minute (`avg60`), each absent when its cgroup is unknown; and the
+ * other cgroup waiting most over the last 10 s (`avg10`), named by its heaviest program, only when
+ * at the stall limit or past it (`memoryStallLimit`).
+ */
+export const HostMemoryWaits = Schema.Struct({
+  opencode: Schema.optional(Schema.Number),
+  vltra: Schema.optional(Schema.Number),
+  other: Schema.optional(
+    Schema.Struct({
+      /** Its heaviest program (by memory) and how many of it: `everystate` ×4. */
+      name: Schema.String,
+      processes: Schema.Number,
+      place: HostPlace,
+      some: Schema.Number
+    })
+  )
+})
+
+export type HostMemoryWaits = typeof HostMemoryWaits.Type
+
+/**
+ * `GET /api/vltra/host`: the machine Vltra, OpenCode and the agents share. `memory` is RAM in use
+ * (total less what is available); `swap` absent without swap; `disk` the launcher roots'
+ * filesystem, its total what is usable without the root reserve (as `df`'s Use%); `memoryWaits`
+ * absent without cgroup v2 PSI. Every optional part is absent when the kernel does not report it.
+ */
+export const HostSummary = Schema.Struct({
+  hostname: Schema.String,
+  cores: Schema.Number,
+  /** Seconds since boot. */
+  uptime: Schema.Number,
+  load: HostLoad,
+  cpuPressure: Schema.optional(HostPressure),
+  memory: Schema.optional(HostSpace),
+  swap: Schema.optional(HostSpace),
+  memoryPressure: Schema.optional(HostPressure),
+  memoryWaits: Schema.optional(HostMemoryWaits),
+  disk: Schema.optional(HostSpace)
+})
+
+export type HostSummary = typeof HostSummary.Type
 
 /** Processes of one program in one folder (`workerd ×2`), summed. */
 export const HostConsumer = Schema.Struct({

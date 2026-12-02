@@ -1,10 +1,13 @@
+import path from 'node:path'
 import { Effect, Option } from 'effect'
 import { isWithin } from '@/lib/data/vltra/checkouts'
+import { memoryStallLimit } from '@/lib/data/vltra/host-limits'
 import { snapshotRows } from '@/lib/data/vltra/snapshot'
 import { VltraStore } from '@/lib/data/vltra/store'
 import type {
   HostConsumer,
   HostHeaviest,
+  HostMemoryWaits,
   HostPlace,
   HostPressure,
   HostSession,
@@ -13,7 +16,12 @@ import type {
   VltraRow
 } from '@/lib/data/vltra/types'
 import { Host } from '@/lib/services/host/service'
-import type { HostReading, Pressure, ProcessUsage } from '@/lib/services/host/service'
+import type {
+  CgroupReading,
+  HostReading,
+  Pressure,
+  ProcessUsage
+} from '@/lib/services/host/service'
 import { Repos } from '@/lib/services/repos/service'
 
 // The host's load for the header (`GET /api/vltra/host`) and, on request, what loads it
@@ -26,7 +34,22 @@ export const heaviestCount = 5
 const pressure = (reading: Pressure | undefined): HostPressure | undefined =>
   reading === undefined ? undefined : { some: reading.some.avg60, full: reading.full?.avg60 }
 
-/** The service's reading as the wire summary: memory in use, swap only when there is some. */
+/**
+ * OpenCode's and Vltra's memory stall (`some` avg60) from their cgroups; none when neither is
+ * known (no cgroup v2), so the view judges by the machine's instead.
+ */
+const ownWaits = (cgroups: CgroupReading | undefined): HostMemoryWaits | undefined => {
+  const opencode = cgroups?.opencode?.memory.some.avg60
+  const vltra = cgroups?.vltra?.memory.some.avg60
+
+  return opencode === undefined && vltra === undefined ? undefined : { opencode, vltra }
+}
+
+/**
+ * The service's reading as the wire summary: memory in use, swap only when there is some, and
+ * OpenCode's and Vltra's own memory stall (`memoryWaits`, without the other cgroup: naming it reads
+ * processes, `loadHostSummary` does).
+ */
 export const hostSummary = (reading: HostReading): HostSummary => {
   const { memory, disk } = reading
 
@@ -45,6 +68,7 @@ export const hostSummary = (reading: HostReading): HostSummary => {
         ? undefined
         : { used: memory.swapTotal - memory.swapFree, total: memory.swapTotal },
     memoryPressure: pressure(reading.memoryPressure),
+    memoryWaits: ownWaits(reading.cgroups),
     disk: disk === undefined ? undefined : { used: disk.used, total: disk.used + disk.available }
   }
 }
@@ -192,10 +216,106 @@ export const heaviest = (input: {
   )
 })
 
-/** `GET /api/vltra/host`: none off Linux. */
-export const loadHostSummary = Effect.flatMap(Host, host =>
-  Effect.map(host.reading, Option.map(hostSummary))
-)
+/**
+ * A cgroup's program to name it by: the group (one program in one folder) holding the most memory,
+ * since it waits on memory. None without readable processes.
+ */
+export const heaviestByMemory = (
+  processes: ReadonlyArray<ProcessUsage>
+): ProcessGroup | undefined =>
+  groupProcesses(processes).reduce<ProcessGroup | undefined>(
+    (best, group) => (best === undefined || group.memory > best.memory ? group : best),
+    undefined
+  )
+
+/** Folders climbed from a process's folder to find its checkout (`packages/core/src` is 3). */
+const checkoutClimb = 4
+
+/**
+ * Where a folder is as a checkout (`Repos.inspect` on it, then its parents): repository and
+ * branch, no session (the summary does not read the sessions); else the folder itself.
+ */
+const folderPlace = (directory: string) =>
+  Effect.gen(function* () {
+    const repos = yield* Repos
+    let current = directory
+
+    for (let step = 0; step <= checkoutClimb; step += 1) {
+      const found = yield* repos.inspect(current)
+
+      if (Option.isSome(found)) {
+        const place: HostPlace = {
+          kind: 'checkout',
+          repo: path.basename(found.value.primary),
+          directory: found.value.directory,
+          branch: found.value.branch
+        }
+
+        return place
+      }
+
+      const parent = path.dirname(current)
+
+      if (parent === current) break
+
+      current = parent
+    }
+
+    const place: HostPlace = { kind: 'directory', directory }
+
+    return place
+  })
+
+type MemoryWaiter = NonNullable<HostMemoryWaits['other']>
+
+/**
+ * The cgroup other than OpenCode's and Vltra's waiting most on memory, when at the stall limit or
+ * past it: its heaviest program (else the cgroup's own name) and where it runs.
+ */
+const otherWaiter = (cgroups: CgroupReading | undefined) =>
+  Effect.gen(function* () {
+    const busiest = cgroups?.busiest
+
+    if (busiest === undefined || busiest.memory.some.avg10 < memoryStallLimit) return undefined
+
+    const host = yield* Host
+    const group = heaviestByMemory(yield* host.processesOf(busiest.pids))
+    const some = busiest.memory.some.avg10
+
+    const place: HostPlace =
+      group?.role !== undefined
+        ? { kind: group.role }
+        : group?.cwd === undefined
+          ? { kind: 'unknown' }
+          : yield* folderPlace(group.cwd)
+
+    const waiter: MemoryWaiter =
+      group === undefined
+        ? { name: path.basename(busiest.path), processes: 0, place, some }
+        : { name: group.name, processes: group.processes, place, some }
+
+    return waiter
+  })
+
+/**
+ * `GET /api/vltra/host`: none off Linux. While another cgroup waits on memory past the limit, it
+ * is named by its processes (`Host.processesOf`) and placed by its folder (`Repos.inspect`).
+ */
+export const loadHostSummary = Effect.gen(function* () {
+  const host = yield* Host
+  const reading = yield* host.reading
+
+  if (Option.isNone(reading)) return Option.none<HostSummary>()
+
+  const summary = hostSummary(reading.value)
+  const other = yield* otherWaiter(reading.value.cgroups)
+
+  if (other === undefined) return Option.some(summary)
+
+  const named: HostSummary = { ...summary, memoryWaits: { ...summary.memoryWaits, other } }
+
+  return Option.some(named)
+}).pipe(Effect.withSpan('host.summary'))
 
 /**
  * `GET /api/vltra/host/heaviest`: walks the processes (`Host.processes`), then places the heaviest

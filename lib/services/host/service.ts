@@ -37,6 +37,30 @@ export type DiskUse = {
   readonly available: number
 }
 
+/**
+ * A cgroup's memory pressure (its `memory.pressure`: its own tasks only). `path` is under the cgroup
+ * v2 root, as `/proc/<pid>/cgroup` names it: `/user.slice/…/session.slice/opencode.service`.
+ */
+export type CgroupPressure = { readonly path: string; readonly memory: Pressure }
+
+/**
+ * Memory pressure by cgroup: whether what the owner uses waits on memory, not only the machine.
+ * systemd puts OpenCode (its server and the agents' shells), Vltra and each `systemd-run --scope`
+ * (agents' pnpm commands) in cgroups of their own, so one hungry job shows as its own.
+ */
+export type CgroupReading = {
+  /** OpenCode's server's cgroup (its pid from OpenCode's service file); absent when unknown. */
+  readonly opencode: CgroupPressure | undefined
+  /** This Vltra's cgroup. */
+  readonly vltra: CgroupPressure | undefined
+  /**
+   * Of the cgroups holding processes under `user.slice` and `system.slice` (OpenCode's and Vltra's
+   * aside), the one waiting most on memory over the last 10 s, with its pids; absent when none
+   * waited.
+   */
+  readonly busiest: (CgroupPressure & { readonly pids: ReadonlyArray<number> }) | undefined
+}
+
 /** The machine at one moment. Each part absent when its source is (no PSI, no swap file…). */
 export type HostReading = {
   readonly hostname: string
@@ -47,6 +71,8 @@ export type HostReading = {
   readonly memory: MemoryInfo | undefined
   readonly cpuPressure: Pressure | undefined
   readonly memoryPressure: Pressure | undefined
+  /** Absent without cgroup v2 PSI (none of its three parts readable). */
+  readonly cgroups: CgroupReading | undefined
   /** The launcher roots' filesystem (where the worktrees live). */
   readonly disk: DiskUse | undefined
 }
@@ -80,6 +106,11 @@ export type HostOperations = {
    * cannot be listed or the walk ran out of time.
    */
   readonly processes: Effect.Effect<Option.Option<ReadonlyArray<ProcessUsage>>>
+  /**
+   * The given processes (a cgroup's), read as `processes` reads each but without a second sample:
+   * their CPU is averaged over their life. Gone or unreadable ones are left out.
+   */
+  readonly processesOf: (pids: ReadonlyArray<number>) => Effect.Effect<ReadonlyArray<ProcessUsage>>
 }
 
 /**

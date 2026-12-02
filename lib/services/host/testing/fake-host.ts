@@ -6,7 +6,7 @@ export type FakeHost = {
   readonly layer: Layer.Layer<Host>
   /** What `reading` answers from now on (none: not Linux). */
   readonly setReading: (reading: Option.Option<HostReading>) => Effect.Effect<void>
-  /** What `processes` answers from now on (none: `/proc` unreadable). */
+  /** What `processes` answers from now on (none: `/proc` unreadable); `processesOf` picks from it. */
   readonly setProcesses: (
     processes: Option.Option<ReadonlyArray<ProcessUsage>>
   ) => Effect.Effect<void>
@@ -26,6 +26,7 @@ export const quietHost: HostReading = {
   },
   cpuPressure: { some: { avg10: 0, avg60: 0 }, full: { avg10: 0, avg60: 0 } },
   memoryPressure: { some: { avg10: 0, avg60: 0 }, full: { avg10: 0, avg60: 0 } },
+  cgroups: undefined,
   disk: { total: 1000 * 2 ** 30, used: 400 * 2 ** 30, available: 600 * 2 ** 30 }
 }
 
@@ -39,7 +40,14 @@ export const makeFakeHost = (
     const listed = yield* Ref.make(processes)
 
     const fake: FakeHost = {
-      layer: Layer.succeed(Host, { reading: Ref.get(current), processes: Ref.get(listed) }),
+      layer: Layer.succeed(Host, {
+        reading: Ref.get(current),
+        processes: Ref.get(listed),
+        processesOf: pids =>
+          Effect.map(Ref.get(listed), found =>
+            Option.getOrElse(found, () => []).filter(item => pids.includes(item.pid))
+          )
+      }),
       setReading: next => Ref.set(current, next),
       setProcesses: next => Ref.set(listed, next)
     }

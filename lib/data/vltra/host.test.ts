@@ -3,6 +3,7 @@ import { Effect, Layer, Option } from 'effect'
 import {
   groupProcesses,
   heaviest,
+  heaviestByMemory,
   heaviestGroups,
   hostSummary,
   loadHeaviest,
@@ -17,7 +18,7 @@ import { buildRows } from '@/lib/data/vltra/snapshot'
 import { VltraStore, makeVltraStore } from '@/lib/data/vltra/store'
 import { baseTime, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
 import type { RepoCheckout } from '@/lib/data/vltra/types'
-import type { ProcessUsage } from '@/lib/services/host/service'
+import type { CgroupReading, ProcessUsage } from '@/lib/services/host/service'
 import { makeFakeHost, quietHost } from '@/lib/services/host/testing/fake-host'
 import { emptySnapshot } from '@/lib/services/opencode/testing/fake-opencode'
 import { makeFakeRepos } from '@/lib/services/repos/testing/fake-repos'
@@ -104,6 +105,25 @@ describe('hostSummary', () => {
     })
   })
 
+  it("sends OpenCode's and Vltra's memory stall (avg60) from their cgroups, those known", () => {
+    const window = (avg60: number) => ({ some: { avg10: 30, avg60 }, full: undefined })
+
+    const cgroups: CgroupReading = {
+      opencode: { path: '/opencode.service', memory: window(7) },
+      vltra: { path: '/vltra.service', memory: window(0) },
+      busiest: undefined
+    }
+
+    expect(hostSummary({ ...quietHost, cgroups }).memoryWaits).toEqual({ opencode: 7, vltra: 0 })
+    expect(
+      hostSummary({ ...quietHost, cgroups: { ...cgroups, opencode: undefined } }).memoryWaits
+    ).toEqual({ vltra: 0 })
+    expect(
+      hostSummary({ ...quietHost, cgroups: { ...cgroups, opencode: undefined, vltra: undefined } })
+        .memoryWaits
+    ).toBeUndefined()
+  })
+
   it('leaves out what the kernel did not report', () => {
     expect(
       hostSummary({
@@ -167,6 +187,19 @@ describe('heaviest: grouping and ranking', () => {
       'c',
       'b'
     ])
+  })
+})
+
+describe("a cgroup's name", () => {
+  it('is its program holding the most memory', () => {
+    expect(
+      heaviestByMemory([
+        processUsage({ pid: 1, name: 'pnpm', cwd: ooFix, memory: gib / 10 }),
+        processUsage({ pid: 2, name: 'everystate', cwd: ooFix, memory: gib }),
+        processUsage({ pid: 3, name: 'everystate', cwd: ooFix, memory: gib })
+      ])
+    ).toMatchObject({ name: 'everystate', processes: 2, cwd: ooFix })
+    expect(heaviestByMemory([])).toBeUndefined()
   })
 })
 
@@ -246,16 +279,100 @@ describe('loading', () => {
   it.effect('the summary is none off Linux', () =>
     Effect.gen(function* () {
       const host = yield* makeFakeHost()
+      const fakeRepos = yield* makeFakeRepos(checkouts)
+      const layer = Layer.merge(host.layer, fakeRepos.layer)
 
-      expect(
-        Option.getOrUndefined(yield* loadHostSummary.pipe(Effect.provide(host.layer)))?.cores
-      ).toBe(32)
+      expect(Option.getOrUndefined(yield* loadHostSummary.pipe(Effect.provide(layer)))?.cores).toBe(
+        32
+      )
 
       yield* host.setReading(Option.none())
 
-      expect(Option.isNone(yield* loadHostSummary.pipe(Effect.provide(host.layer)))).toBe(true)
+      expect(Option.isNone(yield* loadHostSummary.pipe(Effect.provide(layer)))).toBe(true)
     })
   )
+
+  describe('another cgroup waiting on memory', () => {
+    const hungry = '/user.slice/user-1000.slice/user@1000.service/app.slice/run-p1-i2.scope'
+
+    const cgroups = (avg10: number): CgroupReading => ({
+      opencode: {
+        path: '/opencode.service',
+        memory: { some: { avg10: 0, avg60: 0 }, full: undefined }
+      },
+      vltra: undefined,
+      busiest: {
+        path: hungry,
+        memory: { some: { avg10, avg60: 10 }, full: undefined },
+        pids: [1, 2, 3, 4, 5]
+      }
+    })
+
+    const checkers = [1, 2, 3, 4].map(pid =>
+      processUsage({ pid, name: 'everystate', cwd: `${ooFix}/packages/core`, memory: gib })
+    )
+
+    const summaryWith = (avg10: number, processes: ReadonlyArray<ProcessUsage>) =>
+      Effect.gen(function* () {
+        const host = yield* makeFakeHost(
+          Option.some({ ...quietHost, cgroups: cgroups(avg10) }),
+          Option.some([...processes, processUsage({ pid: 9, name: 'unrelated', memory: 9 * gib })])
+        )
+
+        const fakeRepos = yield* makeFakeRepos(checkouts)
+
+        return Option.getOrUndefined(
+          yield* loadHostSummary.pipe(Effect.provide(Layer.merge(host.layer, fakeRepos.layer)))
+        )?.memoryWaits
+      })
+
+    it.effect(
+      'past the limit: named by its program and placed in the checkout above its folder',
+      () =>
+        Effect.gen(function* () {
+          expect(
+            yield* summaryWith(16, [
+              ...checkers,
+              processUsage({ pid: 5, name: 'pnpm', cwd: ooFix, memory: gib / 10 })
+            ])
+          ).toEqual({
+            opencode: 0,
+            other: {
+              name: 'everystate',
+              processes: 4,
+              place: {
+                kind: 'checkout',
+                repo: 'o-o',
+                directory: ooFix,
+                branch: 'fix/lost-send-ack'
+              },
+              some: 16
+            }
+          })
+        })
+    )
+
+    it.effect('under the limit: not named', () =>
+      Effect.gen(function* () {
+        expect(yield* summaryWith(4.9, checkers)).toEqual({ opencode: 0 })
+      })
+    )
+
+    it.effect('its processes gone: the cgroup by its own name; a folder outside checkouts', () =>
+      Effect.gen(function* () {
+        expect((yield* summaryWith(16, []))?.other).toEqual({
+          name: 'run-p1-i2.scope',
+          processes: 0,
+          place: { kind: 'unknown' },
+          some: 16
+        })
+        expect(
+          (yield* summaryWith(16, [processUsage({ pid: 1, name: 'node', cwd: '/tmp/x' })]))?.other
+            ?.place
+        ).toEqual({ kind: 'directory', directory: '/tmp/x' })
+      })
+    )
+  })
 
   it.effect("places the heaviest in the launcher's checkouts, OpenCode's projects listed", () =>
     Effect.gen(function* () {

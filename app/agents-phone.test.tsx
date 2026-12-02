@@ -2,7 +2,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { vi } from 'vitest'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
-import { heaviestList, quietHost, swappingHost } from '@/app/testing/host-fixtures'
+import {
+  heaviestList,
+  neighbourStallHost,
+  quietHost,
+  swappingHost
+} from '@/app/testing/host-fixtures'
 import { phoneFetch, stubPhone, swipe } from '@/app/testing/phone'
 import type { Answers } from '@/app/testing/phone'
 import { hour, now, vltraLive } from '@/app/testing/vltra-scenario'
@@ -440,7 +445,16 @@ describe('host load', () => {
     expect(within(hostButton()).getByText('41%').className).not.toContain('text-destructive')
   })
 
-  it('shows the swap figure in red while tasks stall on memory; the cells stay the CPU', async () => {
+  it('keeps the CPU figure in ink while another job stalls alone', async () => {
+    renderWithHost(neighbourStallHost)
+
+    await waitFor(() => hostButton())
+
+    expect(hostButton().textContent).toBe('CPU35%')
+    expect(hostButton().querySelector('.text-destructive')).toBeNull()
+  })
+
+  it('shows the swap figure in red while OpenCode stalls on memory; the cells stay the CPU', async () => {
     renderWithHost(swappingHost)
 
     await waitFor(() => hostButton())
@@ -466,9 +480,7 @@ describe('host load', () => {
     expect(within(sheet()).getByRole('meter', { name: 'Swap' }).getAttribute('data-low')).toBe(
       'true'
     )
-    expect(
-      within(sheet()).getByText('swapping: tasks stalled on memory 10% of the time')
-    ).toBeTruthy()
+    expect(within(sheet()).getByText('OpenCode waits on memory 7% of the time')).toBeTruthy()
 
     const link = await within(sheet()).findByRole('link', { name: /Model checking/ })
 

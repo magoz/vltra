@@ -17,14 +17,44 @@ export const quietHost: HostSummary = {
   disk: { used: 115 * gib, total: 160 * gib }
 }
 
-/** The design's busy day: CPU 93%, RAM 45%, swap 79% and tasks stalled on memory 10%. */
+/**
+ * The design's busy day: CPU 93%, RAM 45%, swap 79%, tasks stalled on memory 10%, OpenCode's
+ * among them 7% of the time.
+ */
 export const swappingHost: HostSummary = {
   ...quietHost,
   load: { one: 29.6, five: 22.7, fifteen: 18.4 },
   cpuPressure: { some: 10.2 },
   memory: { used: 28 * gib, total: 62 * gib },
   swap: { used: 49 * gib, total: 62 * gib },
-  memoryPressure: { some: 10.4, full: 9 }
+  memoryPressure: { some: 10.4, full: 9 },
+  memoryWaits: { opencode: 7.2, vltra: 0 }
+}
+
+/**
+ * One hungry job stalls the machine (10%) on its own: four model checkers in their pnpm scope wait
+ * on memory 16% of the time; OpenCode and Vltra do not.
+ */
+export const neighbourStallHost: HostSummary = {
+  ...quietHost,
+  load: { one: 11.2, five: 10, fifteen: 9 },
+  swap: { used: 14 * gib, total: 62 * gib },
+  memoryPressure: { some: 10.4, full: 10 },
+  memoryWaits: {
+    opencode: 0,
+    vltra: 0,
+    other: {
+      name: 'everystate',
+      processes: 4,
+      place: {
+        kind: 'checkout',
+        repo: 'o-o',
+        directory: '/home/me/dev/repos/o-o-owner-context-cache',
+        branch: 'feat/owner-context-cache'
+      },
+      some: 16.2
+    }
+  }
 }
 
 /** The design's heaviest list: a model checker with its session, a dev server, OpenCode, Vltra. */

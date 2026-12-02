@@ -197,7 +197,12 @@ events; on any disconnect, repeat. Pin OpenCode 2.0.20 and test against a real
   the snapshot (`launches`) and in `vltra.changed`.
 - Host: `GET /api/vltra/host` → `HostSummary`: the machine's 1/5/15-minute load and cores, RAM
   in use and swap (`/proc/meminfo`), CPU and memory stall (`/proc/pressure/*`, the last minute),
-  the launcher roots' disk and uptime; `503` off Linux (the header shows nothing).
+  the launcher roots' disk and uptime; `memoryWaits`, who waits on memory by cgroup (cgroup v2
+  `memory.pressure`): OpenCode's service (its server and the agents' shells; the cgroup of the pid
+  in OpenCode's `service.json`) and Vltra's own over the last minute, and the other cgroup under
+  `user.slice` / `system.slice` waiting most over the last 10 s (an agent's pnpm command runs in a
+  `systemd-run --scope` of its own) when at 5% or more, named by its heaviest program and placed by
+  its folder (`everystate ×4`, `o-o · <branch>`); `503` off Linux (the header shows nothing).
   `GET /api/vltra/host/heaviest` → `HostHeaviest`: the five process groups (one program in one
   folder: `workerd ×2`) taking the largest share of the machine, CPU of the cores or memory
   (resident + swapped) of RAM, whichever is larger, each with where it runs: OpenCode's server,
@@ -217,10 +222,14 @@ every part only when any, so absence says zero; subagents counting those running
 condensed usage line from the optional [`usage`](https://github.com/magoz/usage) dashboard (`Claude 45% · Codex 96% · Go 34% left`: each
 subscription's % left of its longest window (weekly, Go's monthly), red at 10% or less, details on hover), a hairline,
 then the host's load: `CPU 41% · RAM 38%` (CPU = the 1-minute load over the cores), or `CPU 93% · swap 79%`
-while tasks stall on memory (memory pressure `some` over the last minute at 5% or more; swap in red), CPU in red
-once the load reaches the cores. Hovering it opens a panel: the host's name, uptime and cores; CPU, RAM, swap and
-disk as ten cells each with % and absolute values; under CPU the load averages and how long tasks waited for a
-CPU, under swap (red) how long they stalled on memory; then the five heaviest processes with where they run,
+while what I use is slowed by memory (OpenCode's or Vltra's cgroup: memory pressure `some` over the last minute
+at 5% or more; swap in red; one hungry job stalling the machine alone leaves it RAM; without cgroup readings,
+the machine's pressure), CPU in red once the load reaches the cores. Hovering it opens a panel: the host's name,
+uptime and cores; CPU, RAM, swap and disk as ten cells each with % and absolute values; under CPU the load
+averages and how long tasks waited for a CPU, under swap who waits on memory: `OpenCode waits on memory 7% of
+the time` in red (then the other job, when one is past the limit), or, muted, `everystate ×4 (o-o · <branch>)
+waits on memory 16% of the time; OpenCode unaffected`; nothing when nothing stalls; then the five heaviest
+processes with where they run,
 linked to the session there. No connection word while live: `reconnecting…` (muted) once a reconnect lasts 3s,
 `OpenCode unreachable` (red) once attempts to reach it fail. No New or `?` buttons: the launcher is `c` / `⌘K` and
 Agents' `+ New session`, the keys `?` / `⌘/`. Phone: no
@@ -300,8 +309,8 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   with the rest of the count line under it (`3 working · 2 subagents · 1 stuck`, filtered like
   the list); then the usage meters (a column per pool: % left, time to reset, ten square cells,
   red at 10% or less; a tap opens a sheet with every account's windows), the host's column last
-  (`CPU`, its % and ten cells; while memory stalls the figure becomes the swap one in red, `79%
-  swap`; a tap opens the host's sheet: the desktop panel's rows and heaviest processes). The sessions that need
+  (`CPU`, its % and ten cells; while OpenCode or Vltra stall on memory the figure becomes the swap
+  one in red, `79% swap`; a tap opens the host's sheet: the desktop panel's rows and heaviest processes). The sessions that need
   me are cards: marker, project, age, title, a finished run's latest answer in two lines (the run
   summary the terminal plugin reads), the worktree and PR, then **Done** and **Snooze** (blocked
   cards have neither: the ask is in the chat). Swipe a card left for Done, right for Snooze.

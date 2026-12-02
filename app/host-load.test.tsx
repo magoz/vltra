@@ -7,7 +7,12 @@ import {
   testLocation,
   WithVltra
 } from '@/app/testing/dashboard-fixtures'
-import { heaviestList, quietHost, swappingHost } from '@/app/testing/host-fixtures'
+import {
+  heaviestList,
+  neighbourStallHost,
+  quietHost,
+  swappingHost
+} from '@/app/testing/host-fixtures'
 import { phoneFetch } from '@/app/testing/phone'
 import { now, vltraLive } from '@/app/testing/vltra-scenario'
 import type { HostSummary } from '@/lib/data/vltra/types'
@@ -34,7 +39,7 @@ describe('host load (desktop header)', () => {
     expect(line().querySelector('.text-destructive')).toBeNull()
   })
 
-  it('names swap instead of RAM, in red, while tasks stall on memory', () => {
+  it('names swap instead of RAM, in red, while OpenCode stalls on memory', () => {
     renderLoad(swappingHost)
 
     expect(line().textContent).toBe('CPU 93% · swap 79%')
@@ -42,6 +47,27 @@ describe('host load (desktop header)', () => {
       'swap 79%'
     )
     expect(within(line()).getByText('93%').closest('.text-destructive')).toBeNull()
+  })
+
+  it('keeps RAM in ink while another job stalls alone, and names it muted in the panel', async () => {
+    phoneFetch({ heaviest: heaviestList })
+    renderLoad(neighbourStallHost)
+
+    expect(line().textContent).toBe('CPU 35% · RAM 39%')
+    expect(line().querySelector('.text-destructive')).toBeNull()
+
+    fireEvent.focus(within(line()).getByRole('button'))
+
+    const resources = await screen.findByRole('group', { name: 'Resources' })
+
+    const note = within(resources).getByText(
+      'everystate ×4 (o-o · feat/owner-context-cache) waits on memory 16% of the time; OpenCode unaffected'
+    )
+
+    expect(note.className).toContain('text-muted-foreground')
+    expect(within(resources).getByRole('meter', { name: 'Swap' }).getAttribute('data-low')).toBe(
+      'false'
+    )
   })
 
   it('turns CPU red once the 1-minute load reaches the cores', () => {
@@ -85,7 +111,7 @@ describe('host load (desktop header)', () => {
       )
     ).toBeTruthy()
     expect(
-      within(resources).getByText('swapping: tasks stalled on memory 10% of the time').className
+      within(resources).getByText('OpenCode waits on memory 7% of the time').className
     ).toContain('text-destructive')
 
     const heaviest = within(panel).getByRole('region', { name: 'Heaviest' })
@@ -124,9 +150,7 @@ describe('host load (desktop header)', () => {
     expect(within(resources).getByRole('meter', { name: 'RAM' }).getAttribute('data-low')).toBe(
       'true'
     )
-    expect(
-      within(resources).getByText('short of memory: tasks stalled on memory 10% of the time')
-    ).toBeTruthy()
+    expect(within(resources).getByText('OpenCode waits on memory 7% of the time')).toBeTruthy()
   })
 })
 

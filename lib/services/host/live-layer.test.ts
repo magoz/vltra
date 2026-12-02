@@ -17,9 +17,9 @@ const write = async (file: string, content: string) => {
   await writeFile(path.join(proc(), file), content)
 }
 
-/** A `/proc/<pid>/stat` line with `ticks` of user time and the start `start`. */
-const statLine = (pid: number, comm: string, ticks: number, start = 1000, state = 'S') =>
-  `${pid} (${comm}) ${state} 1 1 1 0 -1 0 0 0 0 0 ${ticks} 0 0 0 20 0 1 0 ${start} 0 0\n`
+/** A `/proc/<pid>/stat` line with `ticks` of user time, the start `start` and the parent `ppid`. */
+const statLine = (pid: number, comm: string, ticks: number, start = 1000, state = 'S', ppid = 1) =>
+  `${pid} (${comm}) ${state} ${ppid} 1 1 0 -1 0 0 0 0 0 ${ticks} 0 0 0 20 0 1 0 ${start} 0 0\n`
 
 const addProcess = async (input: {
   readonly pid: number
@@ -44,7 +44,34 @@ const addProcess = async (input: {
   }
 }
 
-const options = () => ({ proc: proc(), disk: root, hostname: 'box', cores: 32, self: 300 })
+const options = () => ({
+  proc: proc(),
+  cgroup: path.join(root, 'cgroup'),
+  serviceFile: path.join(root, 'state', 'opencode', 'service.json'),
+  disk: root,
+  hostname: 'box',
+  cores: 32,
+  self: 300
+})
+
+/** Writes a file of the sample cgroup tree. */
+const writeCgroup = async (file: string, content: string) => {
+  const target = path.join(root, 'cgroup', file)
+
+  await mkdir(path.dirname(target), { recursive: true })
+  await writeFile(target, content)
+}
+
+const memoryPressure = (avg10: number, avg60: number) =>
+  `some avg10=${avg10.toFixed(2)} avg60=${avg60.toFixed(2)} avg300=0.00 total=1\nfull avg10=${avg10.toFixed(2)} avg60=${avg60.toFixed(2)} avg300=0.00 total=1\n`
+
+const user = '/user.slice/user-1000.slice/user@1000.service'
+
+const opencodeGroup = `${user}/session.slice/opencode.service`
+
+const vltraGroup = `${user}/session.slice/vltra.service`
+
+const hungryGroup = `${user}/app.slice/run-p2526743-i140822034.scope`
 
 beforeEach(async () => {
   root = await mkdtemp(path.join(tmpdir(), 'vltra-host-'))
@@ -99,7 +126,81 @@ describe('HostLive reading', () => {
         memory: undefined,
         cpuPressure: undefined,
         memoryPressure: undefined,
+        cgroups: undefined,
         disk: undefined
+      })
+    })
+  )
+
+  it.effect(
+    "reads OpenCode's and Vltra's cgroups, and the other one waiting most on memory with its pids",
+    () =>
+      Effect.gen(function* () {
+        yield* Effect.promise(async () => {
+          await write('loadavg', '1.00 1.00 1.00 1/10 5\n')
+          await write('200/cgroup', `0::${opencodeGroup}\n`)
+          await write('300/cgroup', `0::${vltraGroup}\n`)
+          await mkdir(path.join(root, 'state', 'opencode'), { recursive: true })
+          await writeFile(
+            options().serviceFile,
+            JSON.stringify({ url: 'http://127.0.0.1:49374', pid: 200 })
+          )
+
+          // Parents sum their children's stalls: never the one named.
+          await writeCgroup('user.slice/memory.pressure', memoryPressure(11, 11))
+          await writeCgroup(`${user}/app.slice/memory.pressure`, memoryPressure(11, 11))
+          await writeCgroup(`${opencodeGroup}/memory.pressure`, memoryPressure(40, 7))
+          await writeCgroup(`${vltraGroup}/memory.pressure`, memoryPressure(0.5, 0.2))
+          await writeCgroup(`${hungryGroup}/memory.pressure`, memoryPressure(16, 10))
+          await writeCgroup(`${hungryGroup}/cgroup.procs`, '100\n101\n')
+          await writeCgroup(`${user}/app.slice/run-b.scope/memory.pressure`, memoryPressure(3, 2))
+          await writeCgroup('system.slice/docker.service/memory.pressure', memoryPressure(1, 1))
+          // Past the depth searched: its folder at the last level counts as the leaf.
+          await writeCgroup(
+            `${user}/app.slice/run-c.scope/a/b/memory.pressure`,
+            memoryPressure(90, 90)
+          )
+          await writeCgroup(`${user}/app.slice/run-c.scope/memory.pressure`, memoryPressure(2, 2))
+        })
+
+        const host = yield* makeHost(options())
+        const reading = Option.getOrUndefined(yield* host.reading)
+
+        expect(reading?.cgroups).toEqual({
+          opencode: {
+            path: opencodeGroup,
+            memory: { some: { avg10: 40, avg60: 7 }, full: { avg10: 40, avg60: 7 } }
+          },
+          vltra: {
+            path: vltraGroup,
+            memory: { some: { avg10: 0.5, avg60: 0.2 }, full: { avg10: 0.5, avg60: 0.2 } }
+          },
+          busiest: {
+            path: hungryGroup,
+            memory: { some: { avg10: 16, avg60: 10 }, full: { avg10: 16, avg60: 10 } },
+            pids: [100, 101]
+          }
+        })
+      })
+  )
+
+  it.effect("falls back to Vltra's cgroup alone without OpenCode's service file", () =>
+    Effect.gen(function* () {
+      yield* Effect.promise(async () => {
+        await write('loadavg', '1.00 1.00 1.00 1/10 5\n')
+        await write('300/cgroup', `0::${vltraGroup}\n`)
+        await writeCgroup(`${vltraGroup}/memory.pressure`, memoryPressure(0, 0))
+      })
+
+      const host = yield* makeHost(options())
+
+      expect(Option.getOrUndefined(yield* host.reading)?.cgroups).toEqual({
+        opencode: undefined,
+        vltra: {
+          path: vltraGroup,
+          memory: { some: { avg10: 0, avg60: 0 }, full: { avg10: 0, avg60: 0 } }
+        },
+        busiest: undefined
       })
     })
   )
@@ -194,6 +295,55 @@ describe('HostLive processes', () => {
       yield* Effect.promise(() => addProcess({ pid: 101, comm: 'sh', ticks: 1, rssKb: 1 }))
 
       expect(yield* host.processes).toEqual(first)
+    })
+  )
+
+  it.live("reads a cgroup's processes, their CPU over their life, the gone ones left out", () =>
+    Effect.gen(function* () {
+      const worktree = path.join(root, 'repos', 'o-o-fix')
+
+      yield* Effect.promise(async () => {
+        // Up 1000 s; started at 0: 5000 ticks over 1000 s is 0.05 cores.
+        await write('uptime', '1000.00 1.00\n')
+        await write('100/stat', statLine(100, 'everystate', 5000, 0))
+        await write('100/status', 'Name:\teverystate\nVmRSS:\t1024 kB\nVmSwap:\t0 kB\n')
+        await mkdir(worktree, { recursive: true })
+        await symlink(worktree, path.join(proc(), '100', 'cwd'))
+        await addProcess({ pid: 101, comm: 'sh', ticks: 1, rssKb: 1 })
+      })
+
+      const host = yield* makeHost(options())
+      const members = yield* host.processesOf([100, 999])
+
+      expect(members.map(item => [item.pid, item.name, item.cwd, item.memory])).toEqual([
+        [100, 'everystate', worktree, 2 ** 20]
+      ])
+      expect(members[0]?.cores).toBeCloseTo(0.05)
+    })
+  )
+
+  it.effect("takes a hidden folder from the nearest ancestor's outside the cgroup", () =>
+    Effect.gen(function* () {
+      const worktree = path.join(root, 'repos', 'o-o-fix')
+
+      yield* Effect.promise(async () => {
+        // The agent's shell (40, its folder readable) runs a sandboxed shell (50, hidden), which
+        // runs the scope's pnpm (100) and its worker (101), both hidden.
+        await write('uptime', '1000.00 1.00\n')
+        await addProcess({ pid: 40, comm: 'zsh', ticks: 1, rssKb: 1, cwd: worktree })
+        await write('50/stat', statLine(50, 'zsh', 1, 1000, 'S', 40))
+        await write('100/stat', statLine(100, 'MainThread', 1, 1000, 'S', 50))
+        await write('100/status', 'Name:\tMainThread\nVmRSS:\t1024 kB\n')
+        await write('101/stat', statLine(101, 'MainThread', 1, 1000, 'S', 100))
+        await write('101/status', 'Name:\tMainThread\nVmRSS:\t1024 kB\n')
+      })
+
+      const host = yield* makeHost(options())
+
+      expect((yield* host.processesOf([100, 101])).map(item => [item.pid, item.cwd])).toEqual([
+        [100, worktree],
+        [101, worktree]
+      ])
     })
   )
 

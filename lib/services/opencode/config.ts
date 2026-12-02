@@ -1,3 +1,5 @@
+import { homedir } from 'node:os'
+import path from 'node:path'
 import type { Endpoint } from '@opencode/client/effect/service'
 import { Config, Option, Redacted } from 'effect'
 
@@ -23,6 +25,23 @@ export const endpointOverride = Config.all({
 
 /** Registration file for discovery; defaults to `$XDG_STATE_HOME/opencode/service.json`. */
 export const serviceFile = Config.option(Config.string('OPENCODE_SERVICE_FILE'))
+
+/** `serviceFile` with its default resolved, as OpenCode's client resolves it. */
+export const serviceFilePath = Config.all({
+  file: serviceFile,
+  stateHome: Config.option(Config.string('XDG_STATE_HOME')),
+  home: Config.string('HOME').pipe(Config.withDefault(homedir()))
+}).pipe(
+  Config.map(({ file, stateHome, home }) =>
+    Option.getOrElse(file, () =>
+      path.join(
+        Option.getOrElse(stateHome, () => path.join(home, '.local', 'state')),
+        'opencode',
+        'service.json'
+      )
+    )
+  )
+)
 
 /**
  * Optional cap on the most recently updated sessions loaded per snapshot (older ones load on

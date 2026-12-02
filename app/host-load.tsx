@@ -82,7 +82,8 @@ function Note({ bad = false, children }: { readonly bad?: boolean; readonly chil
 
 /**
  * CPU (load over cores, red once every core is busy; the load averages and CPU stall under it),
- * RAM, swap (red while tasks stall on memory, and why under it) and the launcher roots' disk.
+ * RAM, swap (red while OpenCode or Vltra stall on memory; who waits on memory under it, red or
+ * muted, `stallNote`) and the launcher roots' disk.
  */
 export function HostResources({ host }: { readonly host: HostSummary }) {
   const stalled = memoryStalled(host)
@@ -109,7 +110,9 @@ export function HostResources({ host }: { readonly host: HostSummary }) {
             detail={spaceText(host.memory)}
             bad={stalled && host.swap === undefined}
           />
-          {host.swap === undefined && stall !== undefined ? <Note bad>{stall}</Note> : null}
+          {host.swap === undefined && stall !== undefined ? (
+            <Note bad={stall.bad}>{stall.text}</Note>
+          ) : null}
         </>
       )}
       {host.swap === undefined ? null : (
@@ -120,7 +123,7 @@ export function HostResources({ host }: { readonly host: HostSummary }) {
             detail={spaceText(host.swap)}
             bad={stalled}
           />
-          {stall === undefined ? null : <Note bad>{stall}</Note>}
+          {stall === undefined ? null : <Note bad={stall.bad}>{stall.text}</Note>}
         </>
       )}
       {host.disk === undefined ? null : (
@@ -239,8 +242,8 @@ function CpuFigure({ host }: { readonly host: HostSummary }) {
 
 /**
  * The host's load at the right of the desktop header, after the usage line: `CPU 41% · RAM 38%`,
- * or `CPU 93% · swap 79%` while tasks stall on memory (swap in red; CPU red once the 1-minute load
- * reaches the cores). Hovering (or focusing) opens the panel, as the usage line's pools do: the
+ * or `CPU 93% · swap 79%` while OpenCode or Vltra stall on memory (swap in red; another job
+ * stalling alone leaves it RAM; CPU red once the 1-minute load reaches the cores). Hovering (or focusing) opens the panel, as the usage line's pools do: the
  * resources as cells, then the heaviest processes, read while it is open. Unlike the usage line it
  * stays under 84rem: two short figures fit beside the count line at any desktop width.
  */

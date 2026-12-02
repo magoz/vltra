@@ -3,9 +3,13 @@ import { availableParallelism, homedir, hostname } from 'node:os'
 import path from 'node:path'
 import { Clock, Config, Duration, Effect, Layer, Option, Ref, Semaphore } from 'effect'
 import {
+  busiestCgroup,
   coresUsed,
   cwdPath,
   inheritedFolders,
+  maxAncestors,
+  parseCgroupPath,
+  parseCgroupProcs,
   parseLoadAverage,
   parseMemInfo,
   parsePressure,
@@ -16,11 +20,20 @@ import {
 } from '@/lib/services/host/proc'
 import type { ProcStat } from '@/lib/services/host/proc'
 import { Host } from '@/lib/services/host/service'
-import type { DiskUse, ProcessUsage } from '@/lib/services/host/service'
+import type {
+  CgroupPressure,
+  CgroupReading,
+  DiskUse,
+  HostOperations,
+  ProcessUsage
+} from '@/lib/services/host/service'
+import { serviceFilePath } from '@/lib/services/opencode/config'
+import { servicePid } from '@/lib/services/opencode/mapping'
 import { launcherRoots } from '@/lib/services/repos/git'
 
-// Linux `/proc` (the summary: `loadavg`, `uptime`, `meminfo`, `pressure/*`; the heaviest:
-// `<pid>/stat`, `status`, `cwd`, OpenCode's `cmdline`) and `statfs` of the launcher roots.
+// Linux `/proc` (the summary: `loadavg`, `uptime`, `meminfo`, `pressure/*`, OpenCode's and
+// Vltra's `<pid>/cgroup`; the heaviest: `<pid>/stat`, `status`, `cwd`, OpenCode's `cmdline`), the
+// cgroup v2 tree (`memory.pressure`, `cgroup.procs`) and `statfs` of the launcher roots.
 
 /**
  * Clock ticks per second of `/proc/<pid>/stat`'s CPU times. Node cannot ask `sysconf`; every
@@ -46,6 +59,21 @@ const sampleMaxAge = 60_000
 /** Asked again this soon (the desktop and phone panel together), the last answer stands. */
 const reuseWithin = 1000
 
+/** The cgroup subtrees searched for the one waiting most on memory: users' and services'. */
+const cgroupTrees = ['user.slice', 'system.slice']
+
+/**
+ * How many levels under the root the search goes: an agent's pnpm scope is 5 down
+ * (`/user.slice/user-1000.slice/user@1000.service/app.slice/run-….scope`).
+ */
+const cgroupDepth = 6
+
+/** More cgroups than this are not looked at. */
+const maxCgroups = 1024
+
+/** A cgroup's processes looked at, at most. */
+const maxCgroupPids = 256
+
 /** Processes come and go mid-read, and others' are unreadable: any failure is `fallback`. */
 const read = <A>(attempt: () => Promise<A>, fallback: A) =>
   Effect.promise(() => attempt().catch(() => fallback))
@@ -63,6 +91,10 @@ type Answer = { readonly at: number; readonly processes: ReadonlyArray<ProcessUs
 export type HostOptions = {
   /** `/proc`; tests point it at a sample tree. */
   readonly proc: string
+  /** The cgroup v2 root (`/sys/fs/cgroup`); tests point it at a sample tree. */
+  readonly cgroup: string
+  /** OpenCode's registration file (`service.json`), whose `pid` is its server's. */
+  readonly serviceFile: string
   /** A path on the filesystem whose space the summary shows; none: no disk row. */
   readonly disk: string | undefined
   readonly hostname: string
@@ -89,14 +121,110 @@ export const makeHost = (options: HostOptions) =>
     const last = yield* Ref.make<Answer | undefined>(undefined)
     const walking = yield* Semaphore.make(1)
 
+    const cgroupFile = (group: string, file: string) => path.join(options.cgroup, group, file)
+
+    const cgroupPressure = (group: string) =>
+      Effect.map(text(cgroupFile(group, 'memory.pressure')), content => {
+        const memory = content === undefined ? undefined : parsePressure(content)
+
+        const pressure: CgroupPressure | undefined =
+          memory === undefined ? undefined : { path: group, memory }
+
+        return pressure
+      })
+
+    /** The memory pressure of `pid`'s cgroup. */
+    const pressureOf = (pid: number | undefined) =>
+      Effect.gen(function* () {
+        if (pid === undefined) return undefined
+
+        const content = yield* text(proc(String(pid), 'cgroup'))
+        const group = content === undefined ? undefined : parseCgroupPath(content)
+
+        return group === undefined ? undefined : yield* cgroupPressure(group)
+      })
+
+    const openCodePid = Effect.map(text(options.serviceFile), content =>
+      content === undefined ? undefined : servicePid(content)
+    )
+
+    const subgroups = (group: string) =>
+      read(
+        () =>
+          readdir(path.join(options.cgroup, group), { withFileTypes: true }).then(entries =>
+            entries.filter(entry => entry.isDirectory()).map(entry => `${group}/${entry.name}`)
+          ),
+        []
+      )
+
+    /**
+     * The cgroups without children under `cgroupTrees` (cgroup v2 keeps processes in those), down
+     * to `cgroupDepth`, a level at a time; at most `maxCgroups`.
+     */
+    const leafCgroups = Effect.gen(function* () {
+      const leaves: Array<string> = []
+      let level: ReadonlyArray<string> = cgroupTrees.map(name => `/${name}`)
+
+      for (let depth = 1; level.length > 0 && leaves.length < maxCgroups; depth += 1) {
+        const listed = yield* Effect.forEach(
+          level,
+          group => Effect.map(subgroups(group), children => ({ group, children })),
+          { concurrency }
+        )
+
+        const next: Array<string> = []
+
+        for (const { group, children } of listed) {
+          if (children.length === 0 || depth === cgroupDepth) leaves.push(group)
+          else next.push(...children)
+        }
+
+        level = next.slice(0, Math.max(0, maxCgroups - leaves.length))
+      }
+
+      return leaves.slice(0, maxCgroups)
+    })
+
+    const cgroups = Effect.gen(function* () {
+      const [opencode, vltra, leaves] = yield* Effect.all(
+        [Effect.flatMap(openCodePid, pressureOf), pressureOf(options.self), leafCgroups],
+        { concurrency: 'unbounded' }
+      )
+
+      const pressures = (yield* Effect.forEach(leaves, cgroupPressure, { concurrency })).filter(
+        item => item !== undefined
+      )
+
+      const owners = new Set([opencode?.path, vltra?.path].filter(item => item !== undefined))
+      const top = busiestCgroup(pressures, owners)
+
+      const procs =
+        top === undefined ? undefined : yield* text(cgroupFile(top.path, 'cgroup.procs'))
+
+      const busiest =
+        top === undefined
+          ? undefined
+          : {
+              ...top,
+              pids: (procs === undefined ? [] : parseCgroupProcs(procs)).slice(0, maxCgroupPids)
+            }
+
+      if (opencode === undefined && vltra === undefined && busiest === undefined) return undefined
+
+      const reading: CgroupReading = { opencode, vltra, busiest }
+
+      return reading
+    })
+
     const reading = Effect.gen(function* () {
-      const [load, uptime, memory, cpu, pressure, disk] = yield* Effect.all(
+      const [load, uptime, memory, cpu, pressure, groups, disk] = yield* Effect.all(
         [
           text(proc('loadavg')),
           text(proc('uptime')),
           text(proc('meminfo')),
           text(proc('pressure', 'cpu')),
           text(proc('pressure', 'memory')),
+          cgroups,
           options.disk === undefined ? Effect.succeed(undefined) : diskUse(options.disk)
         ],
         { concurrency: 'unbounded' }
@@ -114,6 +242,7 @@ export const makeHost = (options: HostOptions) =>
         memory: memory === undefined ? undefined : parseMemInfo(memory),
         cpuPressure: cpu === undefined ? undefined : parsePressure(cpu),
         memoryPressure: pressure === undefined ? undefined : parsePressure(pressure),
+        cgroups: groups,
         disk
       })
     })
@@ -197,6 +326,28 @@ export const makeHost = (options: HostOptions) =>
         return usage
       })
 
+    /** Each live process read (zombies have exited: their CPU spent, their memory freed). */
+    const usages = (stats: ReadonlyArray<ProcStat | undefined>, before: Sample, at: number) =>
+      Effect.gen(function* () {
+        const uptimeText = yield* text(proc('uptime'))
+        const uptime = (uptimeText === undefined ? undefined : parseUptime(uptimeText)) ?? 0
+
+        const live = stats.filter(
+          (item): item is ProcStat => item !== undefined && item.state !== 'Z'
+        )
+
+        const walked = (yield* Effect.forEach(live, item => usage(item, before, at, uptime), {
+          concurrency
+        })).filter(item => item !== undefined)
+
+        const folders = inheritedFolders(walked)
+
+        return walked.map(({ ppid: _parent, ...item }): ProcessUsage => ({
+          ...item,
+          cwd: folders.get(item.pid)
+        }))
+      })
+
     const walk = Effect.gen(function* () {
       const listed = yield* pids
 
@@ -222,26 +373,10 @@ export const makeHost = (options: HostOptions) =>
 
       const at = yield* Clock.currentTimeMillis
       const stats = yield* Effect.forEach(listed, stat, { concurrency })
-      const uptimeText = yield* text(proc('uptime'))
-      const uptime = (uptimeText === undefined ? undefined : parseUptime(uptimeText)) ?? 0
 
       yield* Ref.set(previous, ticksOf(stats, at))
 
-      // Zombies have exited: their CPU time is spent, their memory freed.
-      const live = stats.filter(
-        (item): item is ProcStat => item !== undefined && item.state !== 'Z'
-      )
-
-      const walked = (yield* Effect.forEach(live, item => usage(item, before, at, uptime), {
-        concurrency
-      })).filter(item => item !== undefined)
-
-      const folders = inheritedFolders(walked)
-
-      const processes = walked.map(({ ppid: _parent, ...item }): ProcessUsage => ({
-        ...item,
-        cwd: folders.get(item.pid)
-      }))
+      const processes = yield* usages(stats, before, at)
 
       yield* Ref.set(last, { at, processes })
 
@@ -263,13 +398,72 @@ export const makeHost = (options: HostOptions) =>
       })
     )
 
-    return Host.of({ reading, processes })
+    /** The folder of `pid` or of its nearest ancestor with a readable one. */
+    const ancestorFolder = (pid: number | undefined) =>
+      Effect.gen(function* () {
+        let current = pid
+
+        for (let step = 0; current !== undefined && current > 1 && step < maxAncestors; step += 1) {
+          const link = yield* read(() => readlink(proc(String(current), 'cwd')), undefined)
+
+          if (link !== undefined) return cwdPath(link)
+
+          current = (yield* stat(String(current)))?.ppid
+        }
+
+        return undefined
+      })
+
+    const processesOf: HostOperations['processesOf'] = pids =>
+      Effect.gen(function* () {
+        const at = yield* Clock.currentTimeMillis
+
+        const stats = yield* Effect.forEach(pids.slice(0, maxCgroupPids).map(String), stat, {
+          concurrency
+        })
+
+        // No earlier sample: each one's CPU over its life.
+        const members = yield* usages(stats, { at, ticks: new Map() }, at)
+
+        const parents = new Map(
+          stats.flatMap(item => (item === undefined ? [] : [[item.pid, item.ppid] as const]))
+        )
+
+        // A sandboxed agent shell's command hides its folder all the way to the scope's first
+        // process: that one's nearest ancestor outside the cgroup (the shell, in OpenCode's) has it.
+        const outside = yield* Effect.forEach(
+          members.filter(
+            item => item.cwd === undefined && !parents.has(parents.get(item.pid) ?? 0)
+          ),
+          item =>
+            Effect.map(
+              ancestorFolder(parents.get(item.pid)),
+              (cwd): [number, string | undefined] => [item.pid, cwd]
+            ),
+          { concurrency }
+        )
+
+        const found = new Map(outside)
+
+        const folders = inheritedFolders(
+          members.map(item => ({
+            pid: item.pid,
+            ppid: parents.get(item.pid) ?? 0,
+            cwd: item.cwd ?? found.get(item.pid)
+          }))
+        )
+
+        return members.map(item => ({ ...item, cwd: folders.get(item.pid) }))
+      })
+
+    return Host.of({ reading, processes, processesOf })
   })
 
 const HomeDirectory = Config.string('HOME').pipe(Config.withDefault(homedir()))
 
 /**
- * The live machine: `/proc`, the first launcher root's filesystem (`VLTRA_LAUNCHER_ROOTS`, as the
+ * The live machine: `/proc`, `/sys/fs/cgroup`, OpenCode's service file (`OPENCODE_SERVICE_FILE`,
+ * else `$XDG_STATE_HOME/opencode/service.json`), the first launcher root's filesystem (`VLTRA_LAUNCHER_ROOTS`, as the
  * launcher reads it), `os.availableParallelism` cores.
  */
 export const HostLive = Layer.effect(
@@ -280,6 +474,8 @@ export const HostLive = Layer.effect(
 
     return yield* makeHost({
       proc: '/proc',
+      cgroup: '/sys/fs/cgroup',
+      serviceFile: yield* serviceFilePath,
       disk: launcherRoots(configured, home)[0],
       hostname: hostname(),
       cores: availableParallelism(),
