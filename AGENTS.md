@@ -238,9 +238,9 @@ cores, range)` (`count` and `bucket` on the answer). The panel (`host-panel.tsx`
   dot-joined captions) with `load 163%` (red at the cores) or `stallNote`
   (`OpenCode unaffected` muted, `OpenCode waits on memory 7%` red); `disk 72% · …`; then, scrolling, one
   table: every row of the middle shares one column template (`columns`: name `minmax(0,1fr)`, then
-  fixed cores, memory wait, GB, age; `Figures`: right-aligned, tabular, no units, a cell blank
+  fixed cores, GB, age; `Figures`: right-aligned, tabular, no units, a cell blank
   without its figure; a command row's indent stays inside the name cell) under one header row
-  (`ColumnHeads`: `CORES`, `WAIT` (titled: the share of the last 10 s stalled on memory), `GB RAM`, `AGE`, 10px tracked muted; sticky at
+  (`ColumnHeads`: `CORES`, `GB RAM`, `AGE`, 10px tracked muted; sticky at
   the top of the scroll area, a hairline under it once scrolled). GB is RAM + swap (Box's swap is
   zram, in RAM), one decimal under 10 (`gigabytes`: `0.1`, `2.4`, `12`), the exact figure in the
   cell's `title` (`68 MB`). The busy groups (≥ a twentieth of a core, `isIdleGroup`; on hover five,
@@ -248,9 +248,9 @@ cores, range)` (`count` and `bucket` on the answer). The panel (`host-panel.tsx`
   underlined, the focus ring for the keyboard) with its cores and GB, under it `o-o · 3 sessions
 working · 4 commands (1 small)` across the row (`small`: under a twentieth of a core and a tenth
   of a GB, `isNoticeableCommand`, no row), a row per command (kind tag, command and subagent, the
-  branch as a muted suffix that gives way first; cores, a small red `10%` at the stall limit on its
-  cgroup's avg10, titled `waits on memory 10% of the time` (`memoryWaitNote`), GB, age); a
-  one-command group puts its place and command on its second line, wait and age in the columns;
+  branch as a muted suffix that gives way first; cores, GB, age; no per-command memory wait: it
+  told nothing the GB did not); a one-command group puts its place and command on its second
+  line, its age in the column;
   `Idle`, muted, a row per idle group (`IdleLine`: `invest pnpm dev`, `idleText`, linked to its
   session, its GB); `Services`, muted, its totals in the columns, a row per service (`serviceRows`:
   OpenCode, Vltra, `Test databases ×7 · idle, kept warm`, `System services ×30 · Caddy, Tailscale,

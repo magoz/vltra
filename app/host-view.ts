@@ -342,21 +342,9 @@ export const stallNote = (host: HostSummary): StallNote | undefined => {
   }
 }
 
-/** A command's memory wait past the limit: a small red `10%` in its numbers, said in full on hover. */
-export type MemoryWaitNote = { readonly text: string; readonly title: string }
-
-/** When a command's tasks wait on memory past the limit: `10%`, `waits on memory 10% of the time`. */
-export const memoryWaitNote = (command: HostCommand): MemoryWaitNote | undefined => {
-  if (command.memoryWait < memoryStallLimit) return undefined
-
-  const percent = Math.round(command.memoryWait)
-
-  return { text: `${percent}%`, title: `waits on memory ${percent}% of the time` }
-}
-
 /** A command worth a row: the rest (a `grep`, a `tail`) only counts in its group's totals. */
 export const isNoticeableCommand = (command: HostCommand): boolean =>
-  command.cores >= 0.05 || command.memory >= gibibyte / 10 || memoryWaitNote(command) !== undefined
+  command.cores >= 0.05 || command.memory >= gibibyte / 10
 
 /** A group using next to no CPU (under a twentieth of a core): it folds into the `Idle` line. */
 export const isIdleGroup = (group: HostGroup): boolean => group.cores < 0.05

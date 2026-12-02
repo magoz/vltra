@@ -34,7 +34,6 @@ import {
   memoryLabel,
   memoryParts,
   memoryText,
-  memoryWaitNote,
   placeName,
   rangeText,
   serviceRows,
@@ -43,7 +42,7 @@ import {
   spikeText,
   stallNote
 } from '@/app/host-view'
-import type { BarPart, LegendEntry, MemoryWaitNote } from '@/app/host-view'
+import type { BarPart, LegendEntry } from '@/app/host-view'
 import { labelClass } from '@/app/meter-cells'
 import { isPlainClick } from '@/app/session-row'
 import type { HostUsageState } from '@/app/use-host'
@@ -204,14 +203,14 @@ function Tag({ children }: { readonly children: ReactNode }) {
 
 /**
  * The middle's columns, shared by every row so the figures line up across groups: the name (it
- * takes what is left, a command row's indent inside it), cores, the memory wait, GB, age. Fixed
+ * takes what is left, a command row's indent inside it), cores, GB, age. Fixed
  * widths, the figures right-aligned in tabular numbers; the header row names them once.
  */
-const columns = 'grid grid-cols-[minmax(0,1fr)_2.5rem_2rem_3.25rem_2rem] items-baseline gap-x-1.5'
+const columns = 'grid grid-cols-[minmax(0,1fr)_2.5rem_3.25rem_2rem] items-baseline gap-x-1.5'
 
 const figureCell = 'text-right whitespace-nowrap tabular-nums'
 
-/** The header row over the middle's columns: `CORES`, nothing over the wait, `GB RAM`, `AGE`. */
+/** The header row over the middle's columns: `CORES`, `GB RAM`, `AGE`. */
 function ColumnHeads() {
   const head = cn(labelClass, figureCell, '-mr-[0.14em] text-[10px] leading-none tracking-[0.14em]')
 
@@ -219,37 +218,23 @@ function ColumnHeads() {
     <p className={columns}>
       <span />
       <span className={head}>Cores</span>
-      <span className={head} title="Waits on memory: the share of the last 10 s spent stalled">
-        Wait
-      </span>
       <span className={head}>GB RAM</span>
       <span className={head}>Age</span>
     </p>
   )
 }
 
-/** A command's memory wait in red in its column (`10%`), said in full on hover. */
-function WaitFigure({ wait }: { readonly wait: MemoryWaitNote }) {
-  return (
-    <abbr title={wait.title} className="text-destructive font-medium no-underline">
-      {wait.text}
-    </abbr>
-  )
-}
-
 /**
- * A row's figures in the middle's columns, without units (the header names them): cores, the
- * memory wait, GB (the exact figure on hover, `68 MB`), age; a cell stays blank without its figure.
+ * A row's figures in the middle's columns, without units (the header names them): cores, GB (the
+ * exact figure on hover, `68 MB`), age; a cell stays blank without its figure.
  * Cores take the row's ink, the rest are muted.
  */
 function Figures({
   cores,
-  wait,
   memory,
   age
 }: {
   readonly cores?: number | undefined
-  readonly wait?: MemoryWaitNote | undefined
   readonly memory?: number | undefined
   readonly age?: number | undefined
 }) {
@@ -257,9 +242,6 @@ function Figures({
     <>
       <span className={cn(figureCell, 'font-medium')}>
         {cores === undefined ? null : coresFigure(cores)}
-      </span>
-      <span className={cn(figureCell, 'text-[11px]')}>
-        {wait === undefined ? null : <WaitFigure wait={wait} />}
       </span>
       <span
         title={memory === undefined ? undefined : memoryText(memory)}
@@ -331,12 +313,7 @@ function CommandRow({ command }: { readonly command: HostCommand }) {
           <span className="text-muted-foreground min-w-0 flex-1 truncate text-[11px]">{place}</span>
         )}
       </span>
-      <Figures
-        cores={command.cores}
-        wait={memoryWaitNote(command)}
-        memory={command.memory}
-        age={command.age}
-      />
+      <Figures cores={command.cores} memory={command.memory} age={command.age} />
     </li>
   )
 }
@@ -377,7 +354,7 @@ function GroupBlock({
             <code className="text-[10.5px]">{commandName(only)}</code>
             {only.agent === undefined ? '' : ` · ${only.agent}`}
           </span>
-          <Figures wait={memoryWaitNote(only)} age={only.age} />
+          <Figures age={only.age} />
         </p>
       ) : (
         <>

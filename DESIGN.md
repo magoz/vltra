@@ -250,11 +250,11 @@ the machine's pressure), CPU in red once the load reaches the cores. Hovering it
 "B · By session"): the host's name, cores, RAM and uptime; CPU and memory (RAM + swap) as one stacked bar each,
 split by kind in ink steps (the load past the cores in red), captioned with the largest kinds, the load (red at the
 cores) and whether OpenCode waits on memory (`OpenCode unaffected` muted, `OpenCode waits on memory 7%` red), the
-disk; then who uses the machine as one table, every row in the same columns under one header row (`CORES`, the
-memory wait unlabelled, `GB RAM`, `AGE`; the figures right-aligned without units, GB with one decimal under 10, the
+disk; then who uses the machine as one table, every row in the same columns under one header row (`CORES`,
+`GB RAM`, `AGE`; the figures right-aligned without units, GB with one decimal under 10, the
 exact figure on hover), heaviest first (five, then `N more`): each root session (its title opens it; no underline)
 with its totals, `o-o · 3 sessions working · 4 commands (1 small)` under it and a row per command (kind, `pnpm
-models:check · String-width agent`, the branch muted; cores, a small red `10%` when it waits on memory, GB, age); the
+models:check · String-width agent`, the branch muted; cores, GB, age); the
 groups using next to no CPU under a muted `Idle`, a row each (`invest pnpm dev`, its GB); the services, muted, their
 totals on the title row (OpenCode, Vltra, the test databases, warm on purpose); then the last 10 minutes, 30 minutes, hour or 24 hours (`10M · 30M · 1H · 24H` on the label row's right, the chosen one in ink,
 kept in the browser; 10 minutes by default): CPU as 60 bars of 10 s, 30 s or a minute, or 48 clock half-hours for the day, of cores in use (a dashed line at the cores, a bar red when the load reached them,

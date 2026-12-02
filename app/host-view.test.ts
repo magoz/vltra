@@ -31,7 +31,6 @@ import {
   memoryParts,
   memoryStalled,
   memoryText,
-  memoryWaitNote,
   rangeText,
   serviceRows,
   legendEntries,
@@ -157,7 +156,7 @@ describe('figures', () => {
     expect(hostFacts(busyHost)).toBe('32 cores · 62 GB · up 32 days')
   })
 
-  it('names commands: tags, instances, browsers, memory waits', () => {
+  it('names commands: tags, instances, browsers', () => {
     const [effect] = busyUsage.groups
     const [check, e2e] = effect?.commands ?? []
 
@@ -168,11 +167,6 @@ describe('figures', () => {
     expect(kindTag({ kind: 'test', command: 'pnpm test' })).toBe('test')
     expect(commandName(e2e)).toBe('pnpm test:e2e + 4 Chromes')
     expect(commandName({ ...check, command: 'chrome', instances: 3 })).toBe('chrome ×3')
-    expect(memoryWaitNote(check)).toEqual({
-      text: '10%',
-      title: 'waits on memory 10% of the time'
-    })
-    expect(memoryWaitNote(e2e)).toBeUndefined()
   })
 
   it('titles groups by session, else by place; says how many work and run', () => {
@@ -203,8 +197,6 @@ describe('figures', () => {
 
     expect(isNoticeableCommand(check)).toBe(true)
     expect(isNoticeableCommand(tail)).toBe(false)
-    // Waiting on memory is worth a row however small.
-    expect(isNoticeableCommand({ ...tail, memoryWait: 10 })).toBe(true)
     expect(groupMeta({ ...effect, commands: [...effect.commands, tail, tail] })).toBe(
       'o-o · 3 sessions working · 4 commands (2 small)'
     )

@@ -502,9 +502,6 @@ describe('host load', () => {
     expect(within(sheet()).getByRole('region', { name: 'Services' })).toBeTruthy()
     expect(within(sheet()).getByLabelText('Cleanup')).toBeTruthy()
     expect(within(sheet()).getByRole('region', { name: 'Last 10 min' })).toBeTruthy()
-    expect(within(sheet()).getByTitle('waits on memory 10% of the time').className).toContain(
-      'text-destructive'
-    )
     // The same columns as the desktop's: one header row, figures without units.
     expect(within(sheet()).getAllByText('GB RAM')).toHaveLength(1)
     expect(
@@ -513,7 +510,7 @@ describe('host load', () => {
           ?.children ?? [],
         cell => cell.textContent
       )
-    ).toEqual(['Model checking', '26', '', '12', ''])
+    ).toEqual(['Model checking', '26', '12', ''])
 
     // Only the middle scrolls: the bars and the graph stay in view.
     const middle = who.parentElement

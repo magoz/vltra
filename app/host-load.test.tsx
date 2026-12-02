@@ -144,24 +144,21 @@ describe('host load (desktop header)', () => {
     expect(cells(effect.querySelector('p'))).toEqual([
       'EFFECT UI: feat/effect-ui-port',
       '26',
-      '',
       '12',
       ''
     ])
     expect(within(effect).getByText('o-o · 3 sessions working · 2 commands')).toBeTruthy()
-    // Command rows: tag, command, subagent and branch in the name cell; cores, wait, GB, age.
+    // Command rows: tag, command, subagent and branch in the name cell; cores, GB, age.
     expect(within(effect).getAllByRole('listitem').map(cells)).toEqual([
       [
         'model checkpnpm models:check · String-width agenttooling/string-width-final',
         '21',
-        '10%',
         '6.1',
         '12m'
       ],
       [
         'e2epnpm test:e2e + 4 Chromes · Test-speed agentfeat/native-session-runtime-effect-ui',
         '5.3',
-        '',
         '5.6',
         '3m'
       ]
@@ -169,19 +166,12 @@ describe('host load (desktop header)', () => {
     // The exact figure on hover.
     expect(within(effect).getByText('6.1').getAttribute('title')).toBe('6.1 GB')
 
-    // The memory wait is a small red figure in its column, said in full on hover.
-    const wait = within(effect).getByTitle('waits on memory 10% of the time')
-
-    expect(wait.textContent).toBe('10%')
-    expect(wait.className).toContain('text-destructive')
-
     // One header row over the columns, at the top of the scrolling middle.
     const middle = who.parentElement
 
     expect(cells(middle?.firstElementChild?.firstElementChild ?? null)).toEqual([
       '',
       'Cores',
-      'Wait',
       'GB RAM',
       'Age'
     ])
@@ -195,20 +185,18 @@ describe('host load (desktop header)', () => {
       )
     )
 
-    expect(templates).toEqual(new Set(['grid-cols-[minmax(0,1fr)_2.5rem_2rem_3.25rem_2rem]']))
+    expect(templates).toEqual(new Set(['grid-cols-[minmax(0,1fr)_2.5rem_3.25rem_2rem]']))
 
     const lost = within(who).getByRole('listitem', { name: 'Lost send ack (agent)' })
 
     expect(cells(lost.querySelector('p:first-child'))).toEqual([
       'Lost send ack (agent)',
       '1.0',
-      '',
       '0.7',
       ''
     ])
     expect(cells(lost.querySelector('p:last-child'))).toEqual([
       'o-o · fix/lost-send-ack · pnpm models:chart',
-      '',
       '',
       '',
       '1m'
@@ -218,12 +206,12 @@ describe('host load (desktop header)', () => {
 
     expect(services.className).toContain('text-muted-foreground')
     // Its totals, then one row per service, cores and GB in the shared columns.
-    expect(cells(services.querySelector('p'))).toEqual(['Services', '1.4', '', '10', ''])
+    expect(cells(services.querySelector('p'))).toEqual(['Services', '1.4', '10', ''])
     expect(Array.from(services.querySelectorAll('li'), cells)).toEqual([
-      ['OpenCode', '0.8', '', '1.9', ''],
-      ['Vltra', '0.2', '', '1.1', ''],
-      ['Test databases ×7 · idle, kept warm', '0.3', '', '6.7', ''],
-      ['System services ×30 · Caddy, Tailscale, Docker…', '0.1', '', '0.4', '']
+      ['OpenCode', '0.8', '1.9', ''],
+      ['Vltra', '0.2', '1.1', ''],
+      ['Test databases ×7 · idle, kept warm', '0.3', '6.7', ''],
+      ['System services ×30 · Caddy, Tailscale, Docker…', '0.1', '0.4', '']
     ])
 
     // Leftovers are one narrow line after the graph: a rough figure, a cell per GB, the list on hover.
@@ -342,8 +330,8 @@ describe('host load (desktop header)', () => {
     expect(who.nextElementSibling).toBe(idle)
     // One row each, its GB in the column.
     expect(Array.from(idle.querySelectorAll('li'), cells)).toEqual([
-      ['invest pnpm dev', '', '', '2.0', ''],
-      ['o-o chrome', '', '', '0.1', '']
+      ['invest pnpm dev', '', '2.0', ''],
+      ['o-o chrome', '', '0.1', '']
     ])
     expect(idle.className).toContain('text-muted-foreground')
     expect(within(idle).getByRole('link', { name: 'invest pnpm dev' }).getAttribute('href')).toBe(
