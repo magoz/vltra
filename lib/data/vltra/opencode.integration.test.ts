@@ -190,7 +190,6 @@ describe.skipIf(!binary.available)('Vltra against a real opencode serve', () => 
             tools: 'detail'
           })
 
-          expect(stats.sessions).toBeGreaterThanOrEqual(1)
           expect(stats.prompts).toBeGreaterThanOrEqual(1)
           expect(stats.from).toBeLessThanOrEqual(failed.idle ?? Date.now())
 

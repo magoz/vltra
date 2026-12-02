@@ -1,4 +1,5 @@
 import { Effect, Layer, ManagedRuntime } from 'effect'
+import type { Exit } from 'effect'
 import { GitHubStatsLive } from '@/lib/data/vltra/github-stats'
 import type { GitHubStats } from '@/lib/data/vltra/github-stats'
 import { LaunchesLive } from '@/lib/data/vltra/launches'
@@ -55,10 +56,11 @@ export const VltraLayer = Layer.mergeAll(
   ShellPortsLive(),
   NotifierLive,
   SessionSummariesLive,
-  StatsLive,
   GitHubStatsLive,
   LaunchesLive()
 ).pipe(
+  // GitHub's stats start all time where OpenCode's do (`Stats.firstMessage`).
+  Layer.provideMerge(StatsLive),
   Layer.provideMerge(VltraStoreLive),
   Layer.provideMerge(PushLive),
   Layer.provideMerge(SettingsLive),
@@ -135,5 +137,18 @@ export const stopVltraOnSignals = () =>
     exit: code => process.exit(code)
   })
 
-export const runVltra = <A, E>(effect: Effect.Effect<A, E, VltraServices>): Promise<A> =>
-  getVltraRuntime().runPromise(effect)
+/**
+ * Runs `effect` on the shared runtime. `signal` (a route's `request.signal`) interrupts it when it
+ * aborts, so work for a browser that went away stops; the promise then rejects.
+ */
+export const runVltra = <A, E>(
+  effect: Effect.Effect<A, E, VltraServices>,
+  options?: { readonly signal?: AbortSignal }
+): Promise<A> => getVltraRuntime().runPromise(effect, options)
+
+/** `runVltra`, settling with the effect's `Exit` (an aborted `signal`'s interruption too). */
+export const runVltraExit = <A, E>(
+  effect: Effect.Effect<A, E, VltraServices>,
+  options?: { readonly signal?: AbortSignal }
+): Promise<Exit.Exit<A, E | OpenCodeUnavailableError>> =>
+  getVltraRuntime().runPromiseExit(effect, options)

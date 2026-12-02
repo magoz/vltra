@@ -1,16 +1,30 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bucketTitle } from '@/app/stats-format'
 import { skeletonCards } from '@/app/stats-skeleton'
 import { pressKey } from '@/app/testing/keys'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
 import type { NavCall } from '@/app/testing/dashboard-fixtures'
-import { vltraLive, now } from '@/app/testing/vltra-scenario'
-import { noActivity } from '@/lib/data/vltra/stats'
+import { hour, vltraLive, now } from '@/app/testing/vltra-scenario'
+import type { LiveVltra } from '@/lib/data/vltra/board'
+import { sumStats } from '@/lib/data/vltra/stats'
 import { HoursRead, HoursTooLong } from '@/lib/data/vltra/types'
 import type { MergedPulls, PromptsByProject, StatsHours, StatsReport } from '@/lib/data/vltra/types'
 
 const day = 24 * 60 * 60 * 1000
+
+// The whole tab with every chart drawn (jsdom has no IntersectionObserver) takes over a second to
+// show on a loaded host; the default 1s wait made the first reads flaky.
+configure({ asyncUtilTimeout: 5000 })
 
 const report: StatsReport = {
   from: now - 2 * day,
@@ -18,18 +32,13 @@ const report: StatsReport = {
   unit: 'day',
   timezone: 'UTC',
   totals: {
-    ...noActivity(now - 2 * day, now),
-    sessions: 12,
-    subagents: 30,
+    ...sumStats([]),
     prompts: 806,
     steps: 15_661,
     tokens: { input: 1000, output: 11_000, reasoning: 0, cacheRead: 4_000_000, cacheWrite: 0 },
-    activeDays: 2,
-    streak: 2,
+    activity: { unit: 'day', active: 2, streak: 2 },
     toolTotals: { calls: 200, succeeded: 180, failed: 20, unfinished: 0 },
-    tools: [
-      { name: 'shell', calls: 150, succeeded: 140, failed: 10, unfinished: 0, durationP50: 45 }
-    ],
+    tools: [{ name: 'shell', calls: 150, succeeded: 140, failed: 10, unfinished: 0 }],
     models: [
       {
         model: 'anthropic/claude#high',
@@ -41,8 +50,6 @@ const report: StatsReport = {
   buckets: [0, 1].map(index => ({
     start: now - (2 - index) * day,
     end: now - (1 - index) * day,
-    sessions: 6,
-    subagents: 15,
     prompts: 403,
     steps: 7830,
     tokens: { input: 500, output: 5500, reasoning: 0, cacheRead: 2_000_000, cacheWrite: 0 },
@@ -121,20 +128,97 @@ const statsUrls = (fetch: ReturnType<typeof statsFetch>) =>
     .map(([input]) => String(input))
     .filter(url => url.startsWith('/api/vltra/stats?'))
 
+const actions = fakeActions().actions
+
+/** The dashboard on Stats with `live` (a new one: a live event). */
+const dashboard = (live: LiveVltra, navigations: Array<NavCall> = []) => (
+  <TestDashboard live={live} now={now} actions={actions} screen="stats" navigations={navigations} />
+)
+
 const renderStats = () => {
   const navigations: Array<NavCall> = []
+  const { rerender } = render(dashboard(vltraLive(), navigations))
 
-  render(
-    <TestDashboard
-      live={vltraLive()}
-      now={now}
-      actions={fakeActions().actions}
-      screen="stats"
-      navigations={navigations}
-    />
-  )
+  return { navigations, rerender }
+}
 
-  return { navigations }
+/** A tile's value and detail, by its label. */
+const tileText = (label: string) => {
+  const term = screen.getByText(label, { selector: 'dt' })
+
+  return Array.from(term.parentElement?.querySelectorAll('dd') ?? [])
+    .slice(0, 2)
+    .map(detail => detail.firstElementChild?.textContent ?? detail.textContent)
+}
+
+/** `live` with one more session, marked done an hour ago (a copy of a done one). */
+const withDoneSession = (live: LiveVltra): LiveVltra => {
+  const done = live.rows.get('ses_handled')
+
+  if (done === undefined) return live
+
+  const row = { ...done, id: 'ses_done_now', idle: now - hour, handled: now - hour }
+
+  return { ...live, rows: new Map([...live.rows, [row.id, row]]) }
+}
+
+/**
+ * IntersectionObserver as the page sees it, nothing on screen until `intersectAll` brings every
+ * observed element near.
+ */
+class FakeIntersectionObserver implements IntersectionObserver {
+  static observers: Array<FakeIntersectionObserver> = []
+
+  static options: Array<IntersectionObserverInit> = []
+
+  readonly root: Element | Document | null
+  readonly rootMargin: string
+  readonly thresholds: ReadonlyArray<number> = [0]
+  readonly #callback: IntersectionObserverCallback
+  readonly #targets: Array<Element> = []
+
+  constructor(callback: IntersectionObserverCallback, options: IntersectionObserverInit = {}) {
+    this.#callback = callback
+    this.root = options.root ?? null
+    this.rootMargin = options.rootMargin ?? '0px'
+
+    FakeIntersectionObserver.observers.push(this)
+    FakeIntersectionObserver.options.push(options)
+  }
+
+  static intersectAll() {
+    for (const observer of FakeIntersectionObserver.observers) observer.#intersect()
+  }
+
+  #intersect() {
+    const box = DOMRectReadOnly.fromRect({ width: 600, height: 200 })
+
+    const entries = this.#targets.map((target): IntersectionObserverEntry => ({
+      target,
+      isIntersecting: true,
+      intersectionRatio: 1,
+      boundingClientRect: box,
+      intersectionRect: box,
+      rootBounds: null,
+      time: 0
+    }))
+
+    if (entries.length > 0) this.#callback(entries, this)
+  }
+
+  observe(target: Element) {
+    this.#targets.push(target)
+  }
+
+  unobserve() {}
+
+  disconnect() {
+    this.#targets.length = 0
+  }
+
+  takeRecords() {
+    return []
+  }
 }
 
 /** Recharts measures its container, and jsdom has no layout: every chart is 600 × 200. */
@@ -171,6 +255,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  FakeIntersectionObserver.observers = []
+  FakeIntersectionObserver.options = []
 })
 
 describe('stats tab', () => {
@@ -193,7 +279,97 @@ describe('stats tab', () => {
     const models = screen.getByRole('table', { name: 'Model' })
 
     expect(within(models).getByText('anthropic/claude#high')).toBeTruthy()
-    expect(within(screen.getByRole('table', { name: 'Tool' })).getByText('45ms')).toBeTruthy()
+
+    // The tools table: calls and failures (a median cannot be summed from buckets).
+    const tools = screen.getByRole('table', { name: 'Tool' })
+
+    expect(
+      within(tools)
+        .getAllByRole('columnheader')
+        .map(cell => cell.textContent)
+    ).toEqual(['Tool', 'calls', 'failed'])
+
+    // Done: three sessions marked done in the range; eleven started in it.
+    expect(tileText('Done')).toEqual(['3', '11 started'])
+    expect(tileText('Active days')).toEqual(['2', '2d streak'])
+  })
+
+  it('counts active weeks for ranges by the week', async () => {
+    const weekly: StatsReport = {
+      ...report,
+      unit: 'week',
+      totals: { ...report.totals, activity: { unit: 'week', active: 3, streak: 2 } }
+    }
+
+    vi.stubGlobal(
+      'fetch',
+      statsFetch(() => Response.json(weekly))
+    )
+    renderStats()
+
+    await screen.findByText('Active weeks', { selector: 'dt' })
+
+    expect(tileText('Active weeks')).toEqual(['3', '2w streak'])
+    expect(screen.queryByText('Active days', { selector: 'dt' })).toBeNull()
+  })
+
+  it('keeps the charts as they are on live events, until the next data refresh', async () => {
+    vi.stubGlobal(
+      'fetch',
+      statsFetch(() => Response.json(report))
+    )
+
+    const { rerender } = renderStats()
+
+    await screen.findByText('Steps', { selector: 'dt' })
+
+    expect(tileText('Done')[0]).toBe('3')
+
+    const calendar = screen.getByRole('region', { name: 'Last year' })
+
+    const days = () =>
+      within(calendar)
+        .getAllByLabelText(/: \d+$/)
+        .map(cell => cell.getAttribute('aria-label'))
+
+    const before = days()
+
+    // A session marked done an hour ago arrives with a live event.
+    rerender(dashboard(withDoneSession(vltraLive())))
+
+    expect(tileText('Done')[0]).toBe('3')
+    expect(days()).toEqual(before)
+
+    // The page comes back to the front: the reads refresh, and the charts take the live vltra.
+    fireEvent(document, new Event('visibilitychange'))
+
+    await waitFor(() => expect(tileText('Done')[0]).toBe('4'))
+    expect(days()).not.toEqual(before)
+  })
+
+  it('draws the cards past the first row once they near the screen', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
+    vi.stubGlobal(
+      'fetch',
+      statsFetch(() => Response.json(report))
+    )
+    renderStats()
+
+    await screen.findByText('Steps', { selector: 'dt' })
+
+    // The first row at once, the rest as the skeleton draws it.
+    const prompts = screen.getByRole('region', { name: 'Prompts' })
+
+    expect(await within(prompts).findByRole('list', { name: 'Legend' })).toBeTruthy()
+
+    const tools = screen.getByRole('region', { name: 'Tools' })
+
+    expect(within(tools).queryByRole('table', { name: 'Tool' })).toBeNull()
+    expect(FakeIntersectionObserver.options.at(-1)?.rootMargin).toBe('600px 0px')
+
+    act(() => FakeIntersectionObserver.intersectAll())
+
+    expect(within(tools).getByRole('table', { name: 'Tool' })).toBeTruthy()
   })
 
   it('switches the range in place: a preset, the [ ] keys, then custom days', async () => {

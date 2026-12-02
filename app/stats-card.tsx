@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { changeText, compactNumber } from '@/app/stats-format'
 import { cn } from '@/lib/utils'
@@ -8,22 +8,80 @@ import { cn } from '@/lib/utils'
 // The Stats tab's frames: bordered cards and number tiles with their sparklines. No chart
 // library, so the tab's skeleton can use them before the charts load.
 
-/** A titled card, like the Projects cards: hairline border, title row, content. */
-export function StatsCard({
-  title,
-  detail,
-  actions,
-  className,
+/** How far past the visible part of the page a card's chart is drawn ahead of the scroll. */
+const drawAhead = '600px'
+
+/** The nearest ancestor that scrolls (the desktop's page column); none: the viewport. */
+const scrollParent = (element: Element): Element | null => {
+  for (let parent = element.parentElement; parent !== null; parent = parent.parentElement) {
+    const { overflowY } = getComputedStyle(parent)
+
+    if (overflowY === 'auto' || overflowY === 'scroll') return parent
+  }
+
+  return null
+}
+
+/**
+ * `children` once within `drawAhead` of the visible part of the page, `placeholder` until then;
+ * drawn, it stays. Most charts are below the fold, and drawing them all at once (Recharts) holds
+ * the main thread. Without `IntersectionObserver` (jsdom), at once.
+ */
+function NearViewport({
+  placeholder,
   children
 }: {
+  readonly placeholder: ReactNode
+  readonly children: ReactNode
+}) {
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined')
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const element = ref.current
+
+    if (near || element === null) return undefined
+
+    // The root is the column that scrolls: the margin reaches past what it clips.
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(entry => entry.isIntersecting)) setNear(true)
+      },
+      { root: scrollParent(element), rootMargin: `${drawAhead} 0px` }
+    )
+
+    observer.observe(element)
+
+    return () => observer.disconnect()
+  }, [near])
+
+  return near ? children : <div ref={ref}>{placeholder}</div>
+}
+
+export type StatsCardProps = {
   readonly title: string
   /** Muted text after the title: what is counted. */
   readonly detail?: string | undefined
   /** Controls at the title row's end (the year calendar's layers). */
   readonly actions?: ReactNode
   readonly className?: string
+  /**
+   * Shown instead of `children` until the card nears the visible part of the page (the
+   * skeleton's body, at the same height, so nothing moves); none: `children` at once.
+   */
+  readonly placeholder?: ReactNode
   readonly children: ReactNode
-}) {
+}
+
+/** A titled card, like the Projects cards: hairline border, title row, content. */
+export function StatsCard({
+  title,
+  detail,
+  actions,
+  className,
+  placeholder,
+  children
+}: StatsCardProps) {
   return (
     <section aria-label={title} className={cn('bg-background min-w-0 border', className)}>
       <div className="flex items-center gap-2 border-b px-3 py-2">
@@ -38,7 +96,13 @@ export function StatsCard({
         </h3>
         {actions}
       </div>
-      <div className="p-3">{children}</div>
+      <div className="p-3">
+        {placeholder === undefined ? (
+          children
+        ) : (
+          <NearViewport placeholder={placeholder}>{children}</NearViewport>
+        )}
+      </div>
     </section>
   )
 }
@@ -131,7 +195,7 @@ export function Sparkline({ trend }: { readonly trend: TrendLine }) {
 }
 
 /**
- * One headline number, with what it counts under it, its change against the as long range before
+ * One headline number, with what it counts under it, its change against the period before
  * (`+12%`, neither good nor bad, so in plain ink) and a sparkline of the range.
  */
 export function Tile({

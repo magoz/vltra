@@ -169,12 +169,17 @@ events; on any disconnect, repeat. Pin OpenCode 2.0.20 and test against a real
     launch still running / OpenCode refused, 415 not JSON, 502 an OpenCode call
     failed, 503 OpenCode unreachable.
 - Stats: `GET /api/vltra/stats?range=24h|7d|30d|90d|all` (or `?from=&to=` days)`&tz=&project=`
-  → `StatsReport`: OpenCode's own `GET /api/experimental/session/stats` for the range and per
-  hour / day / week bucket in the browser's zone. No Vltra state; settled buckets cached in memory.
+  → `StatsReport`: OpenCode's own `GET /api/experimental/session/stats` per hour / day / week
+  bucket in the browser's zone, the range's totals summed from them (never a whole-range read:
+  OpenCode scans every message in a range and stalls meanwhile), and the period before (the same
+  number of whole days, or the 24 hours before from the hour) for the tiles' change. No Vltra
+  state; settled buckets cached in memory, so a refresh reads only the last bucket or two.
   `GET /api/vltra/stats/hours` (same query) → `StatsHours`: prompts per hour for the time-of-day
   charts, or `TooLong` past 31 days and for all time.
   `GET /api/vltra/stats/projects` (same range) → `PromptsByProject`: prompts per bar, all
-  projects and the three with most (the Prompts chart's split). The Done chart, the Done tile and
+  projects and the three with most root sessions active in the range in Vltra's own list (an
+  approximation of prompts; the Prompts chart's split). All four answer identical queries asked
+  at once with one read, and stop reading when the browser goes away. The Done chart, the Done tile and
   the year calendar (sessions done per day) come from Vltra's own session list, no call.
   `GET /api/vltra/stats/github` (same range, `?project=` ignored) → `MergedPulls`: the user's
   pull requests merged in the range in any repository, and the count of the range before, from

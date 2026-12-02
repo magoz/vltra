@@ -1,19 +1,20 @@
 'use client'
 
 import { Option, Schema } from 'effect'
-import { useMemo, useRef, useState } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useVltra } from '@/app/vltra-context'
 import { ProjectFilter } from '@/app/project-filter'
 import type { ProjectFilterHandle } from '@/app/project-filter'
 import { SessionSplit } from '@/app/session-panel'
 import { cardGrid, StatsCard, Tile, tileGrid, wide } from '@/app/stats-card'
-import type { TrendLine } from '@/app/stats-card'
+import type { StatsCardProps, TrendLine } from '@/app/stats-card'
 import { CategoryBars, HourBars, SessionScatter, ShareTable, TimeBars } from '@/app/stats-charts'
 import { CalendarHeatmap, HourHeatmap } from '@/app/stats-heatmaps'
 import {
   BarsPlaceholder,
   CalendarPlaceholder,
+  CardBodyPlaceholder,
   HeatmapPlaceholder,
   StatsSkeleton
 } from '@/app/stats-skeleton'
@@ -260,21 +261,25 @@ function MergedTile({
 }
 
 function Tiles({
+  view,
+  filter,
   report,
   started,
   done,
   merged
 }: {
+  readonly view: LiveVltra
+  readonly filter: string | undefined
   readonly report: StatsReport
   readonly started: number
   /** The Done chart: its bars feed the Done tile's sparkline. */
   readonly done: SeriesChart
   readonly merged: MergedRead
 }) {
-  const { view, nav } = useVltra()
   const { totals, previous } = report
-  const doneNow = doneCount(view, report, nav.project)
-  const doneBefore = previous === undefined ? undefined : doneCount(view, previous, nav.project)
+  const { activity } = totals
+  const doneNow = doneCount(view, report, filter)
+  const doneBefore = previous === undefined ? undefined : doneCount(view, previous, filter)
   const tokens = freshTokens(totals.tokens)
   const tools = totals.toolTotals
   const trend = tileSeries(report)
@@ -290,8 +295,8 @@ function Tiles({
       <Tile
         label="Done"
         value={compactNumber(doneNow)}
-        detail={`${compactNumber(totals.subagents)} subagents`}
-        title={`${wholeNumber(doneNow)} sessions done (their latest run ended in the range); ${wholeNumber(totals.sessions)} sessions and ${wholeNumber(totals.subagents)} subagents with activity; ${wholeNumber(started)} sessions started`}
+        detail={`${compactNumber(started)} started`}
+        title={`${wholeNumber(doneNow)} sessions done (their latest run ended in the range); ${wholeNumber(started)} sessions started`}
         change={changePercent(doneNow, doneBefore)}
         trend={line(done.rows.map(row => row.values.reduce((sum, value) => sum + value, 0)))}
       />
@@ -353,14 +358,31 @@ function Tiles({
         change={changePercent(totals.tokens.cacheRead, previous?.tokens.cacheRead)}
         trend={line(trend.cacheReads)}
       />
-      <Tile
-        label="Active days"
-        value={String(totals.activeDays)}
-        detail={`${totals.streak}d streak`}
-        title="Days with any step; the streak is the longest run of them"
-      />
+      {activity.unit === 'week' ? (
+        <Tile
+          label="Active weeks"
+          value={String(activity.active)}
+          detail={`${activity.streak}w streak`}
+          title="Weeks with any step (ranges by the week); the streak is the longest run of them"
+        />
+      ) : (
+        <Tile
+          label="Active days"
+          value={String(activity.active)}
+          detail={`${activity.streak}d streak`}
+          title="Days with any step; the streak is the longest run of them"
+        />
+      )}
     </dl>
   )
+}
+
+/**
+ * A card past the first row: its chart drawn once near the visible part of the page, until then
+ * the skeleton's body for it (`now`: the year calendar's).
+ */
+function LaterCard({ now, ...card }: StatsCardProps & { readonly now: number }) {
+  return <StatsCard {...card} placeholder={<CardBodyPlaceholder title={card.title} now={now} />} />
 }
 
 /** How root sessions' latest runs in the range ended, as share bars. */
@@ -399,15 +421,18 @@ const isHoursRead = Schema.is(HoursRead)
  * started from Vltra's list (free for any range), as a weekday × hour heatmap and 24 hour bars.
  */
 function TimeOfDay({
+  view,
+  now,
   report,
   hours,
   filter
 }: {
+  readonly view: LiveVltra
+  readonly now: number
   readonly report: StatsReport
   readonly hours: StatsState<StatsHours>
   readonly filter: string | undefined
 }) {
-  const { view } = useVltra()
   const shown = shownValue(hours)
 
   const source = useMemo(() => {
@@ -444,22 +469,22 @@ function TimeOfDay({
 
   return (
     <>
-      <StatsCard title="Time of day" detail={source?.detail ?? 'by weekday and hour'}>
+      <LaterCard now={now} title="Time of day" detail={source?.detail ?? 'by weekday and hour'}>
         {body(
           (grid, noun) => (
             <HourHeatmap grid={grid} noun={noun} />
           ),
           <HeatmapPlaceholder />
         )}
-      </StatsCard>
-      <StatsCard title="By hour of day" detail={source?.noun ?? 'whole range'}>
+      </LaterCard>
+      <LaterCard now={now} title="By hour of day" detail={source?.noun ?? 'whole range'}>
         {body(
           (grid, noun) => (
             <HourBars grid={grid} noun={noun} />
           ),
           <BarsPlaceholder />
         )}
-      </StatsCard>
+      </LaterCard>
     </>
   )
 }
@@ -477,13 +502,22 @@ const calendarLayers: ReadonlyArray<{ readonly layer: CalendarLayer; readonly de
  * chart, recounted as the list changes), or your merged pull requests (GitHub, read only once
  * picked; every project).
  */
-function YearCalendar({ timeZone }: { readonly timeZone: string }) {
-  const { view, now, nav } = useVltra()
+function YearCalendar({
+  view,
+  now,
+  filter,
+  timeZone
+}: {
+  readonly view: LiveVltra
+  readonly now: number
+  readonly filter: string | undefined
+  readonly timeZone: string
+}) {
   const [layer, setLayer] = useState<CalendarLayer>('sessions')
 
   const weeks = useMemo(
-    () => yearWeeks(doneByDay(view, nav.project, timeZone), now, timeZone),
-    [view, nav.project, now, timeZone]
+    () => yearWeeks(doneByDay(view, filter, timeZone), now, timeZone),
+    [view, filter, now, timeZone]
   )
 
   // The calendar's own days: from its first Monday to today.
@@ -520,12 +554,13 @@ function YearCalendar({ timeZone }: { readonly timeZone: string }) {
     return github.status === 'failed' ? (
       <p className="text-muted-foreground text-xs">{github.error}</p>
     ) : (
-      <CalendarPlaceholder />
+      <CalendarPlaceholder now={now} />
     )
   }
 
   return (
-    <StatsCard
+    <LaterCard
+      now={now}
       title="Last year"
       detail={calendarLayers.find(entry => entry.layer === layer)?.detail}
       actions={
@@ -545,7 +580,7 @@ function YearCalendar({ timeZone }: { readonly timeZone: string }) {
       }
     >
       {body()}
-    </StatsCard>
+    </LaterCard>
   )
 }
 
@@ -574,20 +609,30 @@ function GitHubBody({
   )
 }
 
-function StatsBody({
-  report,
-  hours,
-  projects,
-  github,
-  filter
-}: {
+type StatsBodyProps = {
   readonly report: StatsReport
   readonly hours: StatsState<StatsHours>
   readonly projects: StatsState<PromptsByProject>
   readonly github: StatsState<MergedPulls>
   readonly filter: string | undefined
-}) {
-  const { view } = useVltra()
+  /** The live vltra and clock as sampled at the last data change (`useSampledLive`). */
+  readonly view: LiveVltra
+  readonly now: number
+}
+
+/**
+ * Tiles and cards. Memoised and fed only the sampled live vltra (never `useVltra()`, nor any
+ * component under it), so a live event redraws none of its charts.
+ */
+const StatsBody = memo(function StatsBody({
+  report,
+  hours,
+  projects,
+  github,
+  filter,
+  view,
+  now
+}: StatsBodyProps) {
   const { unit, timezone: timeZone, totals } = report
 
   // Prompts by project once that read answers for this range, and only unfiltered (filtered, the
@@ -649,7 +694,14 @@ function StatsBody({
 
   return (
     <>
-      <Tiles report={report} started={started} done={charts.done} merged={merged} />
+      <Tiles
+        view={view}
+        filter={filter}
+        report={report}
+        started={started}
+        done={charts.done}
+        merged={merged}
+      />
       <div className={cardGrid}>
         <StatsCard title="Done" detail="sessions marked done by project, by their last run's end">
           <TimeBars chart={charts.done} unit={unit} timeZone={timeZone} format={compactNumber} />
@@ -674,9 +726,10 @@ function StatsBody({
             format={compactNumber}
           />
         </StatsCard>
-        <YearCalendar timeZone={timeZone} />
-        <TimeOfDay report={report} hours={hours} filter={filter} />
-        <StatsCard
+        <YearCalendar view={view} now={now} filter={filter} timeZone={timeZone} />
+        <TimeOfDay view={view} now={now} report={report} hours={hours} filter={filter} />
+        <LaterCard
+          now={now}
           title="Time to merge"
           detail={
             medianMerge === undefined
@@ -687,22 +740,22 @@ function StatsBody({
           <GitHubBody merged={merged}>
             {value => <CategoryBars data={mergeTimes(value.merged.pulls)} noun="PRs" />}
           </GitHubBody>
-        </StatsCard>
-        <StatsCard title="Steps" detail="model calls">
+        </LaterCard>
+        <LaterCard now={now} title="Steps" detail="model calls">
           <TimeBars chart={charts.steps} unit={unit} timeZone={timeZone} format={compactNumber} />
-        </StatsCard>
-        <StatsCard title="Steps per prompt" detail="how much the agents do per message">
+        </LaterCard>
+        <LaterCard now={now} title="Steps per prompt" detail="how much the agents do per message">
           <TimeBars
             chart={charts.stepsPerPrompt}
             unit={unit}
             timeZone={timeZone}
             format={compactNumber}
           />
-        </StatsCard>
-        <StatsCard title="Tokens by model" detail="excl. cache reads">
+        </LaterCard>
+        <LaterCard now={now} title="Tokens by model" detail="excl. cache reads">
           <TimeBars chart={charts.tokens} unit={unit} timeZone={timeZone} format={compactNumber} />
-        </StatsCard>
-        <StatsCard title="Model share" detail="% of each bar's tokens">
+        </LaterCard>
+        <LaterCard now={now} title="Model share" detail="% of each bar's tokens">
           <TimeBars
             chart={charts.modelShare}
             unit={unit}
@@ -710,8 +763,8 @@ function StatsBody({
             format={percentValue}
             max={100}
           />
-        </StatsCard>
-        <StatsCard title="Tool calls">
+        </LaterCard>
+        <LaterCard now={now} title="Tool calls">
           <TimeBars
             chart={charts.tools}
             unit={unit}
@@ -723,8 +776,8 @@ function StatsBody({
               unfinished: 'var(--chart-rest)'
             }}
           />
-        </StatsCard>
-        <StatsCard title="Tool failure rate" detail="% of tool calls that failed">
+        </LaterCard>
+        <LaterCard now={now} title="Tool failure rate" detail="% of tool calls that failed">
           <TimeBars
             chart={charts.toolFailures}
             unit={unit}
@@ -732,8 +785,8 @@ function StatsBody({
             format={percentValue}
             colors={{ failed: 'var(--destructive)' }}
           />
-        </StatsCard>
-        <StatsCard title="Cache hits" detail="cache reads, % of all input">
+        </LaterCard>
+        <LaterCard now={now} title="Cache hits" detail="cache reads, % of all input">
           <TimeBars
             chart={charts.cacheHits}
             unit={unit}
@@ -741,8 +794,12 @@ function StatsBody({
             format={percentValue}
             max={100}
           />
-        </StatsCard>
-        <StatsCard title="Run outcomes over time" detail="latest run of each session, by its end">
+        </LaterCard>
+        <LaterCard
+          now={now}
+          title="Run outcomes over time"
+          detail="latest run of each session, by its end"
+        >
           <TimeBars
             chart={charts.outcomes}
             unit={unit}
@@ -754,17 +811,29 @@ function StatsBody({
               interrupted: 'var(--chart-4)'
             }}
           />
-        </StatsCard>
-        <StatsCard title="Session length" detail="sessions started, creation to latest run end">
+        </LaterCard>
+        <LaterCard
+          now={now}
+          title="Session length"
+          detail="sessions started, creation to latest run end"
+        >
           <CategoryBars data={charts.lengths} noun="sessions" />
-        </StatsCard>
-        <StatsCard title="Subagents per session" detail="sessions started, by subagents run">
+        </LaterCard>
+        <LaterCard
+          now={now}
+          title="Subagents per session"
+          detail="sessions started, by subagents run"
+        >
           <CategoryBars data={charts.subagents} noun="sessions" />
-        </StatsCard>
-        <StatsCard title="Tokens × length" detail="a dot per session started (log scales)">
+        </LaterCard>
+        <LaterCard
+          now={now}
+          title="Tokens × length"
+          detail="a dot per session started (log scales)"
+        >
           <SessionScatter points={charts.points} />
-        </StatsCard>
-        <StatsCard title="Models" detail="whole range">
+        </LaterCard>
+        <LaterCard now={now} title="Models" detail="whole range">
           <ShareTable
             label="Model"
             columns={['steps', 'tokens']}
@@ -777,11 +846,11 @@ function StatsBody({
               cells: [compactNumber(entry.steps), compactNumber(freshTokens(entry.tokens))]
             }))}
           />
-        </StatsCard>
-        <StatsCard title="Tools" detail="whole range; median duration" className={wide}>
+        </LaterCard>
+        <LaterCard now={now} title="Tools" detail="whole range" className={wide}>
           <ShareTable
             label="Tool"
-            columns={['calls', 'failed', 'p50']}
+            columns={['calls', 'failed']}
             empty="No tool calls."
             rows={totals.tools.map(tool => ({
               key: tool.name,
@@ -792,18 +861,49 @@ function StatsBody({
                 compactNumber(tool.calls),
                 <span key="failed" className={cn(tool.failed > 0 && 'text-destructive')}>
                   {percentText(tool.failed, tool.calls)}
-                </span>,
-                tool.durationP50 === undefined ? '–' : durationText(tool.durationP50)
+                </span>
               ]
             }))}
           />
-        </StatsCard>
-        <StatsCard title="Run outcomes" detail="latest run of sessions that ended in range">
+        </LaterCard>
+        <LaterCard
+          now={now}
+          title="Run outcomes"
+          detail="latest run of sessions that ended in range"
+        >
           <Outcomes view={view} report={report} filter={filter} />
-        </StatsCard>
+        </LaterCard>
       </div>
     </>
   )
+})
+
+/** The live vltra and its clock at one moment. */
+type SampledLive = { readonly view: LiveVltra; readonly now: number }
+
+/**
+ * The live vltra and clock as they were when the tab's data last changed (an answer, a range, a
+ * filter: `deps`), not as every live event (about one a second while agents work) leaves them:
+ * the charts that count Vltra's sessions follow them at the next data refresh instead of being
+ * recomputed and redrawn each time.
+ */
+function useSampledLive(view: LiveVltra, now: number, deps: ReadonlyArray<unknown>): SampledLive {
+  const [sample, setSample] = useState(() => ({ deps, live: { view, now } }))
+
+  const changed =
+    deps.length !== sample.deps.length ||
+    deps.some((dep, index) => !Object.is(dep, sample.deps[index]))
+
+  // Updating state while rendering (React's derived-state pattern): this render already uses it.
+  if (changed) {
+    const live = { view, now }
+
+    setSample({ deps, live })
+
+    return live
+  }
+
+  return sample.live
 }
 
 /**
@@ -818,15 +918,21 @@ function StatsBody({
  * (`SessionSplit`). Keys: `[` / `]` a shorter / longer preset, `/` the filter.
  */
 export function StatsPage() {
-  const { view, nav } = useVltra()
+  const { view, now, nav } = useVltra()
   const filterRef = useRef<ProjectFilterHandle>(null)
   const [timeZone] = useState(browserTimeZone)
   const project = statsProjectID(view, nav.project)
   const state = useStats(statsUrl(nav.period, project, timeZone))
   const hours = useStatsHours(statsHoursUrl(nav.period, project, timeZone))
-  const projects = useStatsProjects(statsProjectsUrl(nav.period, timeZone))
+
+  // Filtered, the Prompts chart is the one project's (the report's): no split to read.
+  const projects = useStatsProjects(
+    nav.project === undefined ? statsProjectsUrl(nav.period, timeZone) : undefined
+  )
+
   const github = useStatsGitHub(statsGitHubUrl(nav.period, timeZone))
   const report = shownValue(state)
+  const live = useSampledLive(view, now, [state, hours, projects, github, nav.project])
 
   useKeys({
     filter: () => filterRef.current?.open(),
@@ -862,6 +968,8 @@ export function StatsPage() {
                 projects={projects}
                 github={github}
                 filter={nav.project}
+                view={live.view}
+                now={live.now}
               />
             </div>
           )}

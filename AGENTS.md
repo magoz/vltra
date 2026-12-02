@@ -49,7 +49,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Agents / Projects                | `app/agents-tab.tsx`, `agents-sections.tsx`, `projects-grid.tsx` | Rows: `agent-card.tsx`, `session-row.tsx`                  |
 | Agents / Projects projections    | `lib/data/vltra/board.ts`                                        | Pure: live rows, needs-me list, sections, cards, filter    |
 | Run summaries (plugin page)      | `lib/data/vltra/session-detail.ts`                               | Latest answer + diff totals, cached by `idle`              |
-| Stats tab (data)                 | `lib/data/vltra/stats.ts`, `stats-period.ts`, `stats-view.ts`    | OpenCode `session.stats` per range + bucket; projections   |
+| Stats tab (data)                 | `lib/data/vltra/stats.ts`, `stats-period.ts`, `stats-view.ts`    | OpenCode `session.stats` per bucket, summed; projections   |
 | Stats tab (GitHub merged PRs)    | `lib/data/vltra/github-stats.ts`, `lib/services/github/`         | `gh api graphql` search; settled part cached               |
 | Stats tab (UI)                   | `app/stats-page.tsx`, `stats-charts.tsx`, `use-stats.ts`         | Recharts (lazy), `components/ui/chart.tsx`                 |
 | Stats frames, heatmaps, skeleton | `app/stats-card.tsx`, `stats-heatmaps.tsx`, `stats-skeleton.tsx` | No Recharts: the skeleton shows while the tab loads        |
@@ -219,19 +219,36 @@ tomorrow, then N more snoozed.`, `wakeAtText`); then Snoozed (`next: tomorrow 9:
   Range: presets `24h · 7d · 30d · 90d · All` (default 7d, no param; `[` / `]` step) or Custom
   days (`?from=&to=`, `stats-period.ts`); project filter shared with Agents (`?project=`, mapped
   to OpenCode's project id, `other` → `global`). `GET /api/vltra/stats` (`stats.ts`) reads
-  `session.stats` for the range (tools in detail), the as long range before (tiles' change) and
-  per bucket (hours ≤ 48h, days ≤ 92, else weeks from Monday, in the browser's zone); buckets
-  settled 10 min are cached in the runtime (`Stats` service). Two more reads load apart so the
-  page never waits: `/api/vltra/stats/projects` (prompts by project: one `tools: none` call per
-  OpenCode project to rank them, then the top three's bars) and `/hours` (prompts per hour, up
-  to 31 days, else `TooLong`). A third, `/github` (`github-stats.ts`, the `GitHub` service in
-  `lib/services/github/`: `gh api graphql` search `is:pr author:@me is:merged merged:A..B`, 100 a
-  page, halves past the search's 1000 cap), is the user's merged PRs in any repo, the project
-  filter ignored; all time from OpenCode's first message; the range up to the start of today
+  `session.stats` per bucket (hours ≤ 48h, days ≤ 92, else weeks from Monday, in the browser's
+  zone; tools in detail) and sums them for the totals (tools by name, models by model; active
+  days and the streak from the buckets with any step, hours grouped by day, active weeks for
+  ranges by the week), never the whole range (OpenCode scans every message in a range and stalls
+  meanwhile; no p50, no session counts: they do not add up). The tiles' change compares the
+  period before: the same number of whole days before the first day, the 24 hours before from
+  the hour; buckets too. Buckets settled 10 min are cached in the runtime for 7 days (`Stats`
+  service, 20000 entries, keyed by tool detail too), so a refresh reads only the last one or two;
+  all time starts at OpenCode's first message, asked once per process and project (`tools:
+none`). Two more reads load apart so the page never waits: `/api/vltra/stats/projects`
+  (prompts by project: the three projects with most root sessions active in the range in the
+  store's own list, an approximation of prompts, no OpenCode call; then their bars without tools
+  and all projects' bars, the unfiltered report's; not read while filtered) and `/hours` (prompts
+  per hour without tools, up to 31 days, else `TooLong`). A third, `/github` (`github-stats.ts`,
+  the `GitHub` service in `lib/services/github/`: `gh api graphql` search `is:pr author:@me
+is:merged merged:A..B`, 100 a page, halves past the search's 1000 cap), is the user's merged
+  PRs in any repo, the project filter ignored; all time from OpenCode's first message
+  (`Stats.firstMessage`); the period before as the report's; the range up to the start of today
   (UTC) cached in the runtime, today read every time; `gh` failing (missing, signed out) leaves a
-  muted note in the tile and cards, the rest unaffected. `use-stats.ts`
-  refetches each every minute while shown, keeping the last value. Top to bottom: 8 tiles (Done, PRs merged, prompts, steps, tool calls, tokens,
-  cache reads, active days; Done: sessions done in the range with the subagents count under it; PRs merged: repos under it; each with sparkline, its bar's
+  muted note in the tile and cards, the rest unaffected. Every route passes the request's `signal` to
+  the run (`runStatsResponse`: an aborted read stops) and shares identical queries in flight
+  (`shareQueries`: one computation, kept for 30 s, stopped once nobody waits). `use-stats.ts`
+  refetches each every 5 minutes while shown and when the page shows again, keeping the last
+  value. The page samples the live vltra and clock when a read answers or the range / filter
+  changes (`useSampledLive`) and hands them to the memoised `StatsBody`: nothing under it calls
+  `useVltra()`, so a live event (about one a second while agents work) redraws no chart. Cards
+  past the first row draw their chart once within 600px of the visible part (`StatsCard`'s
+  `placeholder`, an `IntersectionObserver` on the scrolling column; at once without one, as in
+  jsdom), the skeleton's body until then. Top to bottom: 8 tiles (Done, PRs merged, prompts, steps, tool calls, tokens,
+  cache reads, active days (active weeks and a `3w streak` for ranges by the week); Done: sessions done in the range with `N started` under it; PRs merged: repos under it; each with sparkline, its bar's
   date and value on hover, and change, `24×` past doubling), then cards in a grid by the page's width (1 column,
   2 from 56rem, 3 from 80rem; the tools table takes 2 of 3): Done (root sessions marked
   done by project, the same top three projects as prompts, so each keeps one ink, by their latest run's end, the `handled` marker's own time; when Done was pressed is not
@@ -240,7 +257,7 @@ tomorrow, then N more snoozed.`, `wakeAtText`); then Snoozed (`next: tomorrow 9:
   time of day (weekday × hour heatmap, hour bars; sessions started past 31
   days), time to merge (opened → merged bins, median in the title), steps and steps per prompt, tokens by model and model share, tool calls and failure
   rate, cache hits and run outcomes over time, session length and subagents per session (bins),
-  tokens × length (a dot per session, log scales), then the models, tools and outcomes tables.
+  tokens × length (a dot per session, log scales), then the models, tools (calls, failed) and outcomes tables.
   Pure projections in `stats-view.ts`; session-based charts (started, outcomes, lengths,
   subagents, scatter) read the live vltra, rows carrying `tokens` (fresh tokens, no cache reads).
   The skeleton (`stats-skeleton.tsx`, also the lazy chunk's `loading`) draws the same tiles and

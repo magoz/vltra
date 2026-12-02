@@ -516,13 +516,9 @@ const variantLabel = (model: Model.Ref): string =>
 export const toSessionStats = (stats: StatsOutput): SessionStats => ({
   from: DateTime.toEpochMillis(stats.range.from),
   to: DateTime.toEpochMillis(stats.range.to),
-  sessions: stats.sessions,
-  subagents: stats.subagents,
   prompts: stats.prompts,
   steps: stats.steps,
   tokens: toTokenCounts(stats.tokens),
-  activeDays: stats.activeDays,
-  streak: stats.streak,
   toolTotals:
     stats.tools.mode === 'none'
       ? { calls: 0, succeeded: 0, failed: 0, unfinished: 0 }
@@ -534,8 +530,7 @@ export const toSessionStats = (stats: StatsOutput): SessionStats => ({
           calls: tool.calls,
           succeeded: tool.succeeded,
           failed: tool.failed,
-          unfinished: tool.unfinished,
-          durationP50: tool.durationP50
+          unfinished: tool.unfinished
         }))
       : [],
   models: stats.models.map(entry => ({

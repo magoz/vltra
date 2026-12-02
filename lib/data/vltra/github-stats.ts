@@ -1,15 +1,21 @@
 import { Cache, Clock, Context, Data, DateTime, Effect, Exit, Layer, Option } from 'effect'
 import { StatsRangeError } from '@/lib/data/vltra/errors'
-import { periodWindow, settledAfter } from '@/lib/data/vltra/stats'
+import {
+  periodWindow,
+  previousWindow,
+  settledAfter,
+  shareQueries,
+  Stats
+} from '@/lib/data/vltra/stats'
 import type { StatsError, StatsQuery } from '@/lib/data/vltra/stats'
 import type { MergedPulls } from '@/lib/data/vltra/types'
 import { GitHub } from '@/lib/services/github/service'
 import type { GitHubUnavailableError, MergeWindow } from '@/lib/services/github/service'
-import { OpenCode } from '@/lib/services/opencode/service'
 
 // The Stats tab's GitHub cards (`GET /api/vltra/stats/github`): the user's merged pull requests
 // for the range, whatever the project filter. Everything up to the start of today (UTC) is read
-// once and cached in the runtime; today's are read again every time.
+// once and cached in the runtime; today's are read again every time. Identical queries at once
+// share one read (`shareQueries`).
 
 export type GitHubStatsError = GitHubUnavailableError | StatsError | StatsRangeError
 
@@ -39,7 +45,7 @@ export const GitHubStatsLive = Layer.effect(
   GitHubStats,
   Effect.gen(function* () {
     const github = yield* GitHub
-    const opencode = yield* OpenCode
+    const stats = yield* Stats
 
     const settled = yield* Cache.makeWith(
       (key: SettledKey) => github.merged({ from: key.from, to: key.to }),
@@ -49,19 +55,9 @@ export const GitHubStatsLive = Layer.effect(
       }
     )
 
-    /** All time starts at OpenCode's first message, as the report's does. */
-    const firstMessage = (to: number, timezone: string) =>
-      Effect.gen(function* () {
-        const connection = yield* opencode.connect
-
-        return yield* connection
-          .stats({ from: undefined, to, projectID: undefined, timezone, tools: 'none' })
-          .pipe(
-            Effect.map(stats => stats.from),
-            // No messages at all: an empty range, which OpenCode refuses.
-            Effect.catchTag('OpenCodeRejectedError', () => Effect.succeed(to))
-          )
-      })
+    /** All time starts at OpenCode's first message, as the report's does (none: nothing). */
+    const firstMessage = (to: number) =>
+      Effect.map(stats.firstMessage(undefined), first => Option.getOrElse(first, () => to))
 
     const read = ({ from, to }: MergeWindow, now: number) => {
       const edge = Math.max(from, Math.min(to, settledEdge(now)))
@@ -87,20 +83,24 @@ export const GitHubStatsLive = Layer.effect(
         const zone = DateTime.zoneMakeNamed(query.timezone)
         const window = Option.flatMap(zone, value => periodWindow(query.period, now, value))
 
-        if (Option.isNone(window)) {
+        if (Option.isNone(zone) || Option.isNone(window)) {
           return yield* new StatsRangeError({ timezone: query.timezone })
         }
 
         const { to } = window.value
-        const from = window.value.from ?? (yield* firstMessage(to, query.timezone))
+        const from = window.value.from ?? (yield* firstMessage(to))
         const range = { from: Math.min(from, to), to }
+
+        // The same period before as the report's tiles compare with.
+        const before = previousWindow(query.period, window.value, zone.value)
 
         const [pulls, previous] = yield* Effect.all(
           [
             read(range, now),
-            window.value.from === undefined
-              ? Effect.succeed(undefined)
-              : github.mergedCount({ from: range.from - (range.to - range.from), to: range.from })
+            Option.match(before, {
+              onNone: () => Effect.succeed(undefined),
+              onSome: earlier => github.mergedCount(earlier)
+            })
           ],
           { concurrency: 2 }
         )
@@ -110,6 +110,6 @@ export const GitHubStatsLive = Layer.effect(
         return result
       })
 
-    return { merged }
+    return { merged: yield* shareQueries(merged) }
   })
 )

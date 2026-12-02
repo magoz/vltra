@@ -137,8 +137,9 @@ export type OpenCodeConnection = {
   /**
    * `GET /api/experimental/session/stats`: activity in `[from, to)` (from OpenCode's first message
    * when `from` is absent), optionally one project's; days in `timezone`. Tool totals with
-   * `summary`, per tool with `detail`, none with `none`. OpenCode refuses an empty range, which is also what "all time" is for a project
-   * without messages (2.0.22).
+   * `summary`, per tool with `detail`, none with `none`. It scans every message in the range,
+   * stalling OpenCode meanwhile: read short ranges. OpenCode refuses an empty range, which is
+   * also what "all time" is for a project without messages (2.0.22).
    */
   readonly stats: (input: StatsInput) => Effect.Effect<SessionStats, RejectableError>
   /** `GET /api/project`: every project OpenCode knows. */

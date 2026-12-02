@@ -802,14 +802,13 @@ export const ToolTotals = Schema.Struct({
 
 export type ToolTotals = typeof ToolTotals.Type
 
+/** One tool's calls by status (`ToolTotals` per tool name). */
 export const ToolUsage = Schema.Struct({
   name: Schema.String,
   calls: Schema.Number,
   succeeded: Schema.Number,
   failed: Schema.Number,
-  unfinished: Schema.Number,
-  /** Median duration in ms of the calls that ended. */
-  durationP50: Schema.optional(Schema.Number)
+  unfinished: Schema.Number
 })
 
 export type ToolUsage = typeof ToolUsage.Type
@@ -825,21 +824,16 @@ export type ModelUsage = typeof ModelUsage.Type
 
 /**
  * OpenCode's activity in a time range (`GET /api/experimental/session/stats`), counted from the
- * messages created in it: sessions and subagents with any message, prompts (root sessions' user
- * messages), steps (assistant messages) and their tokens, tool calls; days in OpenCode's
- * time zone. `tools` per tool only when asked for in detail.
+ * messages created in it: prompts (root sessions' user messages), steps (assistant messages) and
+ * their tokens, tool calls. Every field adds up across ranges, so a range's numbers are the sum of
+ * its buckets'. `tools` per tool only when asked for in detail.
  */
 export const SessionStats = Schema.Struct({
   from: Schema.Number,
   to: Schema.Number,
-  sessions: Schema.Number,
-  subagents: Schema.Number,
   prompts: Schema.Number,
   steps: Schema.Number,
   tokens: TokenCounts,
-  activeDays: Schema.Number,
-  /** Longest run of consecutive active days in the range. */
-  streak: Schema.Number,
   toolTotals: ToolTotals,
   tools: Schema.Array(ToolUsage),
   models: Schema.Array(ModelUsage)
@@ -856,8 +850,6 @@ export type StatsUnit = typeof StatsUnit.Type
 export const StatsBucket = Schema.Struct({
   start: Schema.Number,
   end: Schema.Number,
-  sessions: Schema.Number,
-  subagents: Schema.Number,
   prompts: Schema.Number,
   steps: Schema.Number,
   tokens: TokenCounts,
@@ -868,17 +860,57 @@ export const StatsBucket = Schema.Struct({
 export type StatsBucket = typeof StatsBucket.Type
 
 /**
- * `GET /api/vltra/stats`: OpenCode's stats for the whole range (`totals`, tools in detail) and per
- * bucket, in the browser's time zone. `from` is OpenCode's first message for "all time".
+ * Days (or, for ranges by the week, weeks) with any step, and the longest run of consecutive ones
+ * in the range, in the report's zone.
+ */
+export const StatsActivity = Schema.Struct({
+  unit: Schema.Literals(['day', 'week']),
+  active: Schema.Number,
+  streak: Schema.Number
+})
+
+export type StatsActivity = typeof StatsActivity.Type
+
+/** The whole range: its buckets summed (tools per tool name, models per model), and activity. */
+export const StatsTotals = Schema.Struct({
+  prompts: Schema.Number,
+  steps: Schema.Number,
+  tokens: TokenCounts,
+  toolTotals: ToolTotals,
+  tools: Schema.Array(ToolUsage),
+  models: Schema.Array(ModelUsage),
+  activity: StatsActivity
+})
+
+export type StatsTotals = typeof StatsTotals.Type
+
+/** The period before the range (`[from, to)`), summed, for the tiles' change. */
+export const StatsPrevious = Schema.Struct({
+  from: Schema.Number,
+  to: Schema.Number,
+  prompts: Schema.Number,
+  steps: Schema.Number,
+  tokens: TokenCounts,
+  toolTotals: ToolTotals
+})
+
+export type StatsPrevious = typeof StatsPrevious.Type
+
+/**
+ * `GET /api/vltra/stats`: OpenCode's stats per bucket in the browser's time zone and the range's
+ * totals (the buckets summed). `from` is OpenCode's first message for "all time".
  */
 export const StatsReport = Schema.Struct({
   from: Schema.Number,
   to: Schema.Number,
   unit: StatsUnit,
   timezone: Schema.String,
-  totals: SessionStats,
-  /** The as long range just before (none for all time), for the tiles' change. */
-  previous: Schema.optional(SessionStats),
+  totals: StatsTotals,
+  /**
+   * The same length of whole periods just before (the 24 hours before, from the hour; the same
+   * number of days before the first); none for all time.
+   */
+  previous: Schema.optional(StatsPrevious),
   buckets: Schema.Array(StatsBucket)
 })
 
@@ -924,8 +956,9 @@ export const ProjectPromptSeries = Schema.Struct({
 export type ProjectPromptSeries = typeof ProjectPromptSeries.Type
 
 /**
- * `GET /api/vltra/stats/projects`: prompts per bar for all projects and for the five projects with
- * most prompts in the range (most first), whatever `?project=`; the rest is the difference.
+ * `GET /api/vltra/stats/projects`: prompts per bar for all projects and for the three projects
+ * with most sessions active in the range (most first; Vltra's session list, an approximation of
+ * prompts), whatever `?project=`; the rest is the difference.
  */
 export const PromptsByProject = Schema.Struct({
   from: Schema.Number,
@@ -950,8 +983,8 @@ export type MergedPullRequest = typeof MergedPullRequest.Type
 
 /**
  * `GET /api/vltra/stats/github` (same range; `?project=` is ignored): the user's pull requests
- * merged in the range, in any repository, and how many in the as long range before (none for all
- * time, which starts at OpenCode's first message like the report).
+ * merged in the range, in any repository, and how many in the period before, as the report's
+ * (none for all time, which starts at OpenCode's first message like the report).
  */
 export const MergedPulls = Schema.Struct({
   from: Schema.Number,

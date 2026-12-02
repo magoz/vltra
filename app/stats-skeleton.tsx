@@ -76,7 +76,7 @@ export const skeletonCards: ReadonlyArray<CardSpec> = [
     body: { kind: 'scatter' }
   },
   { title: 'Models', detail: 'whole range', body: table(10) },
-  { title: 'Tools', detail: 'whole range; median duration', body: table(10), wide: true },
+  { title: 'Tools', detail: 'whole range', body: table(10), wide: true },
   {
     title: 'Run outcomes',
     detail: 'latest run of sessions that ended in range',
@@ -85,8 +85,7 @@ export const skeletonCards: ReadonlyArray<CardSpec> = [
 ]
 
 /** The year calendar with no steps yet, pulsing, at its final size (no hover tips). */
-export function CalendarPlaceholder() {
-  const { now } = useVltra()
+export function CalendarPlaceholder({ now }: { readonly now: number }) {
   const [timeZone] = useState(browserTimeZone)
   const [weeks] = useState(() => yearWeeks(new Map(), now, timeZone))
 
@@ -127,12 +126,12 @@ export function BarsPlaceholder({ legendLines = 0 }: { readonly legendLines?: 0 
   )
 }
 
-function CardPlaceholder({ body }: { readonly body: CardBody }) {
+function CardPlaceholder({ body, now }: { readonly body: CardBody; readonly now: number }) {
   switch (body.kind) {
     case 'bars':
       return <BarsPlaceholder legendLines={body.legendLines} />
     case 'calendar':
-      return <CalendarPlaceholder />
+      return <CalendarPlaceholder now={now} />
     case 'heatmap':
       return <HeatmapPlaceholder />
     case 'scatter':
@@ -149,6 +148,26 @@ function CardPlaceholder({ body }: { readonly body: CardBody }) {
   }
 }
 
+/**
+ * The skeleton's body for the loaded page's card `title` (a plain bar box for one it does not
+ * list), while the card waits to be drawn (`StatsCard`'s `placeholder`).
+ */
+export function CardBodyPlaceholder({
+  title,
+  now
+}: {
+  readonly title: string
+  readonly now: number
+}) {
+  const card = skeletonCards.find(entry => entry.title === title)
+
+  return (
+    <div aria-hidden="true">
+      <CardPlaceholder body={card?.body ?? bars(0)} now={now} />
+    </div>
+  )
+}
+
 /** A tile's lines at their text heights: label, value, detail, sparkline (`Tile`). */
 function TilePlaceholder() {
   return (
@@ -163,6 +182,8 @@ function TilePlaceholder() {
 
 /** The eight tiles and every card, empty. */
 export function StatsSkeleton() {
+  const { now } = useVltra()
+
   return (
     <div role="status" aria-label="Loading stats" className="flex flex-col gap-3">
       {/* Placeholders only: the status names it; the frames stay out of the accessibility tree. */}
@@ -180,7 +201,7 @@ export function StatsSkeleton() {
               detail={card.detail}
               className={card.wide === true ? wide : ''}
             >
-              <CardPlaceholder body={card.body} />
+              <CardPlaceholder body={card.body} now={now} />
             </StatsCard>
           ))}
         </div>

@@ -1,7 +1,7 @@
 'use client'
 
 import { Option, Schema } from 'effect'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { StatsPeriod, statsPeriodParams } from '@/lib/data/vltra/stats-period'
 import { MergedPulls, PromptsByProject, StatsHours, StatsReport } from '@/lib/data/vltra/types'
 
@@ -17,8 +17,12 @@ const decodeFailure = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ error: Schema.String }))
 )
 
-/** Recent buckets keep changing while agents work; settled ones are cached on the server. */
-const refreshEvery = 60_000
+/**
+ * Recent buckets keep changing while agents work; settled ones are cached on the server. Every
+ * read still costs OpenCode the current bucket or two (seconds under load, stalling it), and the
+ * numbers move slowly, so every five minutes.
+ */
+const refreshEvery = 5 * 60_000
 
 /**
  * One of the Stats tab's reads: loading or failed (each with the last value shown, perhaps for
@@ -77,9 +81,11 @@ type Fetched<A> = { readonly url: string; readonly state: Settled<A> }
 const lastOf = <A>(state: Settled<A>) => (state.status === 'ready' ? state.value : state.last)
 
 /**
- * Loads `url` on mount and whenever it changes, then every minute while the page shows and when it
- * shows again; nothing while it is undefined (not wanted yet). Until the URL's first answer it is
- * loading, showing the last value; a failed refresh keeps the last value on screen too.
+ * Loads `url` on mount and whenever it changes, then every five minutes while the page shows and
+ * when it shows again; nothing while it is undefined (not wanted yet). Until the URL's first answer
+ * it is loading, showing the last value; a failed refresh keeps the last value on screen too. The
+ * state is the same object until an answer or the URL changes it (the page samples the live
+ * vltra on that change).
  */
 function useStatsRead<A>(
   url: string | undefined,
@@ -148,9 +154,11 @@ function useStatsRead<A>(
     }
   }, [url, decode])
 
-  if (fetched === undefined) return { status: 'loading', last: undefined }
+  return useMemo((): StatsState<A> => {
+    if (fetched === undefined) return { status: 'loading', last: undefined }
 
-  return fetched.url === url ? fetched.state : { status: 'loading', last: lastOf(fetched.state) }
+    return fetched.url === url ? fetched.state : { status: 'loading', last: lastOf(fetched.state) }
+  }, [fetched, url])
 }
 
 /** The Stats report (`GET /api/vltra/stats`). */
@@ -163,10 +171,11 @@ export const useStats = (url: string): StatsState<StatsReport> => useStatsRead(u
 export const useStatsHours = (url: string): StatsState<StatsHours> => useStatsRead(url, decodeHours)
 
 /**
- * Prompts per bar by project (`GET /api/vltra/stats/projects`), read apart from the report: one
- * call per project and per bar of the top five the first time.
+ * Prompts per bar by project (`GET /api/vltra/stats/projects`), read apart from the report: a
+ * call per bar of the top three the first time. None while `url` is undefined (filtered: the
+ * chart shows the one project's prompts).
  */
-export const useStatsProjects = (url: string): StatsState<PromptsByProject> =>
+export const useStatsProjects = (url: string | undefined): StatsState<PromptsByProject> =>
   useStatsRead(url, decodeProjects)
 
 /**

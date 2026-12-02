@@ -3,7 +3,7 @@ import { fromSnapshot, otherProjectID } from '@/lib/data/vltra/board'
 import type { LiveVltra } from '@/lib/data/vltra/board'
 import { fromSnapshot as modelFromSnapshot } from '@/lib/data/vltra/model'
 import { buildSnapshot } from '@/lib/data/vltra/snapshot'
-import { noActivity } from '@/lib/data/vltra/stats'
+import { noActivity, sumStats } from '@/lib/data/vltra/stats'
 import {
   cacheHitRatio,
   calendarGrid,
@@ -89,8 +89,6 @@ const bucket = (index: number, overrides: Partial<StatsBucket> = {}): StatsBucke
   return {
     start: empty.from,
     end: empty.to,
-    sessions: 0,
-    subagents: 0,
     prompts: 0,
     steps: 0,
     tokens: empty.tokens,
@@ -112,7 +110,7 @@ const reportOf = (buckets: ReadonlyArray<StatsBucket>): StatsReport => ({
   to: baseTime + buckets.length * hour,
   unit: 'hour',
   timezone: 'UTC',
-  totals: noActivity(baseTime, baseTime + buckets.length * hour),
+  totals: { ...sumStats([]), activity: { unit: 'day', active: 0, streak: 0 } },
   buckets
 })
 
@@ -259,8 +257,8 @@ describe('stats charts', () => {
   it('feeds the tiles: per-bar values and the change against the range before', () => {
     const series = tileSeries(
       reportOf([
-        bucket(0, { sessions: 2, prompts: 3, steps: 30, tools: toolsOf(10, 1) }),
-        bucket(1, { sessions: 1, prompts: 1, steps: 5, tools: toolsOf(4, 0) })
+        bucket(0, { prompts: 3, steps: 30, tools: toolsOf(10, 1) }),
+        bucket(1, { prompts: 1, steps: 5, tools: toolsOf(4, 0) })
       ])
     )
 

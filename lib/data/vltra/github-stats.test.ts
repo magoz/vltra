@@ -1,9 +1,10 @@
 import { describe, expect, it } from '@effect/vitest'
-import { Effect } from 'effect'
+import { Effect, Layer } from 'effect'
 import * as TestClock from 'effect/testing/TestClock'
 import { GitHubStats, GitHubStatsLive, settledEdge } from '@/lib/data/vltra/github-stats'
-import { noActivity } from '@/lib/data/vltra/stats'
+import { noActivity, sharedFor, StatsLive } from '@/lib/data/vltra/stats'
 import { StatsPeriod } from '@/lib/data/vltra/stats-period'
+import { VltraStoreLive } from '@/lib/data/vltra/store'
 import { makeFakeGitHub } from '@/lib/services/github/testing/fake-github'
 import type { FakeGitHub } from '@/lib/services/github/testing/fake-github'
 import type { MergedPull } from '@/lib/services/github/service'
@@ -57,9 +58,12 @@ const githubTest = <E>(
       )
 
       yield* body(github).pipe(
-        Effect.provide(GitHubStatsLive),
-        Effect.provide(github.layer),
-        Effect.provide(opencode.layer)
+        Effect.provide(
+          GitHubStatsLive.pipe(
+            Layer.provide(StatsLive),
+            Layer.provide(Layer.mergeAll(VltraStoreLive, github.layer, opencode.layer))
+          )
+        )
       )
     })
   )
@@ -70,20 +74,21 @@ describe('GitHub stats', () => {
     expect(settledEdge(Date.UTC(2026, 9, 6, 0, 5))).toBe(Date.UTC(2026, 9, 5))
   })
 
-  githubTest('reads the range’s merged PRs, oldest first, and counts the range before', fake =>
+  githubTest('reads the range’s merged PRs, oldest first, and counts the period before', fake =>
     Effect.gen(function* () {
       const result = yield* merged(preset('7d'))
 
       expect(result.from).toBe(weekStart)
       expect(result.to).toBe(now)
       expect(result.pulls.map(entry => entry.number)).toEqual([2, 3, 4])
+      // The seven days before Sep 30, as the report's tiles compare.
       expect(result.previous).toBe(1)
 
       expect(yield* fake.calls).toEqual(
         expect.arrayContaining([
           { op: 'merged', from: weekStart, to: Date.UTC(2026, 9, 6) },
           { op: 'merged', from: Date.UTC(2026, 9, 6), to: now },
-          { op: 'mergedCount', from: weekStart - (now - weekStart), to: weekStart }
+          { op: 'mergedCount', from: weekStart - 7 * 24 * hour, to: weekStart }
         ])
       )
     })
@@ -92,6 +97,7 @@ describe('GitHub stats', () => {
   githubTest('reads the settled part once; today’s every time', fake =>
     Effect.gen(function* () {
       yield* merged(preset('7d'))
+      yield* TestClock.adjust(sharedFor)
       yield* merged(preset('7d'))
 
       const calls = (yield* fake.calls).filter(call => call.op === 'merged')
@@ -121,6 +127,7 @@ describe('GitHub stats', () => {
       expect(failure._tag).toBe('GitHubUnavailableError')
 
       yield* fake.setFailure(undefined)
+      yield* TestClock.adjust(sharedFor)
 
       expect((yield* merged(preset('7d'))).pulls).toHaveLength(3)
     })

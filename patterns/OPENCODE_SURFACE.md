@@ -42,12 +42,16 @@ Stats (`session.stats`) count messages created in `[from, to)` (default `from`: 
 message): sessions / subagents with any, prompts (root user messages), steps (assistant messages)
 with tokens and cost (Vltra ignores cost: OpenCode's own catalog prices, $0 for subscription
 providers), tool calls (`summary` totals or `detail` per tool with median duration),
-active days in `timezone`. Vltra reads the range in `detail` and each chart bucket in `summary`
-(`lib/data/vltra/stats.ts`), each hour in `summary` for the time-of-day charts (up to 31 days),
-and each project (`GET /api/project`) in `none` to rank them for the Prompts chart's split (then
-the top three's buckets in `summary`) and the range before in `summary` for the tiles' change
-(its per-day `activity` is not read). 2.0.22 refuses an all-time range for a project without messages
-(`InvalidRequestError`, "Stats range must end after it starts"); Vltra shows it as empty.
+active days in `timezone`. Each call scans every message in its range and stalls OpenCode
+meanwhile (a busy week in `detail`: ~10 s; an hour: ~20 ms), so Vltra never reads a whole range
+(`lib/data/vltra/stats.ts`): only buckets (the report's in `detail`, the period before's too;
+hours for the time-of-day charts and the Prompts chart's top three projects' bars in `none`),
+summing the fields that add up (prompts, steps, tokens, tool totals, per-tool counts, models);
+settled buckets are cached. Sessions, subagents, active days and medians do not add up and are
+not mapped (`toSessionStats`). The one all-time call (`tools: none`) finds where all time starts,
+once per process and project. Projects are ranked from Vltra's own session list, no call. 2.0.22
+refuses an all-time range for a project without messages (`InvalidRequestError`, "Stats range
+must end after it starts"); Vltra shows it as empty.
 
 ## Launcher calls
 
