@@ -216,15 +216,16 @@ days`; CPU (`CPU · 29 of 32 cores in use`) and memory (`Memory · 21 GB RAM + 1
   empty part `bg-muted`, the load past the cores red; captions `model checks 22 · tests 5.3 ·
 services 1.0` with `load 163%` (red at the cores) and the top memory kinds with `stallNote`
   (`OpenCode unaffected` muted, `OpenCode waits on memory 7%` red); `disk 72% · …`; then the
-  groups (on hover five of those using a twentieth of a core or a tenth of a GB, then `N more`;
-  three leftovers; the panel scrolls past the window's height): the root session's title linked (opens it in Agents), cores,
+  groups (on hover five of those using a twentieth of a core or a tenth of a GB, then `N more`; the panel scrolls past the window's height): the root session's title linked (opens it in Agents), cores,
   GB, `o-o · 3 sessions working · 2 commands`, its commands (kind tag, command and subagent,
   cores, GB · age, a red `waits on memory 10%` tag at the stall limit on its cgroup's avg10, the
-  branch; a one-command group says it on one line); `Services` muted; `Leftovers` in a dashed box;
+  branch; a one-command group says it on one line); `Services` muted;
   then `Last hour` (`HistoryGraph`): 60 one-minute bars of cores in use on a 1.3 × cores scale, dashed line at the cores, a bar red when
   that minute's load reached the cores (tasks queued), up to two spikes labelled (`13:10 models:check, 21 cores`), a thin
   memory row (RAM + swap in use, red where OpenCode or Vltra stalled), times (start, now);
-  fewer minutes after a restart sit right with `since 13:40`. Formatting in `host-view.ts`. Phone:
+  fewer minutes after a restart sit right with `since 13:40`; last, only with leftovers, one
+  narrow line (`CleanupLine`): a brush icon, `~5 GB to clean up` (rough: `<1 GB`, else whole GB),
+  a muted cell per GB (20 at most), `8 leftovers`, the list in its `title`. Formatting in `host-view.ts`. Phone:
   a fourth column in `UsageMeters`, `CPU`, its % and ten cells; while OpenCode or Vltra stall
   (`memoryStalled`) the figure is the swap one in red (`79% swap`; the cells stay the CPU's); a tap
   opens its own sheet (the hostname and facts, `HostPanel` with every group; a session link closes

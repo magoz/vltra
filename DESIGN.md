@@ -244,10 +244,10 @@ cores) and whether OpenCode waits on memory (`OpenCode unaffected` muted, `OpenC
 disk; then who uses the machine, heaviest first (five, then `N more`): each root session (its title opens it) with
 its totals, `o-o · 3 sessions working · 2 commands` and its commands (kind, `pnpm models:check · String-width
 agent`, cores, memory, age, a red `waits on memory 10%`, the branch); the services, muted (OpenCode, Vltra, the
-test databases, warm on purpose); the leftovers in a dashed box (commands over an hour old with no session at work
-there); then the last hour: CPU as 60 one-minute bars of cores in use (a dashed line at the cores, a bar red when the load reached them,
+test databases, warm on purpose); then the last hour: CPU as 60 one-minute bars of cores in use (a dashed line at the cores, a bar red when the load reached them,
 up to two spikes named: `13:10 models:check, 21 cores`), a thin memory row (red where OpenCode waited on memory),
-`since 13:40` while the sampler has less than an hour. No connection word while live: `reconnecting…` (muted) once a reconnect lasts 3s,
+`since 13:40` while the sampler has less than an hour; last, one narrow line for the leftovers (commands over an hour
+old with no session at work there): a brush icon, `~5 GB to clean up`, a cell per GB, `8 leftovers`, the list on hover. No connection word while live: `reconnecting…` (muted) once a reconnect lasts 3s,
 `OpenCode unreachable` (red) once attempts to reach it fail. No New or `?` buttons: the launcher is `c` / `⌘K` and
 Agents' `+ New session`, the keys `?` / `⌘/`. Phone: no
 header; a 56px bottom tab bar `Agents 2 | Projects | Stats | gear | +` (the needs-you count in green after

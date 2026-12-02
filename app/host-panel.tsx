@@ -1,5 +1,6 @@
 'use client'
 
+import { BrushCleaningIcon } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
 import {
   ageText,
@@ -55,9 +56,6 @@ import { cn } from '@/lib/utils'
 
 /** The header's hover shows this many groups, then `N more`; the phone's sheet all. */
 export const hoverGroups = 5
-
-/** And this many leftovers. */
-const hoverLeftovers = 3
 
 /** A group worth a line in the hover: a twentieth of a core, or a tenth of a GB. */
 const isNoticeable = (group: HostGroup) => group.cores >= 0.05 || group.memory >= 2 ** 30 / 10
@@ -331,32 +329,43 @@ function ServicesBlock({ services }: { readonly services: HostServices }) {
   )
 }
 
-/** Commands with no session at work where they run, over an hour old: worth stopping. */
-function LeftoversBlock({
-  leftovers,
-  more
-}: {
-  readonly leftovers: ReadonlyArray<HostCommand>
-  readonly more: number
-}) {
+/** The cleanup line's cells: one per GB, at most this many. */
+const cleanupCells = 20
+
+/** A rough figure: `<1 GB`, `~5 GB`. */
+const roughGigabytes = (bytes: number) => {
+  const gigabytes = bytes / 2 ** 30
+
+  return gigabytes < 1 ? '<1 GB' : `~${Math.round(gigabytes)} GB`
+}
+
+/**
+ * What could be freed, as one narrow line after the graph: the leftovers (no session at work where
+ * they run, over an hour old) as a rough figure and a cell per GB; the list itself on hover.
+ */
+function CleanupLine({ leftovers }: { readonly leftovers: ReadonlyArray<HostCommand> }) {
+  const memory = leftovers.reduce((total, command) => total + command.memory, 0)
+  const cells = Math.min(cleanupCells, Math.max(1, Math.round(memory / 2 ** 30)))
+
   return (
-    <section
-      aria-label="Leftovers"
-      className="text-muted-foreground mt-2.5 rounded-[4px] border border-dashed px-2.5 py-2"
+    <p
+      aria-label="Cleanup"
+      title={leftovers.map(command => `${commandName(command)}${leftoverText(command)}`).join('\n')}
+      className="border-hairline text-muted-foreground mt-2.5 flex items-center gap-2 border-t pt-2 text-[11px]"
     >
-      <p>
-        <b className="text-foreground font-medium">Leftovers</b> · nothing working there:
-      </p>
-      <ul>
-        {leftovers.map(command => (
-          <li key={`${command.command}:${command.directory ?? ''}`}>
-            <code className="text-foreground text-[11px]">{commandName(command)}</code>
-            {leftoverText(command)}
-          </li>
+      <BrushCleaningIcon aria-hidden className="size-3.5 shrink-0" />
+      <span className="whitespace-nowrap">
+        <b className="text-foreground font-medium">{roughGigabytes(memory)}</b> to clean up
+      </span>
+      <span aria-hidden className="flex min-w-0 gap-[2px] overflow-hidden">
+        {Array.from({ length: cells }, (_, index) => (
+          <i key={index} className="bg-muted-foreground/60 block size-[7px] shrink-0" />
         ))}
-      </ul>
-      {more > 0 ? <p>{more} more</p> : null}
-    </section>
+      </span>
+      <span className="ml-auto whitespace-nowrap">
+        {leftovers.length} {leftovers.length === 1 ? 'leftover' : 'leftovers'}
+      </span>
+    </p>
   )
 }
 
@@ -500,7 +509,6 @@ export function HostPanel({
   const shown = limit === undefined ? groups : groups.filter(isNoticeable).slice(0, limit)
 
   const more = groups.length - shown.length
-  const shownLeftovers = limit === undefined ? leftovers : leftovers.slice(0, hoverLeftovers)
 
   return (
     <>
@@ -526,17 +534,12 @@ export function HostPanel({
             <p className="text-muted-foreground mt-1.5 text-[11px]">{more} more</p>
           ) : null}
           <ServicesBlock services={read.services} />
-          {leftovers.length === 0 ? null : (
-            <LeftoversBlock
-              leftovers={shownLeftovers}
-              more={leftovers.length - shownLeftovers.length}
-            />
-          )}
         </>
       )}
       {host.history === undefined ? null : (
         <HistoryGraph history={host.history} cores={host.cores} now={now} />
       )}
+      {leftovers.length === 0 ? null : <CleanupLine leftovers={leftovers} />}
     </>
   )
 }

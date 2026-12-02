@@ -157,12 +157,14 @@ describe('host load (desktop header)', () => {
       'Services1.4 cores10 GBOpenCode 1.9 GB · Vltra 1.1 GB · 7 test databases 6.7 GB (idle, warm on purpose) · 30 other 0.4 GB'
     )
 
-    const leftovers = within(panel).getByRole('region', { name: 'Leftovers' })
+    // Leftovers are one narrow line after the graph: a rough figure, a cell per GB, the list on hover.
+    const cleanup = within(panel).getByLabelText('Cleanup')
 
-    expect(leftovers.className).toContain('border-dashed')
-    expect(leftovers.textContent).toBe(
-      'Leftovers · nothing working there:next dev in legendary-10x · feat/downstream-todos-decisions, 6h, 0.5 GB'
+    expect(cleanup.textContent).toBe('<1 GB to clean up1 leftover')
+    expect(cleanup.getAttribute('title')).toBe(
+      'next dev in legendary-10x · feat/downstream-todos-decisions, 6h, 0.5 GB'
     )
+    expect(cleanup.previousElementSibling?.getAttribute('aria-label')).toBe('Last hour')
 
     const hour = within(panel).getByRole('region', { name: 'Last hour' })
     const bars = within(hour).getByRole('img', { name: 'CPU by minute' })
@@ -194,7 +196,7 @@ describe('host load (desktop header)', () => {
     expect(screen.getByText('2 more')).toBeTruthy()
   })
 
-  it('keeps groups using next to nothing and past three leftovers behind `N more` on hover', async () => {
+  it('keeps groups using next to nothing behind `N more` on hover; leftovers add up', async () => {
     const [leftover] = busyUsage.leftovers
 
     if (leftover === undefined) throw new Error('no leftover')
@@ -218,10 +220,10 @@ describe('host load (desktop header)', () => {
     expect(within(who).queryByRole('listitem', { name: '/tmp/idle' })).toBeNull()
     expect(who.nextElementSibling?.textContent).toBe('1 more')
 
-    const leftovers = screen.getByRole('region', { name: 'Leftovers' })
+    const cleanup = screen.getByLabelText('Cleanup')
 
-    expect(within(leftovers).getAllByRole('listitem')).toHaveLength(3)
-    expect(within(leftovers).getByText('1 more')).toBeTruthy()
+    expect(cleanup.textContent).toBe('~2 GB to clean up4 leftovers')
+    expect(cleanup.querySelectorAll('i')).toHaveLength(2)
   })
 
   it('draws a short hour right-aligned, since when; says while who is read or unavailable', async () => {

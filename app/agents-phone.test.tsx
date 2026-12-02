@@ -496,7 +496,7 @@ describe('host load', () => {
     expect(within(who).getAllByRole('listitem', { name: /./ })).toHaveLength(9)
     expect(within(sheet()).queryByText(/more$/)).toBeNull()
     expect(within(sheet()).getByRole('region', { name: 'Services' })).toBeTruthy()
-    expect(within(sheet()).getByRole('region', { name: 'Leftovers' })).toBeTruthy()
+    expect(within(sheet()).getByLabelText('Cleanup')).toBeTruthy()
     expect(within(sheet()).getByRole('region', { name: 'Last hour' })).toBeTruthy()
     expect(within(sheet()).getByText('waits on memory 10%').className).toContain('text-destructive')
     expect(fetched.requests).toContain('/api/vltra/host/usage')
