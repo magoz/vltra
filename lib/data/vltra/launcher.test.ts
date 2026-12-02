@@ -46,6 +46,7 @@ const subs = '/home/me/subs'
 const vltraRepo: RepoCheckout = {
   name: 'vltra',
   directory: vltra,
+  branch: 'main',
   worktrees: [
     { directory: vltraPi, branch: 'pi/thing', owner: 'other' },
     { directory: vltraX, branch: 'feat/x', owner: 'dotfiles' }
@@ -133,6 +134,7 @@ describe('buildLauncher', () => {
 
     expect(entry).toMatchObject({
       directory: vltra,
+      branch: 'main',
       projectID: 'prj_vltra',
       sessions: { blocked: 0, working: 0, finished: 1, handled: 2 },
       latestSession: 'ses_main_new',

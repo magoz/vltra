@@ -532,6 +532,8 @@ export const RepoCheckout = Schema.Struct({
   name: Schema.String,
   /** Canonical (real) path of the primary checkout. */
   directory: Schema.String,
+  /** The primary checkout's branch; absent when detached. */
+  branch: Schema.optional(Schema.String),
   worktrees: Schema.Array(RepoWorktree)
 })
 
@@ -592,6 +594,8 @@ export const LauncherRepo = Schema.Struct({
   kind: Schema.Literal('repo'),
   ...checkoutFields,
   name: Schema.String,
+  /** The primary checkout's branch (`main`); absent when detached. */
+  branch: Schema.optional(Schema.String),
   /** OpenCode's project for the repository, when OpenCode has opened it. */
   projectID: Schema.optional(Schema.String),
   worktrees: Schema.Array(LauncherWorktree),

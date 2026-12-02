@@ -44,7 +44,8 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Plugin mutation routes (JSON)    | `app/api/vltra/mutations.ts`, `json-request.ts`                  | handled, reopen, launches, dismiss, checkouts/open         |
 | Dashboard UI                     | `app/vltra-shell.tsx` and siblings                               | Layout's live tree (`vltra-live.tsx`); see below           |
 | Phone UI (below `lg`)            | `app/use-phone-layout.tsx`, `agents-phone.tsx`, `chat-bar.tsx`   | One tree per layout; sheets in `components/ui/sheet.tsx`   |
-| Launcher UI                      | `app/launcher-dialog.tsx`, `pending-launches.tsx`                | Palette, launches, `retire-worktree.tsx`                   |
+| Android back (close overlays)    | `components/ui/use-close-on-back.ts`                             | `CloseWatcher`; fake in `app/testing/close-watcher.ts`     |
+| Launcher UI                      | `app/launcher-dialog.tsx`, `launcher-phone.tsx`                  | Palette / phone screen; actions in `launcher-actions.ts`   |
 | Agents / Projects                | `app/agents-tab.tsx`, `agents-sections.tsx`, `projects-grid.tsx` | Rows: `agent-card.tsx`, `session-row.tsx`                  |
 | Agents / Projects projections    | `lib/data/vltra/board.ts`                                        | Pure: live rows, needs-me list, sections, cards, filter    |
 | Run summaries (plugin page)      | `lib/data/vltra/session-detail.ts`                               | Latest answer + diff totals, cached by `idle`              |
@@ -250,7 +251,7 @@ tomorrow, then N more snoozed.`, `wakeAtText`); then Snoozed (`next: tomorrow 9:
   `launcher-context.tsx`): header **New**, `c` and `⌘K`/`Ctrl+K` on any page (in the chat too;
   OpenCode's palette stays on `⌘P` / `⌘⇧P`, which on a session page is the same dialog as its
   `⌘K`), the phone tab bar's
-  **+** (full screen), and each Projects card's **+** (new-worktree step, repo preselected). The list
+  **+** (its own screen, below), and each Projects card's **+** (new-worktree step, repo preselected). The list
   is `GET /api/vltra/launcher` (`use-launcher-list.ts`: on mount, on open, after a launch or a
   retirement, again while PR lookups are still `unknown`, every 5 minutes): repos under
   `VLTRA_LAUNCHER_ROOTS` (plus OpenCode's project folders) with their linked worktrees, owner (the
@@ -267,7 +268,28 @@ tomorrow, then N more snoozed.`, `wakeAtText`); then Snoozed (`next: tomorrow 9:
   editing it stops the suggestions; `↵` creates, `⇧↵` is a new line in the task; Create before a
   suggestion asks for it at once and launches with it). Create calls `launch` (returns at once), closes
   the palette and toasts; the launch's session opens when it is ready if the user is still on the
-  same page and mode and has not opened anything else meanwhile.
+  same page and mode and has not opened anything else meanwhile. Both steps' actions are shared
+  hooks (`launcher-actions.ts`: `useNewSession`, `useWorktreeForm`). Phone (`launcher-phone.tsx`,
+  `LauncherPhone`, chosen by `usePhoneLayout` inside the same dialog, full screen, safe areas
+  padded; no keys): a 52px header (back, `New session`), the search (never auto-focused), then a
+  60px row per entry in the list's order (name, then `1 needs you` green · `2 working` · age; right a
+  40px box: the primary checkout's `branch`, from `git worktree list` (`RepoCheckout.branch`,
+  `LauncherRepo.branch`), `folder`, or the worktree count, which unfolds them under it:
+  `foldedWorktrees` in `palette.ts`, working or needing you first, 10 then `N more · show`).
+  Rows are radios: a tap selects (card ground, green left edge; the first at the start), the dock
+  (`IN repo · branch`, `placeTarget`; `+ New session` filled green, `New worktree…` disabled for a
+  folder) acts on it. A query lists `paletteItems` flat, the name's match marked
+  (`matchedCharacters`). The New worktree form keeps the task across back (it lives in
+  `LauncherPhone`; the list stays mounted, hidden, under it), Enter is a new line, Create sits in
+  the dock. Android's back: the form returns to the list, the list closes (below).
+- **Android's back** (`useCloseOnBack` in `components/ui/use-close-on-back.ts`): while an overlay
+  is open, a `CloseWatcher` (Chrome on Android 120+) takes the system back and closes it instead
+  of a history step; where the API is missing, nothing (no fake history entries). Every `Sheet`
+  has it (controlled: `open`, `onOpenChange`), and the phone launcher's two steps (each its own
+  watcher, since one closes once). The newest watcher gets the back, so a sheet over a chat
+  closes first; the chat itself still closes by its history entry. Not on the desktop palette
+  (Chrome sends `Escape` to watchers too, and the palette handles it). Tests stub it:
+  `stubCloseWatcher` (`app/testing/close-watcher.ts`), `back()`.
 - **Launches** (`live.launches`, from the snapshot and `vltra.changed`) show only while they have
   no session of their own (`pendingLaunches` in `board.ts`): setting up, or failed. Once ready, a
   launch is just its session, listed like any other (working, so in Agents' Working section).

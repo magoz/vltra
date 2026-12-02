@@ -156,6 +156,7 @@ export const buildLauncher = (inputs: LauncherInputs): LauncherList => {
       kind: 'repo',
       name: repo.name,
       directory: repo.directory,
+      branch: repo.branch,
       projectID: projectByDirectory.get(repo.directory)?.id ?? own[0]?.projectID,
       ...summary,
       worktrees,

@@ -148,6 +148,8 @@ describe('ReposLive', () => {
       const [first] = repos
 
       expect(first?.directory).toBe(alpha)
+      // The primary checkout's branch (the phone launcher's `main`).
+      expect(first?.branch).toBe('main')
       // By directory.
       expect(first?.worktrees).toEqual([
         { directory: detached, branch: undefined, owner: 'other' },

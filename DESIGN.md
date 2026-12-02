@@ -254,7 +254,10 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   back, the title over its state and place (`finished 12m · vltra · main · #318`), Done
   (finished; the next needs-me session opens) and a `⋯` menu (Snooze…, Reopen, open in a new
   tab, copy link). Snooze is a bottom sheet: the presets with their times (`Tomorrow · Thu
-  08:00`), the calendar a step away.
+  08:00`), the calendar a step away. Android's back closes what is on top before the page moves:
+  a sheet (usage, snooze, the chat menu), the launcher (its New worktree step returns to the list
+  first, the task kept), and with no overlay left the chat (its history entry). It uses Chrome's
+  `CloseWatcher` (Android 120+), no fake history entries; elsewhere back keeps its default.
 - **Keyboard (Mac)**: single keys when not typing; while typing (the chat's composer, a field),
   the leader **`⌘G`** (or `⌃G`; `Ctrl+G` off the Mac) first, one map to learn (researched: web
   apps never take `⌘1`–`⌘9` / `Ctrl+1`–`Ctrl+9`, the browser's tabs, and `Ctrl+Alt` is AltGr on
@@ -325,8 +328,23 @@ OpenCode.
 - **Open it**: header **New**, Agents' `+ New session`, `c` / `⌘K` (palette), phone **+** in the tab bar, **+** on each
   Projects card (repo preselected). Type to fuzzy-match repos and their worktrees, most recent
   agent activity first. The bar under the list spells out what the highlighted row starts: `↵ New
-  session in <repo · branch>` and `⇧↵ New worktree in <repo>…` (on the phone: tap a row, then an
-  action in the bar).
+  session in <repo · branch>` and `⇧↵ New worktree in <repo>…`.
+- **On the phone** it is a screen of its own (the desktop palette lists every worktree of every
+  repo, o-o alone has 87, and its actions were 28px lines of text): a 52px header (back, `New
+  session`), the search (`Find a repo or worktree`, not focused, so the keyboard leaves the list
+  in view), then one 60px row per repo or folder in the launcher's order with what needs you
+  there (green), what works and its age; right of it a 40px box: the primary branch (`main`) for
+  a repo without worktrees, `folder`, or the worktree count, which unfolds the repo's worktrees
+  under it (`└ branch`, age, a line with `1 working`, `1 needs you`, `merged · retire`, `pi`,
+  `detached`): busy ones first (working or needing you), then by activity, ten, then `N more ·
+  show`. A tap selects a row (card ground, green left edge, like the open session in Agents; the
+  first at the start), and the dock at the foot acts there: `IN vltra · main`, then **+ New
+  session** (filled green, the default) and **New worktree…** (disabled for a plain folder), 48px,
+  half the width each, above the gesture bar and the keyboard. Typing turns the list into the
+  palette's matches, flat (the repo muted above, the name with the match in green, underlined),
+  the first selected. **New worktree** is a form: a large task field (focused; Enter is a new
+  line), the branch marked `suggested` while it is the suggestion, a line on what happens, and
+  one full-width **Create worktree** in the dock; back returns to the list.
 - **New session** (`Enter`) → a new empty session in that repo or worktree, no new worktree,
   opened in Agents. The launcher never resumes the latest session (the sidebar and Projects
   do that).

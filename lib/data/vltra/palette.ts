@@ -1,7 +1,7 @@
 import type { LauncherEntry, LauncherWorktree } from '@/lib/data/vltra/types'
 
-// The launcher palette's rows: repositories and their worktrees, fuzzy-filtered by what was typed.
-// Pure.
+// The launcher palette's rows: repositories and their worktrees, fuzzy-filtered by what was typed;
+// and how the phone's launcher folds and marks them. Pure.
 
 const isBoundary = (character: string | undefined) =>
   character === undefined || /[\s/._-]/.test(character)
@@ -91,4 +91,75 @@ export const paletteItems = (
     })
     .toSorted((left, right) => right.score - left.score || left.index - right.index)
     .map(match => match.item)
+}
+
+/** Where a row's new session runs: the repository, or `repo · branch` for a worktree. */
+export const placeName = (item: PaletteItem) =>
+  item.kind === 'repo' ? item.entry.name : `${item.entry.name} · ${worktreeName(item.worktree)}`
+
+export const placeDirectory = (item: PaletteItem) =>
+  item.kind === 'repo' ? item.entry.directory : item.worktree.directory
+
+/**
+ * The phone dock's `IN` line: `vltra · main` for a repository (its primary checkout's branch),
+ * `o-o · feat/x` for a worktree, the name alone for a plain folder or a detached primary.
+ */
+export const placeTarget = (item: PaletteItem) =>
+  item.kind === 'repo' && item.entry.kind === 'repo' && item.entry.branch !== undefined
+    ? `${item.entry.name} · ${item.entry.branch}`
+    : placeName(item)
+
+/** Root sessions there working or needing you (blocked or finished). */
+const isBusy = (worktree: LauncherWorktree) =>
+  worktree.sessions.working + worktree.sessions.blocked + worktree.sessions.finished > 0
+
+/**
+ * A repository's worktrees as the phone's launcher unfolds them under it: those with sessions
+ * working or needing you first, then the rest, each part in the launcher's order (latest agent
+ * activity first), so what is going on stays in the first ten.
+ */
+export const foldedWorktrees = (
+  worktrees: ReadonlyArray<LauncherWorktree>
+): ReadonlyArray<LauncherWorktree> => [
+  ...worktrees.filter(isBusy),
+  ...worktrees.filter(worktree => !isBusy(worktree))
+]
+
+/**
+ * The characters of `text` to mark as matching `query` (the phone's search results): the first
+ * run spelling the query (spaces dropped), one starting a word if any, else the fuzzy match's
+ * characters as `fuzzyScore` finds them; undefined when `text` does not match.
+ */
+export const matchedCharacters = (
+  query: string,
+  text: string
+): ReadonlyArray<number> | undefined => {
+  const needle = query.toLowerCase().replace(/\s+/g, '')
+  const haystack = text.toLowerCase()
+
+  if (needle === '') return []
+
+  const starts: Array<number> = []
+
+  for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + 1)) {
+    starts.push(at)
+  }
+
+  const start = starts.find(at => isBoundary(haystack[at - 1])) ?? starts[0]
+
+  if (start !== undefined) return Array.from(needle, (_, offset) => start + offset)
+
+  const found: Array<number> = []
+  let from = 0
+
+  for (const character of needle) {
+    const index = haystack.indexOf(character, from)
+
+    if (index < 0) return undefined
+
+    found.push(index)
+    from = index + 1
+  }
+
+  return found
 }

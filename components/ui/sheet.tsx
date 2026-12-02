@@ -3,14 +3,26 @@
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import type { ComponentProps } from 'react'
 
+import { useCloseOnBack } from '@/components/ui/use-close-on-back'
 import { cn } from '@/lib/utils'
 
 // Vltra's bottom sheet (a Base UI dialog pinned to the foot of the screen), in the paper-and-ink
 // look: popover ground, a hairline on top, no shadow, no rounded corners. The phone's usage
-// details, snooze picker and chat menu use it; a tap on the scrim or Escape closes it.
+// details, snooze picker and chat menu use it; a tap on the scrim, Escape or Android's back
+// closes it.
 
-function Sheet({ ...props }: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="sheet" {...props} />
+type SheetProps = Omit<DialogPrimitive.Root.Props, 'open' | 'onOpenChange'> & {
+  readonly open: boolean
+  readonly onOpenChange: (open: boolean) => void
+}
+
+/** Controlled, so the system back (`useCloseOnBack`) can close it like the scrim does. */
+function Sheet({ open, onOpenChange, ...props }: SheetProps) {
+  useCloseOnBack(open, () => onOpenChange(false))
+
+  return (
+    <DialogPrimitive.Root data-slot="sheet" open={open} onOpenChange={onOpenChange} {...props} />
+  )
 }
 
 function SheetContent({ className, ...props }: DialogPrimitive.Popup.Props) {

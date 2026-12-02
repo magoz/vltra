@@ -183,6 +183,7 @@ export const makeRepos = (options: ReposOptions) =>
         const repo: RepoCheckout = {
           name: path.basename(directory),
           directory,
+          branch: primary.branch,
           worktrees: worktrees.toSorted((left, right) =>
             left.directory.localeCompare(right.directory)
           )

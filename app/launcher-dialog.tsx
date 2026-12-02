@@ -1,32 +1,23 @@
 'use client'
 
-import { Option, Predicate } from 'effect'
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { toast } from 'sonner'
-import { settled, useVltraActions } from '@/app/vltra-actions'
-import { useVltra } from '@/app/vltra-context'
-import { relativeTime } from '@/app/vltra-format'
+import { useNewSession, useWorktreeForm } from '@/app/launcher-actions'
 import { launcherRepos } from '@/app/launcher-context'
 import type { LauncherRequest } from '@/app/launcher-context'
+import { LauncherPhone } from '@/app/launcher-phone'
+import { usePhoneLayout } from '@/app/use-phone-layout'
+import { useVltra } from '@/app/vltra-context'
+import { relativeTime } from '@/app/vltra-format'
 import { OwnerBadge, PrBadge } from '@/app/worktree-badges'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { branchToName, fallbackBranch } from '@/lib/data/vltra/branch'
-import { paletteItems, worktreeName } from '@/lib/data/vltra/palette'
+import { paletteItems, placeName, worktreeName } from '@/lib/data/vltra/palette'
 import type { PaletteItem } from '@/lib/data/vltra/palette'
-import type {
-  BranchSuggestion,
-  LauncherList,
-  LauncherRepo,
-  SessionTally
-} from '@/lib/data/vltra/types'
+import type { LauncherList, LauncherRepo, SessionTally } from '@/lib/data/vltra/types'
 import { cn } from '@/lib/utils'
-
-/** Quiet time after typing the task before a branch is suggested. */
-export const suggestDelay = 600
 
 const isField = (target: EventTarget) =>
   target instanceof HTMLElement &&
@@ -88,13 +79,6 @@ function Row({
     </>
   )
 }
-
-/** Where a row's new session runs: the repository, or `repo · branch` for a worktree. */
-const placeName = (item: PaletteItem) =>
-  item.kind === 'repo' ? item.entry.name : `${item.entry.name} · ${worktreeName(item.worktree)}`
-
-const placeDirectory = (item: PaletteItem) =>
-  item.kind === 'repo' ? item.entry.directory : item.worktree.directory
 
 /**
  * The palette's bottom bar: the highlighted row's actions, keys shown on desktop (`↵` a new
@@ -173,12 +157,10 @@ function PickStep({
   readonly onNew: (repo: string) => void
   readonly onClose: () => void
 }) {
-  const actions = useVltraActions()
-  const { now, nav } = useVltra()
+  const { now } = useVltra()
   const [query, setQuery] = useState('')
   const [cursor, setCursor] = useState(0)
-  const [starting, setStarting] = useState<string>()
-  const [, startTransition] = useTransition()
+  const { starting, start: startSession } = useNewSession(onClose)
   const entries = useMemo(() => list?.entries ?? [], [list])
   const items = useMemo(() => paletteItems(entries, query), [entries, query])
   const highlighted = useRef<HTMLLIElement>(null)
@@ -190,28 +172,6 @@ function PickStep({
   }, [index])
 
   const move = (delta: number) => setCursor(Math.max(0, Math.min(index + delta, items.length - 1)))
-
-  const startSession = (item: PaletteItem) => {
-    if (starting !== undefined) return
-
-    setStarting(item.key)
-
-    startTransition(async () => {
-      const result = await settled(actions.newSession({ directory: placeDirectory(item) }))
-
-      setStarting(undefined)
-
-      if (Predicate.isTagged(result, 'Error')) {
-        toast.error(`Could not start a session: ${result.message}`)
-
-        return
-      }
-
-      onClose()
-      nav.openSession(result.value.sessionID)
-      toast(`New session in ${placeName(item)}`)
-    })
-  }
 
   const onKeyDown = (event: KeyboardEvent) => {
     const typing = isField(event.target)
@@ -303,95 +263,9 @@ function NewStep({
   readonly onLaunched: (launchID: string, branch: string) => void
   readonly onClose: () => void
 }) {
-  const actions = useVltraActions()
   const [task, setTask] = useState('')
-  const [typed, setTyped] = useState<string>()
-  const [suggestion, setSuggestion] = useState<BranchSuggestion & { readonly task: string }>()
-  const [error, setError] = useState<string>()
-  const [pending, startTransition] = useTransition()
-  const branch = typed ?? suggestion?.branch ?? ''
-  const valid = Option.isSome(branchToName(branch))
-  const wanted = task.trim()
-  const suggesting = typed === undefined && wanted !== '' && suggestion?.task !== wanted
-  // Without a hand-edited branch, Create waits for the suggestion (asking at once if needed).
-  const ready = wanted !== '' && (typed === undefined || valid)
-
-  const asked = useRef<{ readonly task: string; readonly answer: Promise<BranchSuggestion> }>(
-    undefined
-  )
-
-  /** One suggestion request per task, shared by the debounce and an early Create. */
-  const suggestFor = useCallback(
-    (task: string): Promise<BranchSuggestion> => {
-      if (asked.current?.task === task) return asked.current.answer
-
-      const answer = settled(actions.suggestBranch({ task })).then((result): BranchSuggestion =>
-        Predicate.isTagged(result, 'Success')
-          ? result.value
-          : { branch: fallbackBranch(task), source: 'fallback' }
-      )
-
-      asked.current = { task, answer }
-
-      return answer
-    },
-    [actions]
-  )
-
-  // Suggest once typing pauses, unless the branch was edited by hand. Late answers for an older
-  // task are dropped.
-  useEffect(() => {
-    if (typed !== undefined || wanted === '') return
-
-    let current = true
-
-    const timer = setTimeout(() => {
-      suggestFor(wanted)
-        .then(answer => {
-          if (current) setSuggestion({ ...answer, task: wanted })
-        })
-        .catch(() => undefined)
-    }, suggestDelay)
-
-    return () => {
-      current = false
-      clearTimeout(timer)
-    }
-  }, [suggestFor, typed, wanted])
-
-  const create = () => {
-    if (pending || !ready) return
-
-    setError(undefined)
-
-    startTransition(async () => {
-      const chosen =
-        typed !== undefined
-          ? typed
-          : suggestion?.task === wanted
-            ? suggestion.branch
-            : (await suggestFor(wanted)).branch
-
-      if (Option.isNone(branchToName(chosen))) {
-        setError(`Not a valid branch name: ${chosen}`)
-
-        return
-      }
-
-      const result = await settled(
-        actions.launch({ repoDir: entry.directory, branch: chosen, task: wanted })
-      )
-
-      if (Predicate.isTagged(result, 'Error')) {
-        setError(result.message)
-
-        return
-      }
-
-      onLaunched(result.value.launchID, chosen)
-      onClose()
-    })
-  }
+  const form = useWorktreeForm({ entry, task, onLaunched, onClose })
+  const { branch, valid, ready, pending, error, create } = form
 
   // Enter creates; Shift+Enter is a new line in the task. Not while an IME is composing.
   const submitOnEnter = (event: KeyboardEvent) => {
@@ -401,10 +275,10 @@ function NewStep({
     }
   }
 
-  const hint = suggesting
+  const hint = form.suggesting
     ? 'suggesting…'
-    : typed === undefined && suggestion !== undefined
-      ? suggestion.source === 'model'
+    : form.suggested !== undefined
+      ? form.suggested.source === 'model'
         ? 'suggested'
         : 'suggested (from the task)'
       : undefined
@@ -442,7 +316,7 @@ function NewStep({
         </span>
         <Input
           value={branch}
-          onChange={event => setTyped(event.target.value)}
+          onChange={event => form.setBranch(event.target.value)}
           onKeyDown={submitOnEnter}
           placeholder="feat/short-name"
           aria-label="Branch"
@@ -479,8 +353,8 @@ function NewStep({
  * The launcher (DESIGN.md "Launcher and worktrees"): a palette over the repositories on the host and
  * their worktrees, most recent agent activity first. Type to filter, `↑`/`↓` (or `j`/`k` from the
  * list) to move. `Enter` starts a new empty session in the highlighted repository or worktree;
- * `Shift+Enter` a new worktree in its repository: a task, a suggested branch, Create. Full screen
- * on the phone (tap a row, then one of its actions); `Escape` closes.
+ * `Shift+Enter` a new worktree in its repository: a task, a suggested branch, Create. `Escape`
+ * closes. The phone gets a full-screen screen of its own instead (`LauncherPhone`).
  */
 export function LauncherDialog({
   open,
@@ -495,8 +369,10 @@ export function LauncherDialog({
   readonly onOpenChange: (open: boolean) => void
   readonly onLaunched: (launchID: string, branch: string) => void
 }) {
+  const phone = usePhoneLayout()
   const [step, setStep] = useState<LauncherRequest>(request)
   const [shown, setShown] = useState(request)
+  const task = useRef<HTMLTextAreaElement>(null)
 
   // Every opening starts from its own request.
   if (shown !== request) {
@@ -511,21 +387,41 @@ export function LauncherDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        aria-label="Launcher"
-        className="max-lg:inset-0 max-lg:pb-[env(safe-area-inset-bottom)] lg:top-[12vh] lg:left-1/2 lg:max-h-[70vh] lg:w-[40rem] lg:-translate-x-1/2"
-      >
-        {step.step === 'new' && entry !== undefined ? (
-          <NewStep
-            entry={entry}
-            onBack={() => setStep({ step: 'pick' })}
+      {phone ? (
+        <DialogContent
+          aria-label="Launcher"
+          // Opened on the form (a Projects card's +), the task takes the focus; on the list
+          // nothing that opens the keyboard does.
+          initialFocus={step.step === 'new' ? task : undefined}
+          className="bg-background inset-0 border-0 pt-[env(safe-area-inset-top)]"
+        >
+          <LauncherPhone
+            open={open}
+            step={step}
+            list={list}
+            taskRef={task}
+            onStep={setStep}
             onLaunched={onLaunched}
             onClose={close}
           />
-        ) : (
-          <PickStep list={list} onNew={repo => setStep({ step: 'new', repo })} onClose={close} />
-        )}
-      </DialogContent>
+        </DialogContent>
+      ) : (
+        <DialogContent
+          aria-label="Launcher"
+          className="max-lg:inset-0 max-lg:pb-[env(safe-area-inset-bottom)] lg:top-[12vh] lg:left-1/2 lg:max-h-[70vh] lg:w-[40rem] lg:-translate-x-1/2"
+        >
+          {step.step === 'new' && entry !== undefined ? (
+            <NewStep
+              entry={entry}
+              onBack={() => setStep({ step: 'pick' })}
+              onLaunched={onLaunched}
+              onClose={close}
+            />
+          ) : (
+            <PickStep list={list} onNew={repo => setStep({ step: 'new', repo })} onClose={close} />
+          )}
+        </DialogContent>
+      )}
     </Dialog>
   )
 }
