@@ -288,9 +288,28 @@ describe('ReposLive', () => {
       yield* repos.pullRequest({ repo: alpha, branch: 'fix/y' })
       yield* Effect.sleep('300 millis')
       yield* repos.pullRequest({ repo: alpha, branch: 'fix/y' })
+      // The refresh runs behind the answer (the expired one, served at once).
+      yield* Effect.sleep('300 millis')
 
       expect(ghCalls()).toBe(2)
     }).pipe(Effect.provide(reposLayer({ prTtl: '200 millis' })))
+  )
+
+  it.live('serves the expired answer at once while it looks up again', () =>
+    Effect.gen(function* () {
+      const repos = yield* Repos
+      const open = { state: 'open', number: 7, url: 'https://github.com/o/alpha/pull/7' }
+
+      expect(yield* repos.pullRequest({ repo: alpha, branch: 'slow/z' })).toEqual(open)
+
+      yield* Effect.sleep('300 millis')
+
+      // Expired: the lookup restarts (a second), the old answer comes back without waiting.
+      const started = Date.now()
+
+      expect(yield* repos.pullRequest({ repo: alpha, branch: 'slow/z' })).toEqual(open)
+      expect(Date.now() - started).toBeLessThan(500)
+    }).pipe(Effect.provide(reposLayer({ prTtl: '200 millis', prWait: '2 seconds' })))
   )
 })
 

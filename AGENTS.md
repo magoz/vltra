@@ -253,7 +253,9 @@ tomorrow, then N more snoozed.`, `wakeAtText`); then Snoozed (`next: tomorrow 9:
   `⌘K`), the phone tab bar's
   **+** (its own screen, below), and each Projects card's **+** (new-worktree step, repo preselected). The list
   is `GET /api/vltra/launcher` (`use-launcher-list.ts`: on mount, on open, after a launch or a
-  retirement, again while PR lookups are still `unknown`, every 5 minutes): repos under
+  retirement, again while PR lookups are still `unknown`, every 5 minutes; the browser's last list,
+  localStorage `vltra.launcher`, shows until then, so an app just opened needs no wait; PR
+  lookups cached 5 minutes, an expired one served while it refreshes): repos under
   `VLTRA_LAUNCHER_ROOTS` (plus OpenCode's project folders) with their linked worktrees, owner (the
   dotfiles marker, else `pi`; `detached` for OpenCode's own git-strategy checkouts) and PR state,
   plus roots that are plain folders (no git, no repos in them, e.g. a scratch folder: `Repos.folders`,

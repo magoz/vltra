@@ -51,6 +51,9 @@ const scanConcurrency = 8
 /** `gh` processes at once (each is a GitHub API call). */
 const ghConcurrency = 4
 
+/** How long a PR answer is kept after its last refresh, to serve while the next one runs. */
+const forgetAfter = 24 * 60 * 60_000
+
 type Output = { readonly stdout: string; readonly exitCode: number }
 
 const quietEnv = {
@@ -290,7 +293,16 @@ export const makeRepos = (options: ReposOptions) =>
         return Option.some(info)
       })
 
-    type Lookup = { readonly startedAt: number; readonly result: Deferred.Deferred<PullRequest> }
+    /**
+     * A key's latest lookup, and the answer before it (`stale`) while a refresh runs: an expired
+     * answer is served at once instead of waiting `prWait` for the new one, so the launcher stays
+     * fast every five minutes, not only between refreshes.
+     */
+    type Lookup = {
+      readonly startedAt: number
+      readonly result: Deferred.Deferred<PullRequest>
+      readonly stale: Option.Option<PullRequest>
+    }
 
     const lookups = yield* Ref.make<ReadonlyMap<string, Lookup>>(new Map())
 
@@ -322,6 +334,15 @@ export const makeRepos = (options: ReposOptions) =>
         )
       )
 
+    /** A settled lookup's answer, else the one before it. */
+    const latest = (entry: Lookup) =>
+      Effect.flatMap(Deferred.poll(entry.result), done =>
+        Option.match(done, {
+          onNone: () => Effect.succeed(entry.stale),
+          onSome: Effect.map(Option.some)
+        })
+      )
+
     /** The cached lookup for a key, or a new one forked into the layer's scope. */
     const lookup = (repo: string, branch: string) =>
       Effect.gen(function* () {
@@ -329,31 +350,38 @@ export const makeRepos = (options: ReposOptions) =>
         const now = yield* Clock.currentTimeMillis
         const known = (yield* Ref.get(lookups)).get(key)
 
-        if (known !== undefined && now - known.startedAt < prTtl) return known.result
+        if (known !== undefined && now - known.startedAt < prTtl) return known
 
-        const result = yield* Deferred.make<PullRequest>()
+        const stale = known === undefined ? Option.none() : yield* latest(known)
+        const entry: Lookup = { startedAt: now, result: yield* Deferred.make<PullRequest>(), stale }
 
-        yield* Ref.update(lookups, map => {
-          const next = new Map(Array.from(map).filter(([, entry]) => now - entry.startedAt < prTtl))
-
-          return next.set(key, { startedAt: now, result })
-        })
+        // Branches that are gone stop being asked about; a day later their answers go too.
+        yield* Ref.update(lookups, map =>
+          new Map(Array.from(map).filter(([, other]) => now - other.startedAt < forgetAfter)).set(
+            key,
+            entry
+          )
+        )
 
         yield* lookupPullRequest(repo, branch).pipe(
-          Effect.flatMap(status => Deferred.succeed(result, status)),
+          Effect.flatMap(status => Deferred.succeed(entry.result, status)),
           Effect.forkIn(scope)
         )
 
-        return result
+        return entry
       })
 
     const pullRequest: ReposOperations['pullRequest'] = ({ repo, branch }) =>
-      Effect.flatMap(lookup(repo, branch), result =>
-        Deferred.await(result).pipe(
-          Effect.timeoutOrElse({
-            duration: prWait,
-            orElse: () => Effect.succeed(unknownPullRequest)
-          })
+      Effect.flatMap(lookup(repo, branch), entry =>
+        Effect.flatMap(latest(entry), known =>
+          Option.isSome(known)
+            ? Effect.succeed(known.value)
+            : Deferred.await(entry.result).pipe(
+                Effect.timeoutOrElse({
+                  duration: prWait,
+                  orElse: () => Effect.succeed(unknownPullRequest)
+                })
+              )
         )
       )
 
