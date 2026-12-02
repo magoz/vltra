@@ -242,12 +242,14 @@ the machine's pressure), CPU in red once the load reaches the cores. Hovering it
 split by kind in ink steps (the load past the cores in red), captioned with the largest kinds, the load (red at the
 cores) and whether OpenCode waits on memory (`OpenCode unaffected` muted, `OpenCode waits on memory 7%` red), the
 disk; then who uses the machine, heaviest first (five, then `N more`): each root session (its title opens it) with
-its totals, `o-o · 3 sessions working · 2 commands` and its commands (kind, `pnpm models:check · String-width
-agent`, cores, memory, age, a red `waits on memory 10%`, the branch); the services, muted (OpenCode, Vltra, the
-test databases, warm on purpose); then the last hour: CPU as 60 one-minute bars of cores in use (a dashed line at the cores, a bar red when the load reached them,
+its totals, `o-o · 3 sessions working · 4 commands (1 small)` and a line per command (kind, `pnpm models:check ·
+String-width agent`, the branch muted, cores, a small red `10%` when it waits on memory, memory, age); the groups
+using next to no CPU on one muted line (`Idle: invest pnpm dev 2.0 GB · …`); the services, muted (OpenCode, Vltra,
+the test databases, warm on purpose); then the last hour: CPU as 60 one-minute bars of cores in use (a dashed line at the cores, a bar red when the load reached them,
 up to two spikes named: `13:10 models:check, 21 cores`), a thin memory row (red where OpenCode waited on memory),
 `since 13:40` while the sampler has less than an hour; last, one narrow line for the leftovers (commands over an hour
-old with no session at work there): `~5 GB to clean up`, a cell per GB, `8 leftovers`, the list on hover. No connection word while live: `reconnecting…` (muted) once a reconnect lasts 3s,
+old with no session at work there): `~5 GB to clean up`, a cell per GB, `8 leftovers`, the list on hover. The panel is at most 70% of the window tall: the bars stay on top, the hour and the cleanup line
+at the foot, and only who uses the machine scrolls between them (the pointer can move into it). No connection word while live: `reconnecting…` (muted) once a reconnect lasts 3s,
 `OpenCode unreachable` (red) once attempts to reach it fail. No New or `?` buttons: the launcher is `c` / `⌘K` and
 Agents' `+ New session`, the keys `?` / `⌘/`. Phone: no
 header; a 56px bottom tab bar `Agents 2 | Projects | Stats | gear | +` (the needs-you count in green after

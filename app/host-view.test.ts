@@ -10,6 +10,10 @@ import {
   cpuParts,
   cpuPercent,
   groupMeta,
+  idleText,
+  idleTitle,
+  isIdleGroup,
+  isNoticeableCommand,
   graphEnd,
   groupTitle,
   historySlots,
@@ -23,7 +27,7 @@ import {
   memoryParts,
   memoryStalled,
   memoryText,
-  memoryWaitText,
+  memoryWaitNote,
   servicesText,
   slotOf,
   spaceText,
@@ -153,8 +157,11 @@ describe('figures', () => {
     expect(kindTag({ kind: 'test', command: 'pnpm test' })).toBe('test')
     expect(commandName(e2e)).toBe('pnpm test:e2e + 4 Chromes')
     expect(commandName({ ...check, command: 'chrome', instances: 3 })).toBe('chrome ×3')
-    expect(memoryWaitText(check)).toBe('waits on memory 10%')
-    expect(memoryWaitText(e2e)).toBeUndefined()
+    expect(memoryWaitNote(check)).toEqual({
+      text: '10%',
+      title: 'waits on memory 10% of the time'
+    })
+    expect(memoryWaitNote(e2e)).toBeUndefined()
   })
 
   it('titles groups by session, else by place; says how many work and run', () => {
@@ -173,6 +180,62 @@ describe('figures', () => {
       'OpenCode shell · /tmp'
     )
     expect(groupMeta(place)).toBe('no session · 1 command')
+  })
+
+  it('folds small commands into the meta line: rows only for a twentieth of a core or a tenth of a GB', () => {
+    const [effect] = busyUsage.groups
+    const [check] = effect?.commands ?? []
+
+    if (effect === undefined || check === undefined) throw new Error('no commands')
+
+    const tail = { ...check, command: 'tail -f log', cores: 0, memory: 2 ** 20, memoryWait: 0 }
+
+    expect(isNoticeableCommand(check)).toBe(true)
+    expect(isNoticeableCommand(tail)).toBe(false)
+    // Waiting on memory is worth a row however small.
+    expect(isNoticeableCommand({ ...tail, memoryWait: 10 })).toBe(true)
+    expect(groupMeta({ ...effect, commands: [...effect.commands, tail, tail] })).toBe(
+      'o-o · 3 sessions working · 4 commands (2 small)'
+    )
+  })
+
+  it('names idle groups (under a twentieth of a core) by repo or folder, command and memory', () => {
+    const [, lost] = busyUsage.groups
+
+    if (lost === undefined) throw new Error('no group')
+
+    const [chart] = lost.commands
+
+    if (chart === undefined) throw new Error('no command')
+
+    const dev = {
+      ...lost,
+      session: { id: 'ses_invest', title: 'Investor portal' },
+      repo: 'invest',
+      cores: 0,
+      memory: 2 * gib,
+      commands: [
+        { ...chart, kind: 'dev-server' as const, command: 'pnpm dev', cores: 0 },
+        { ...chart, kind: 'browser' as const, command: 'chrome', instances: 2, cores: 0 }
+      ]
+    }
+
+    const scratch = {
+      directory: '/home/me/scratch',
+      working: 0,
+      cores: 0.01,
+      memory: 85 * 2 ** 20,
+      commands: []
+    }
+
+    expect(isIdleGroup(dev)).toBe(true)
+    expect(isIdleGroup(scratch)).toBe(true)
+    expect(isIdleGroup(lost)).toBe(false)
+    expect(idleText(dev)).toBe('invest pnpm dev +1 2.0 GB')
+    expect(idleText(scratch)).toBe('scratch 85 MB')
+    expect(idleTitle([dev, scratch])).toBe(
+      'Investor portal: pnpm dev, chrome ×2, 2.0 GB\n~/scratch: 85 MB'
+    )
   })
 
   it('sums up the services and the leftovers', () => {

@@ -25,8 +25,10 @@ function CpuFigure({ host }: { readonly host: HostSummary }) {
  * The host's load at the right of the desktop header, after the usage line: `CPU 41% · RAM 38%`,
  * or `CPU 93% · swap 79%` while OpenCode or Vltra stall on memory (swap in red; another job
  * stalling alone leaves it RAM; CPU red once the 1-minute load reaches the cores). Hovering (or
- * focusing) opens the panel (`HostPanel`, five groups at most), as the usage line's pools do. Unlike
- * the usage line it stays under 84rem: two short figures fit beside the count line at any width.
+ * focusing) opens the panel (`HostPanel`, five busy groups at most), as the usage line's pools do:
+ * at most 70% of the window tall, only its middle scrolling; the pointer can move into it (Base UI
+ * keeps a tooltip's popup hoverable) to scroll it or follow a link. Unlike the usage line it stays
+ * under 84rem: two short figures fit beside the count line at any width.
  */
 export function HostLoad({ host }: { readonly host: HostSummary }) {
   const [open, setOpen] = useState(false)
@@ -54,8 +56,8 @@ export function HostLoad({ host }: { readonly host: HostSummary }) {
             </>
           )}
         </TooltipTrigger>
-        <TooltipContent className="max-h-(--available-height) w-[29rem] overflow-y-auto px-4 pt-3.5 pb-3 leading-[1.4]">
-          <p className="mb-3 flex justify-between gap-4 text-[13px] leading-none font-semibold">
+        <TooltipContent className="flex max-h-[min(70vh,var(--available-height))] w-[29rem] flex-col overflow-y-auto px-4 pt-3.5 pb-3 leading-[1.4]">
+          <p className="mb-3 flex shrink-0 justify-between gap-4 text-[13px] leading-none font-semibold">
             <span>{host.hostname}</span>
             <span className="text-muted-foreground font-normal">{hostFacts(host)}</span>
           </p>

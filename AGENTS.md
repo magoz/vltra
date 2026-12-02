@@ -210,17 +210,23 @@ serve` (or an orphan whose parent is outside the cgroup, when an agent's session
   summed cores), `spikes` (≥ a quarter of the cores, ten minutes apart, two at most), `hostHistory`
   → `HostSummary.history` (served with the summary). The panel (`host-panel.tsx`, `HostPanel`,
   design "B · By session"), in the header's `Tooltip` on hover or focus (`useHostUsage`: when it
-  opens, every 10 s while open, dropped on close): the hostname and `32 cores · 62 GB · up 32
-days`; CPU (`CPU · 29 of 32 cores in use`) and memory (`Memory · 21 GB RAM + 13 GB swap`) as one
+  opens, every 10 s while open, dropped on close; hoverable, Base UI's default, so the pointer can
+  scroll it and follow its links), at most `min(70vh, available height)` tall, a column whose
+  middle alone scrolls (thin, a hairline at its top edge once scrolled): pinned on top the hostname
+  and `32 cores · 62 GB · up 32 days`; CPU (`CPU · 29 of 32 cores in use`) and memory (`Memory · 21 GB RAM + 13 GB swap`) as one
   stacked bar each, kinds largest first in the Stats ink steps (`--chart-1..5`; `barParts`), the
   empty part `bg-muted`, the load past the cores red; captions `model checks 22 · tests 5.3 ·
 services 1.0` with `load 163%` (red at the cores) and the top memory kinds with `stallNote`
-  (`OpenCode unaffected` muted, `OpenCode waits on memory 7%` red); `disk 72% · …`; then the
-  groups (on hover five of those using a twentieth of a core or a tenth of a GB, then `N more`; the panel scrolls past the window's height): the root session's title linked (opens it in Agents), cores,
-  GB, `o-o · 3 sessions working · 2 commands`, its commands (kind tag, command and subagent,
-  cores, GB · age, a red `waits on memory 10%` tag at the stall limit on its cgroup's avg10, the
-  branch; a one-command group says it on one line); `Services` muted;
-  then `Last hour` (`HistoryGraph`): 60 one-minute bars of cores in use on a 1.3 × cores scale, dashed line at the cores, a bar red when
+  (`OpenCode unaffected` muted, `OpenCode waits on memory 7%` red); `disk 72% · …`; then, scrolling, the
+  busy groups (≥ a twentieth of a core, `isIdleGroup`; on hover five, then `N more`): the root session's title linked (opens it in Agents), cores,
+  GB, `o-o · 3 sessions working · 4 commands (1 small)` (`small`: under a twentieth of a core and
+  a tenth of a GB, `isNoticeableCommand`, no row), a line per command (kind tag, command and
+  subagent, the branch as a muted suffix that gives way first, cores, a small red `10%` at the
+  stall limit on its cgroup's avg10, titled `waits on memory 10% of the time` (`memoryWaitNote`),
+  GB · age; a one-command group says it on one line); the idle groups on one muted line
+  (`IdleLine`: `Idle: invest pnpm dev 2.0 GB · o-o chrome 0.1 GB`, `idleText`, a session's part
+  linked, each in full in its `title`); `Services` muted; pinned at the foot
+  `Last hour` (`HistoryGraph`): 60 one-minute bars (48px tall) of cores in use on a 1.3 × cores scale, dashed line at the cores, a bar red when
   that minute's load reached the cores (tasks queued), up to two spikes labelled (`13:10 models:check, 21 cores`), a thin
   memory row (RAM + swap in use, red where OpenCode or Vltra stalled), times (start, now);
   fewer minutes after a restart sit right with `since 13:40`; last, only with leftovers, one
@@ -228,8 +234,8 @@ services 1.0` with `load 163%` (red at the cores) and the top memory kinds with 
   a muted cell per GB (20 at most), `8 leftovers`, the list in its `title`. Formatting in `host-view.ts`. Phone:
   a fourth column in `UsageMeters`, `CPU`, its % and ten cells; while OpenCode or Vltra stall
   (`memoryStalled`) the figure is the swap one in red (`79% swap`; the cells stay the CPU's); a tap
-  opens its own sheet (the hostname and facts, `HostPanel` with every group; a session link closes
-  it).
+  opens its own sheet (the hostname and facts, `HostPanel` with every group, its middle scrolling within
+  the sheet's 85dvh; a session link closes it).
 - Every move is a history write that Next syncs into `useSearchParams` (no router navigation, no
   fetch, no remount): `nav.show` pushes an entry (Back returns), `setProject` replaces it,
   `openSession` (the launcher) pushes Agents with the session, `openProject` (the phone's Projects

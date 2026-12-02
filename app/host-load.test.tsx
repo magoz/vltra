@@ -96,7 +96,7 @@ describe('host load (desktop header)', () => {
     fireEvent.focus(within(line()).getByRole('button'))
 
     const resources = await screen.findByRole('region', { name: 'Resources' })
-    const panel = resources.parentElement
+    const panel = resources.closest<HTMLElement>('[data-slot="tooltip-content"]')
 
     if (panel === null) throw new Error('no panel')
 
@@ -139,10 +139,15 @@ describe('host load (desktop header)', () => {
         .getAllByRole('listitem')
         .map(item => item.textContent)
     ).toEqual([
-      'model checkpnpm models:check · String-width agent216.1 GB · 12mwaits on memory 10%tooling/string-width-final',
-      'e2epnpm test:e2e + 4 Chromes · Test-speed agent5.35.6 GB · 3mfeat/native-session-runtime-effect-ui'
+      'model checkpnpm models:check · String-width agenttooling/string-width-final2110%6.1 GB · 12m',
+      'e2epnpm test:e2e + 4 Chromes · Test-speed agentfeat/native-session-runtime-effect-ui5.35.6 GB · 3m'
     ])
-    expect(within(effect).getByText('waits on memory 10%').className).toContain('text-destructive')
+
+    // The memory wait is a small red figure among the numbers, said in full on hover.
+    const wait = within(effect).getByTitle('waits on memory 10% of the time')
+
+    expect(wait.textContent).toBe('10%')
+    expect(wait.className).toContain('text-destructive')
 
     const lost = within(who).getByRole('listitem', { name: 'Lost send ack (agent)' })
 
@@ -196,7 +201,84 @@ describe('host load (desktop header)', () => {
     expect(screen.getByText('2 more')).toBeTruthy()
   })
 
-  it('keeps groups using next to nothing behind `N more` on hover; leftovers add up', async () => {
+  it('pins the bars on top and the hour at the foot; only the middle scrolls, at 70% of the window', async () => {
+    phoneFetch({ hostUsage: crowdedUsage(5) })
+    renderLoad({ ...busyHost, history: hostHistoryUntil(clock) })
+
+    fireEvent.focus(within(line()).getByRole('button'))
+
+    const who = await screen.findByRole('list', { name: 'Who' })
+    const panel = who.closest<HTMLElement>('[data-slot="tooltip-content"]')
+    const middle = who.parentElement
+
+    if (panel === null || middle === null) throw new Error('no panel')
+
+    expect(panel.className).toContain('max-h-[min(70vh,var(--available-height))]')
+    expect(middle.className).toContain('overflow-y-auto')
+    expect(middle.contains(screen.getByRole('region', { name: 'Services' }))).toBe(true)
+    expect(middle.contains(screen.getByRole('region', { name: 'Resources' }))).toBe(false)
+    expect(middle.contains(screen.getByRole('region', { name: 'Last hour' }))).toBe(false)
+
+    // A hairline marks the top edge once the middle scrolls.
+    expect(middle.parentElement?.querySelector(':scope > i')).toBeNull()
+
+    middle.scrollTop = 40
+    fireEvent.scroll(middle)
+
+    expect(middle.parentElement?.querySelector(':scope > i')?.className).toContain('bg-hairline')
+  })
+
+  it('folds idle groups (under a twentieth of a core) into one line after the busy ones', async () => {
+    const [leftover] = busyUsage.leftovers
+
+    if (leftover === undefined) throw new Error('no leftover')
+
+    phoneFetch({
+      hostUsage: {
+        ...busyUsage,
+        groups: [
+          ...busyUsage.groups,
+          {
+            session: { id: 'ses_invest', title: 'Investor portal for invest.duck.tech' },
+            repo: 'invest',
+            working: 1,
+            cores: 0,
+            memory: 2 * 2 ** 30,
+            commands: [{ ...leftover, command: 'pnpm dev', memory: 2 * 2 ** 30 }]
+          },
+          {
+            repo: 'o-o',
+            branch: 'feat/x',
+            directory: '/home/me/dev/repos/o-o-feat-x',
+            working: 0,
+            cores: 0.01,
+            memory: 0.1 * 2 ** 30,
+            commands: [{ ...leftover, kind: 'browser', command: 'chrome', memory: 0.1 * 2 ** 30 }]
+          }
+        ]
+      }
+    })
+    renderLoad(busyHost)
+
+    fireEvent.focus(within(line()).getByRole('button'))
+
+    const who = await screen.findByRole('list', { name: 'Who' })
+    const idle = screen.getByLabelText('Idle')
+
+    expect(within(who).getAllByRole('listitem', { name: /./ })).toHaveLength(2)
+    expect(who.nextElementSibling).toBe(idle)
+    expect(idle.textContent).toBe('Idle: invest pnpm dev 2.0 GB · o-o chrome 0.1 GB')
+    expect(idle.className).toContain('text-muted-foreground')
+    expect(idle.getAttribute('title')).toBe(
+      'Investor portal for invest.duck.tech: pnpm dev, 2.0 GB\no-o · feat/x: chrome, 0.1 GB'
+    )
+    expect(
+      within(idle).getByRole('link', { name: 'invest pnpm dev 2.0 GB' }).getAttribute('href')
+    ).toBe('/?session=ses_invest')
+    expect(idle.nextElementSibling?.getAttribute('aria-label')).toBe('Services')
+  })
+
+  it('folds a group using next to nothing into the idle line; leftovers add up', async () => {
     const [leftover] = busyUsage.leftovers
 
     if (leftover === undefined) throw new Error('no leftover')
@@ -218,7 +300,7 @@ describe('host load (desktop header)', () => {
     const who = await screen.findByRole('list', { name: 'Who' })
 
     expect(within(who).queryByRole('listitem', { name: '/tmp/idle' })).toBeNull()
-    expect(who.nextElementSibling?.textContent).toBe('1 more')
+    expect(who.nextElementSibling?.textContent).toBe('Idle: idle 1 MB')
 
     const cleanup = screen.getByLabelText('Cleanup')
 

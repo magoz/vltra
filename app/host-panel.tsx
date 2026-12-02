@@ -1,5 +1,6 @@
 'use client'
 
+import { Fragment, useState } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
 import {
   ageText,
@@ -17,6 +18,10 @@ import {
   groupMeta,
   groupTitle,
   historySlots,
+  idleText,
+  idleTitle,
+  isIdleGroup,
+  isNoticeableCommand,
   kindTag,
   leftoverText,
   loadText,
@@ -24,7 +29,7 @@ import {
   memoryLabel,
   memoryParts,
   memoryText,
-  memoryWaitText,
+  memoryWaitNote,
   placeName,
   servicesText,
   servicesTotals,
@@ -32,7 +37,7 @@ import {
   spikeText,
   stallNote
 } from '@/app/host-view'
-import type { BarPart } from '@/app/host-view'
+import type { BarPart, MemoryWaitNote } from '@/app/host-view'
 import { labelClass } from '@/app/meter-cells'
 import { isPlainClick } from '@/app/session-row'
 import type { HostUsageState } from '@/app/use-host'
@@ -49,19 +54,13 @@ import type {
 import { cn } from '@/lib/utils'
 
 // The host panel (design "B · By session"): CPU and memory as one bar each split by kind, then
-// who uses the machine (each root session's track with its commands, places without a session),
-// the services, the leftovers, and the last hour. The desktop header's hover and the phone's CPU
-// sheet show it; `use-host.ts` reads it.
+// who uses the machine (each root session's track with a line per command, places without a
+// session, the idle ones on one line), the services, then the last hour and the leftovers. Only
+// the middle scrolls. The desktop header's hover and the phone's CPU sheet show it; `use-host.ts`
+// reads it.
 
-/** The header's hover shows this many groups, then `N more`; the phone's sheet all. */
+/** The header's hover shows this many busy groups, then `N more`; the phone's sheet all. */
 export const hoverGroups = 5
-
-/** A group worth a line in the hover: a twentieth of a core, or a tenth of a GB. */
-const isNoticeable = (group: HostGroup) => group.cores >= 0.05 || group.memory >= 2 ** 30 / 10
-
-/** A command worth a row: the rest (a `grep`, a `tail`) only counts in its group's totals. */
-const isNoticeableCommand = (command: HostGroup['commands'][number]) =>
-  command.cores >= 0.05 || command.memory >= 2 ** 30 / 10 || memoryWaitText(command) !== undefined
 
 const toneBackground: Readonly<Record<Exclude<BarPart['tone'], 'empty' | 'over'>, string>> = {
   1: 'var(--chart-1)',
@@ -126,7 +125,7 @@ function UsageBars({
   const stall = stallNote(host)
 
   return (
-    <section aria-label="Resources">
+    <section aria-label="Resources" className="shrink-0">
       <h3 className={cn(labelClass, 'text-[10px] leading-none tracking-[0.14em]')}>
         {cpuLabel(host, used)}
       </h3>
@@ -156,17 +155,21 @@ function UsageBars({
   )
 }
 
-/** An uppercase hairline tag: a command's kind, or in red its memory wait. */
-function Tag({ bad = false, children }: { readonly bad?: boolean; readonly children: ReactNode }) {
+/** An uppercase hairline tag: a command's kind. */
+function Tag({ children }: { readonly children: ReactNode }) {
   return (
-    <span
-      className={cn(
-        'mr-1.5 inline-block rounded-[3px] border px-1 py-0.5 align-[1px] text-[9.5px] leading-none font-medium tracking-[0.1em] uppercase',
-        bad ? 'border-destructive text-destructive' : 'text-muted-foreground'
-      )}
-    >
+    <span className="text-muted-foreground inline-block shrink-0 rounded-[3px] border px-1 py-0.5 text-[9px] leading-none font-medium tracking-[0.1em] uppercase">
       {children}
     </span>
+  )
+}
+
+/** A command's memory wait in red among its numbers (`10%`), said in full on hover. */
+function WaitFigure({ wait }: { readonly wait: MemoryWaitNote }) {
+  return (
+    <abbr title={wait.title} className="text-destructive mr-1.5 font-medium no-underline">
+      {wait.text}
+    </abbr>
   )
 }
 
@@ -200,36 +203,40 @@ function SessionLink({
 }
 
 /**
- * A command under its group: kind tag, command (and the subagent that ran it), cores, memory and
- * age; under it, in red when it waits on memory, then where it runs.
+ * A command under its group, on one line: kind tag, command (and the subagent that ran it), where
+ * it runs as a muted suffix (the first to give way), cores, then its memory wait in red, memory
+ * and age.
  */
 function CommandRow({ command }: { readonly command: HostCommand }) {
-  const wait = memoryWaitText(command)
+  const wait = memoryWaitNote(command)
   const place = commandPlace(command)
   const name = commandName(command)
+  const what = command.agent === undefined ? name : `${name} · ${command.agent}`
 
   return (
-    <li className="grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-0.5 py-1 pl-3">
+    <li className="flex items-baseline gap-x-2 py-px pl-3">
+      <Tag>{kindTag(command)}</Tag>
       <span
-        className="truncate"
-        title={command.agent === undefined ? name : `${name} · ${command.agent}`}
+        title={place === undefined ? what : `${what}\n${place}`}
+        className="flex min-w-0 flex-1 items-baseline gap-x-1.5"
       >
-        <Tag>{kindTag(command)}</Tag>
-        <code className="text-foreground font-medium">{name}</code>
-        {command.agent === undefined ? null : ` · ${command.agent}`}
+        <span className="min-w-0 truncate">
+          <code className="text-foreground font-medium">{name}</code>
+          {command.agent === undefined ? null : ` · ${command.agent}`}
+        </span>
+        {place === undefined ? null : (
+          <span className="text-muted-foreground min-w-0 flex-1 truncate text-[11px]">{place}</span>
+        )}
       </span>
-      <span className="text-right font-medium tabular-nums">{coresFigure(command.cores)}</span>
-      <span className="text-muted-foreground text-right whitespace-nowrap tabular-nums">
+      <span className="shrink-0 text-right font-medium tabular-nums">
+        {coresFigure(command.cores)}
+      </span>
+      <span className="text-muted-foreground shrink-0 text-right whitespace-nowrap tabular-nums">
+        {wait === undefined ? null : <WaitFigure wait={wait} />}
         {[memoryText(command.memory), command.age === undefined ? undefined : ageText(command.age)]
           .filter(part => part !== undefined)
           .join(' · ')}
       </span>
-      {wait === undefined && place === undefined ? null : (
-        <span className="text-muted-foreground col-span-3 truncate text-[11px]">
-          {wait === undefined ? null : <Tag bad>{wait}</Tag>}
-          {place}
-        </span>
-      )}
     </li>
   )
 }
@@ -250,8 +257,8 @@ function Totals({ cores, memory }: { readonly cores: number; readonly memory: nu
 
 /**
  * One group: a root session's track (its title linked) or a place without a session, its totals,
- * `o-o · 3 sessions working · 2 commands`, then its commands. A group of one command says it on
- * its second line instead (`o-o · fix/lost-send-ack · pnpm models:chart 1m`).
+ * `o-o · 3 sessions working · 4 commands (1 small)`, then a line per command. A group of one
+ * command says it on its second line instead (`o-o · fix/lost-send-ack · pnpm models:chart 1m`).
  */
 function GroupBlock({
   group,
@@ -263,10 +270,10 @@ function GroupBlock({
   const title = groupTitle(group)
   const [only, ...others] = group.commands
   const single = only !== undefined && others.length === 0 && only.instances === 1
-  const wait = only === undefined ? undefined : memoryWaitText(only)
+  const wait = only === undefined ? undefined : memoryWaitNote(only)
 
   return (
-    <li aria-label={title} className="border-hairline mt-2.5 border-t pt-2">
+    <li aria-label={title} className="border-hairline mt-2 border-t pt-1.5">
       <p className="grid grid-cols-[1fr_auto_auto] gap-x-3 text-[12.5px] leading-[1.3] font-semibold">
         {group.session === undefined ? (
           <span className="truncate">{title}</span>
@@ -278,16 +285,22 @@ function GroupBlock({
         <Totals cores={group.cores} memory={group.memory} />
       </p>
       {single ? (
-        <p className="text-muted-foreground truncate text-[11px]">
-          {wait === undefined ? null : <Tag bad>{wait}</Tag>}
-          {`${group.session === undefined ? 'no session' : placeName(only)} · `}
-          <code className="text-[10.5px]">{commandName(only)}</code>
-          {only.agent === undefined ? '' : ` · ${only.agent}`}
-          {only.age === undefined ? '' : ` ${ageText(only.age)}`}
+        <p className="text-muted-foreground flex gap-x-2 text-[11px]">
+          <span className="min-w-0 truncate">
+            {`${group.session === undefined ? 'no session' : placeName(only)} · `}
+            <code className="text-[10.5px]">{commandName(only)}</code>
+            {only.agent === undefined ? '' : ` · ${only.agent}`}
+            {only.age === undefined ? '' : ` ${ageText(only.age)}`}
+          </span>
+          {wait === undefined ? null : (
+            <span className="ml-auto shrink-0">
+              <WaitFigure wait={wait} />
+            </span>
+          )}
         </p>
       ) : (
         <>
-          <p className="text-muted-foreground mb-1 truncate text-[11px]">{groupMeta(group)}</p>
+          <p className="text-muted-foreground mb-0.5 truncate text-[11px]">{groupMeta(group)}</p>
           <ul>
             {group.commands.filter(isNoticeableCommand).map(command => (
               <CommandRow
@@ -296,14 +309,43 @@ function GroupBlock({
               />
             ))}
           </ul>
-          {group.commands.some(command => !isNoticeableCommand(command)) ? (
-            <p className="text-muted-foreground text-[11px]">
-              {`${group.commands.filter(command => !isNoticeableCommand(command)).length} small`}
-            </p>
-          ) : null}
         </>
       )}
     </li>
+  )
+}
+
+/**
+ * The groups using next to no CPU (`isIdleGroup`), folded into one muted line after the busy ones:
+ * `Idle: invest pnpm dev 2.0 GB · chrome 0.1 GB`, a session's part linked; each in full on hover.
+ */
+function IdleLine({
+  groups,
+  onOpened
+}: {
+  readonly groups: ReadonlyArray<HostGroup>
+  readonly onOpened: (() => void) | undefined
+}) {
+  return (
+    <p
+      aria-label="Idle"
+      title={idleTitle(groups)}
+      className="border-hairline text-muted-foreground mt-2 truncate border-t pt-1.5 text-[11px]"
+    >
+      Idle:{' '}
+      {groups.map((group, index) => (
+        <Fragment key={group.session?.id ?? group.directory ?? index}>
+          {index === 0 ? null : ' · '}
+          {group.session === undefined ? (
+            idleText(group)
+          ) : (
+            <SessionLink id={group.session.id} onOpened={onOpened}>
+              {idleText(group)}
+            </SessionLink>
+          )}
+        </Fragment>
+      ))}
+    </p>
   )
 }
 
@@ -314,7 +356,7 @@ function ServicesBlock({ services }: { readonly services: HostServices }) {
   return (
     <section
       aria-label="Services"
-      className="border-hairline text-muted-foreground mt-2.5 border-t pt-2"
+      className="border-hairline text-muted-foreground mt-2 border-t pt-1.5"
     >
       <p className="grid grid-cols-[1fr_auto_auto] gap-x-3 text-[12.5px] leading-[1.3] font-semibold">
         <span>Services</span>
@@ -367,7 +409,7 @@ function CleanupLine({ leftovers }: { readonly leftovers: ReadonlyArray<HostComm
   )
 }
 
-const graphHeight = 64
+const graphHeight = 48
 
 const memoryHeight = 12
 
@@ -482,15 +524,40 @@ export function HistoryGraph({
 }
 
 /**
- * The panel's body under the host's name: the bars, then who uses the machine from `usage` (while
- * it is read, a note), then the last hour from the summary. `limit` groups at most (`N more`).
+ * The middle of the panel, the only part that scrolls (thin, kept from scrolling the page); a
+ * hairline marks its top edge once scrolled (the graph's own marks the bottom). It reaches into the
+ * panel's right padding (1rem, the tooltip's and the sheet's) so its scrollbar sits at the edge.
+ */
+function Middle({ children }: { readonly children: ReactNode }) {
+  const [scrolled, setScrolled] = useState(false)
+
+  return (
+    <div className="relative flex min-h-0 flex-col">
+      <div
+        onScroll={event => setScrolled(event.currentTarget.scrollTop > 0)}
+        className="-mr-4 min-h-0 [scrollbar-width:thin] overflow-y-auto overscroll-contain pr-4"
+      >
+        {children}
+      </div>
+      {scrolled ? <i aria-hidden className="bg-hairline absolute inset-x-0 top-0 h-px" /> : null}
+    </div>
+  )
+}
+
+/**
+ * The panel under the host's name, a column as tall as its parent lets it be: pinned on top the
+ * bars; in the middle, scrolling, who uses the machine from `usage` (while it is read, a note):
+ * the busy groups (`limit` at most, then `N more`), the idle ones on one line, the services; pinned
+ * at the foot the last hour from the summary and the cleanup line. The parent caps the height (the
+ * tooltip at 70vh, the sheet its own) and pads it 1rem on the sides.
  */
 export function HostPanel({
   host,
   usage,
   now,
   limit,
-  onOpened
+  onOpened,
+  className
 }: {
   readonly host: HostSummary
   readonly usage: HostUsageState
@@ -498,46 +565,54 @@ export function HostPanel({
   readonly limit?: number
   /** After a session link opened its session (the phone's sheet closes). */
   readonly onOpened?: () => void
+  readonly className?: string
 }) {
   const read = usage === undefined || usage === 'unavailable' ? undefined : usage
   const groups = read?.groups ?? []
   const leftovers = read?.leftovers ?? []
+  const busy = groups.filter(group => !isIdleGroup(group))
+  const idle = groups.filter(isIdleGroup)
 
-  // The hover is a glance: groups using next to nothing wait behind `N more`.
-  const shown = limit === undefined ? groups : groups.filter(isNoticeable).slice(0, limit)
+  // The hover is a glance: past `limit` busy groups, `N more`.
+  const shown = limit === undefined ? busy : busy.slice(0, limit)
 
-  const more = groups.length - shown.length
+  const more = busy.length - shown.length
 
   return (
-    <>
+    <div className={cn('flex min-h-0 flex-col', className)}>
       <UsageBars host={host} usage={read} />
-      {read === undefined ? (
-        <p className="text-muted-foreground border-hairline mt-2.5 border-t pt-2">
-          {usage === undefined ? 'Reading…' : 'Unavailable'}
-        </p>
-      ) : (
-        <>
-          {shown.length === 0 ? null : (
-            <ul aria-label="Who">
-              {shown.map(group => (
-                <GroupBlock
-                  key={group.session?.id ?? group.directory ?? ''}
-                  group={group}
-                  onOpened={onOpened}
-                />
-              ))}
-            </ul>
-          )}
-          {more > 0 ? (
-            <p className="text-muted-foreground mt-1.5 text-[11px]">{more} more</p>
-          ) : null}
-          <ServicesBlock services={read.services} />
-        </>
-      )}
-      {host.history === undefined ? null : (
-        <HistoryGraph history={host.history} cores={host.cores} now={now} />
-      )}
-      {leftovers.length === 0 ? null : <CleanupLine leftovers={leftovers} />}
-    </>
+      <Middle>
+        {read === undefined ? (
+          <p className="text-muted-foreground border-hairline mt-2 border-t pt-1.5">
+            {usage === undefined ? 'Reading…' : 'Unavailable'}
+          </p>
+        ) : (
+          <>
+            {shown.length === 0 ? null : (
+              <ul aria-label="Who">
+                {shown.map(group => (
+                  <GroupBlock
+                    key={group.session?.id ?? group.directory ?? ''}
+                    group={group}
+                    onOpened={onOpened}
+                  />
+                ))}
+              </ul>
+            )}
+            {more > 0 ? (
+              <p className="text-muted-foreground mt-1 text-[11px]">{more} more</p>
+            ) : null}
+            {idle.length === 0 ? null : <IdleLine groups={idle} onOpened={onOpened} />}
+            <ServicesBlock services={read.services} />
+          </>
+        )}
+      </Middle>
+      <div className="shrink-0">
+        {host.history === undefined ? null : (
+          <HistoryGraph history={host.history} cores={host.cores} now={now} />
+        )}
+        {leftovers.length === 0 ? null : <CleanupLine leftovers={leftovers} />}
+      </div>
+    </div>
   )
 }

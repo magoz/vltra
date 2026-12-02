@@ -246,7 +246,8 @@ function HostMeter({ host, narrow }: { readonly host: HostSummary; readonly narr
 
 /**
  * The host's sheet: its name, cores, RAM and uptime, then the desktop panel's body with every group
- * (read while it is open; a session link closes it and opens the session).
+ * (read while it is open; a session link closes it and opens the session). The sheet caps the
+ * height; the panel's middle scrolls in what is left.
  */
 function HostSheet({
   host,
@@ -267,9 +268,13 @@ function HostSheet({
           <SheetTitle>{host.hostname}</SheetTitle>
           <SheetDescription>{hostFacts(host)}</SheetDescription>
         </SheetHeader>
-        <div className="px-4 pt-2 pb-3 text-xs leading-[1.4]">
-          <HostPanel host={host} usage={usage} now={now} onOpened={() => onOpenChange(false)} />
-        </div>
+        <HostPanel
+          host={host}
+          usage={usage}
+          now={now}
+          onOpened={() => onOpenChange(false)}
+          className="px-4 pt-2 pb-3 text-xs leading-[1.4]"
+        />
       </SheetContent>
     </Sheet>
   )

@@ -498,7 +498,15 @@ describe('host load', () => {
     expect(within(sheet()).getByRole('region', { name: 'Services' })).toBeTruthy()
     expect(within(sheet()).getByLabelText('Cleanup')).toBeTruthy()
     expect(within(sheet()).getByRole('region', { name: 'Last hour' })).toBeTruthy()
-    expect(within(sheet()).getByText('waits on memory 10%').className).toContain('text-destructive')
+    expect(within(sheet()).getByTitle('waits on memory 10% of the time').className).toContain(
+      'text-destructive'
+    )
+
+    // Only the middle scrolls: the bars and the hour stay in view.
+    const middle = who.parentElement
+
+    expect(middle?.className).toContain('overflow-y-auto')
+    expect(middle?.contains(within(sheet()).getByRole('region', { name: 'Last hour' }))).toBe(false)
     expect(fetched.requests).toContain('/api/vltra/host/usage')
 
     fireEvent.click(within(who).getByRole('link', { name: 'Model checking' }))

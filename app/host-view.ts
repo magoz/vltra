@@ -331,11 +331,24 @@ export const stallNote = (host: HostSummary): StallNote | undefined => {
   }
 }
 
-/** A command's red tag, when its tasks wait on memory past the limit: `waits on memory 10%`. */
-export const memoryWaitText = (command: HostCommand): string | undefined =>
-  command.memoryWait >= memoryStallLimit
-    ? `waits on memory ${Math.round(command.memoryWait)}%`
-    : undefined
+/** A command's memory wait past the limit: a small red `10%` in its numbers, said in full on hover. */
+export type MemoryWaitNote = { readonly text: string; readonly title: string }
+
+/** When a command's tasks wait on memory past the limit: `10%`, `waits on memory 10% of the time`. */
+export const memoryWaitNote = (command: HostCommand): MemoryWaitNote | undefined => {
+  if (command.memoryWait < memoryStallLimit) return undefined
+
+  const percent = Math.round(command.memoryWait)
+
+  return { text: `${percent}%`, title: `waits on memory ${percent}% of the time` }
+}
+
+/** A command worth a row: the rest (a `grep`, a `tail`) only counts in its group's totals. */
+export const isNoticeableCommand = (command: HostCommand): boolean =>
+  command.cores >= 0.05 || command.memory >= gibibyte / 10 || memoryWaitNote(command) !== undefined
+
+/** A group using next to no CPU (under a twentieth of a core): it folds into the `Idle` line. */
+export const isIdleGroup = (group: HostGroup): boolean => group.cores < 0.05
 
 /** Where a command runs, under it: its branch, else its folder. */
 export const commandPlace = (command: HostCommand): string | undefined =>
@@ -359,23 +372,66 @@ export const groupTitle = (group: HostGroup): string => {
 
 const count = (value: number, one: string, many: string) => `${value} ${value === 1 ? one : many}`
 
-/** Under a group's title: `o-o · 3 sessions working · 2 commands` (`no session` for a place's). */
-export const groupMeta = (group: HostGroup): string =>
-  [
+/**
+ * Under a group's title: `o-o · 3 sessions working · 4 commands (1 small)` (`no session` for a
+ * place's); the small ones (`isNoticeableCommand`) get no row of their own.
+ */
+export const groupMeta = (group: HostGroup): string => {
+  const commands = count(
+    group.commands.reduce((sum, item) => sum + item.instances, 0),
+    'command',
+    'commands'
+  )
+
+  const small = group.commands.filter(command => !isNoticeableCommand(command)).length
+
+  return [
     group.session === undefined ? undefined : group.repo,
     group.session === undefined
       ? 'no session'
       : group.working > 0
         ? `${count(group.working, 'session', 'sessions')} working`
         : 'not working',
-    count(
-      group.commands.reduce((sum, item) => sum + item.instances, 0),
-      'command',
-      'commands'
-    )
+    small > 0 ? `${commands} (${small} small)` : commands
   ]
     .filter(part => part !== undefined)
     .join(' · ')
+}
+
+/** The last part of a path: `/home/me/dev/repos/invest` → `invest`. */
+const baseName = (directory: string): string =>
+  directory.split('/').findLast(part => part !== '') ?? directory
+
+/**
+ * An idle group in the `Idle` line: its repo (else its folder's name), its heaviest command (`+2`
+ * more) and its memory: `invest pnpm dev +1 2.0 GB`, `scratch 85 MB`.
+ */
+export const idleText = (group: HostGroup): string => {
+  const [first, ...others] = group.commands
+
+  return [
+    group.repo ?? (group.directory === undefined ? groupTitle(group) : baseName(group.directory)),
+    first === undefined ? undefined : commandName(first),
+    others.length > 0 ? `+${others.length}` : undefined,
+    memoryText(group.memory)
+  ]
+    .filter(part => part !== undefined)
+    .join(' ')
+}
+
+/** The `Idle` line's hover: each idle group in full, `Investor portal: pnpm dev ×2, 2.0 GB`. */
+export const idleTitle = (groups: ReadonlyArray<HostGroup>): string =>
+  groups
+    .map(group =>
+      [
+        `${groupTitle(group)}:`,
+        group.commands.length === 0 ? undefined : `${group.commands.map(commandName).join(', ')},`,
+        memoryText(group.memory)
+      ]
+        .filter(part => part !== undefined)
+        .join(' ')
+    )
+    .join('\n')
 
 /** `OpenCode 1.9 GB · Vltra 1.1 GB · 7 test databases 6.7 GB (idle, warm on purpose) · 31 others 2.1 GB`. */
 export const servicesText = (services: HostServices): string =>
