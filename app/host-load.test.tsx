@@ -185,7 +185,7 @@ describe('host load (desktop header)', () => {
       )
     )
 
-    expect(templates).toEqual(new Set(['grid-cols-[minmax(0,1fr)_2.5rem_3.25rem_2rem]']))
+    expect(templates).toEqual(new Set(['grid-cols-[minmax(0,1fr)_2.5rem_2rem_2rem]']))
 
     const lost = within(who).getByRole('listitem', { name: 'Lost send ack (agent)' })
 

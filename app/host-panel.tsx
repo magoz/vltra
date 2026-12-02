@@ -206,7 +206,7 @@ function Tag({ children }: { readonly children: ReactNode }) {
  * takes what is left, a command row's indent inside it), cores, GB, age. Fixed
  * widths, the figures right-aligned in tabular numbers; the header row names them once.
  */
-const columns = 'grid grid-cols-[minmax(0,1fr)_2.5rem_3.25rem_2rem] items-baseline gap-x-1.5'
+const columns = 'grid grid-cols-[minmax(0,1fr)_2.5rem_2rem_2rem] items-baseline gap-x-1.5'
 
 const figureCell = 'text-right whitespace-nowrap tabular-nums'
 
