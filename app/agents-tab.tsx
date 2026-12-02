@@ -274,7 +274,9 @@ function Agents() {
             aria-label="Session"
             className={cn(
               'bg-background flex min-h-0 min-w-0 flex-1 flex-col',
-              selected === undefined ? 'max-lg:hidden' : 'max-lg:fixed max-lg:inset-0 max-lg:z-30'
+              selected === undefined
+                ? 'max-lg:hidden'
+                : 'max-lg:fixed max-lg:inset-0 max-lg:z-30 max-lg:pb-[env(safe-area-inset-bottom)]'
             )}
           >
             {selected === undefined ? (

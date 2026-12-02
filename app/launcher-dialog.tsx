@@ -513,7 +513,7 @@ export function LauncherDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-label="Launcher"
-        className="max-lg:inset-0 lg:top-[12vh] lg:left-1/2 lg:max-h-[70vh] lg:w-[40rem] lg:-translate-x-1/2"
+        className="max-lg:inset-0 max-lg:pb-[env(safe-area-inset-bottom)] lg:top-[12vh] lg:left-1/2 lg:max-h-[70vh] lg:w-[40rem] lg:-translate-x-1/2"
       >
         {step.step === 'new' && entry !== undefined ? (
           <NewStep

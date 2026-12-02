@@ -8,8 +8,15 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: 'Vltra', statusBarStyle: 'default' }
 }
 
+/**
+ * `viewportFit: 'cover'`: on Android (Chrome 135+) the page draws under the gesture navigation
+ * bar instead of Chrome painting it its own colour (white under the dark app, Chromium issue
+ * 40759522); the phone's tab bar, the open session and the launcher pad themselves with
+ * `env(safe-area-inset-bottom)`.
+ */
 export const viewport: Viewport = {
   colorScheme: 'light dark',
+  viewportFit: 'cover',
   interactiveWidget: 'resizes-content',
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#fcfcfc' },

@@ -404,7 +404,7 @@ export function SessionSplit() {
   return (
     <section
       aria-label="Session"
-      className="bg-background flex min-h-0 min-w-0 flex-col max-lg:fixed max-lg:inset-0 max-lg:z-30 lg:w-[min(52rem,42vw)] lg:shrink-0 lg:border-l"
+      className="bg-background flex min-h-0 min-w-0 flex-col max-lg:fixed max-lg:inset-0 max-lg:z-30 max-lg:pb-[env(safe-area-inset-bottom)] lg:w-[min(52rem,42vw)] lg:shrink-0 lg:border-l"
     >
       <SessionPanel
         sessionID={selected}

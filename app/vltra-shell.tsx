@@ -217,7 +217,9 @@ export function VltraShell({
                 onShortcuts={() => setShortcutsOpen(true)}
               />
               <ConnectionLine stream={stream} connection={live.connection} />
-              <main className="flex min-h-0 flex-1 flex-col max-lg:pb-14">{children}</main>
+              <main className="flex min-h-0 flex-1 flex-col max-lg:pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
+                {children}
+              </main>
               <BottomTabs screen={screen} onNew={() => openLauncher()} />
               <LauncherDialog
                 open={launcherOpen}
