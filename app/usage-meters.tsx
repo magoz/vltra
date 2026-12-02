@@ -112,17 +112,20 @@ function PoolMeter({ pool, now }: { readonly pool: UsagePool; readonly now: numb
 
 /**
  * One window of an account in the usage sheet: account, window, ten cells, % left, reset. A
- * logged-out account's last reading is dimmed.
+ * logged-out account's last reading is dimmed. In a pool of one account (`named` false), whose
+ * name the pool's header already gives, the window alone starts the row.
  */
 function WindowRow({
   account,
   window,
   loggedOut,
+  named,
   now
 }: {
   readonly account: string
   readonly window: UsageWindow
   readonly loggedOut: boolean
+  readonly named: boolean
   readonly now: number
 }) {
   const low = isLowWindow(window)
@@ -131,10 +134,15 @@ function WindowRow({
     <li
       data-logged-out={loggedOut}
       title={loggedOut ? `${account} is logged out` : account}
-      className="grid grid-cols-[76px_52px_1fr_40px_26px] items-center gap-2 py-[7px] text-[11.5px] leading-none data-[logged-out=true]:opacity-40"
+      className={cn(
+        'grid items-center gap-2 py-[7px] text-[11.5px] leading-none data-[logged-out=true]:opacity-40',
+        named ? 'grid-cols-[76px_52px_1fr_40px_26px]' : 'grid-cols-[136px_1fr_40px_26px]'
+      )}
     >
-      <span className="truncate">{shortAccount(account)}</span>
-      <span className="text-muted-foreground truncate">{window.label.toLowerCase()}</span>
+      {named ? <span className="truncate">{shortAccount(account)}</span> : null}
+      <span className={cn('truncate', named && 'text-muted-foreground')}>
+        {window.label.toLowerCase()}
+      </span>
       <Cells
         filled={filledCells(window.left, 100, 10)}
         total={10}
@@ -206,6 +214,7 @@ function PoolDetail({ pool, now }: { readonly pool: UsagePool; readonly now: num
               account={account}
               window={window}
               loggedOut={out}
+              named={count > 1}
               now={now}
             />
           ))
