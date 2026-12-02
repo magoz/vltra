@@ -61,10 +61,9 @@ import type {
 import { cn } from '@/lib/utils'
 
 // The host panel (design "B · By session"): CPU and memory as one bar each split by kind, then
-// who uses the machine (each root session's track with a line per command, places without a
-// session, the idle ones on one line), the services, then the last 10 min / 30 min / hour and the
-// leftovers. Only
-// the middle scrolls. The desktop header's hover and the phone's CPU sheet show it; `use-host.ts`
+// who uses the machine in one table of shared columns (each root session's track with a line per
+// command, places without a session, the idle ones, the services), then the last 10 min / 30 min /
+// hour / 24 hours and the leftovers. Only the middle scrolls. The desktop header's hover and the phone's CPU sheet show it; `use-host.ts`
 // reads it.
 
 /** The header's hover shows this many busy groups, then `N more`; the phone's sheet all. */
@@ -203,12 +202,73 @@ function Tag({ children }: { readonly children: ReactNode }) {
   )
 }
 
-/** A command's memory wait in red among its numbers (`10%`), said in full on hover. */
+/**
+ * The middle's columns, shared by every row so the figures line up across groups: the name (it
+ * takes what is left, a command row's indent inside it), cores, the memory wait, GB, age. Fixed
+ * widths, the figures right-aligned in tabular numbers; the header row names them once.
+ */
+const columns = 'grid grid-cols-[minmax(0,1fr)_2.5rem_2rem_3.25rem_2rem] items-baseline gap-x-1.5'
+
+const figureCell = 'text-right whitespace-nowrap tabular-nums'
+
+/** The header row over the middle's columns: `CORES`, nothing over the wait, `GB RAM`, `AGE`. */
+function ColumnHeads() {
+  const head = cn(labelClass, figureCell, '-mr-[0.14em] text-[10px] leading-none tracking-[0.14em]')
+
+  return (
+    <p className={columns}>
+      <span />
+      <span className={head}>Cores</span>
+      <span />
+      <span className={head}>GB RAM</span>
+      <span className={head}>Age</span>
+    </p>
+  )
+}
+
+/** A command's memory wait in red in its column (`10%`), said in full on hover. */
 function WaitFigure({ wait }: { readonly wait: MemoryWaitNote }) {
   return (
-    <abbr title={wait.title} className="text-destructive mr-1.5 font-medium no-underline">
+    <abbr title={wait.title} className="text-destructive font-medium no-underline">
       {wait.text}
     </abbr>
+  )
+}
+
+/**
+ * A row's figures in the middle's columns, without units (the header names them): cores, the
+ * memory wait, GB (the exact figure on hover, `68 MB`), age; a cell stays blank without its figure.
+ * Cores take the row's ink, the rest are muted.
+ */
+function Figures({
+  cores,
+  wait,
+  memory,
+  age
+}: {
+  readonly cores?: number | undefined
+  readonly wait?: MemoryWaitNote | undefined
+  readonly memory?: number | undefined
+  readonly age?: number | undefined
+}) {
+  return (
+    <>
+      <span className={cn(figureCell, 'font-medium')}>
+        {cores === undefined ? null : coresFigure(cores)}
+      </span>
+      <span className={cn(figureCell, 'text-[11px]')}>
+        {wait === undefined ? null : <WaitFigure wait={wait} />}
+      </span>
+      <span
+        title={memory === undefined ? undefined : memoryText(memory)}
+        className={cn(figureCell, 'text-muted-foreground font-normal')}
+      >
+        {memory === undefined ? null : gigabytes(memory)}
+      </span>
+      <span className={cn(figureCell, 'text-muted-foreground font-normal')}>
+        {age === undefined ? null : ageText(age)}
+      </span>
+    </>
   )
 }
 
@@ -245,23 +305,22 @@ function SessionLink({
 }
 
 /**
- * A command under its group, on one line: kind tag, command (and the subagent that ran it), where
- * it runs as a muted suffix (the first to give way), cores, then its memory wait in red, memory
- * and age.
+ * A command under its group: in the name column, indented, its kind tag, the command (and the
+ * subagent that ran it) and where it runs as a muted suffix (the first to give way); then cores,
+ * its memory wait in red, GB and age in their columns.
  */
 function CommandRow({ command }: { readonly command: HostCommand }) {
-  const wait = memoryWaitNote(command)
   const place = commandPlace(command)
   const name = commandName(command)
   const what = command.agent === undefined ? name : `${name} · ${command.agent}`
 
   return (
-    <li className="flex items-baseline gap-x-2 py-px pl-3">
-      <Tag>{kindTag(command)}</Tag>
+    <li className={cn(columns, 'py-px')}>
       <span
         title={place === undefined ? what : `${what}\n${place}`}
-        className="flex min-w-0 flex-1 items-baseline gap-x-1.5"
+        className="flex min-w-0 items-baseline gap-x-2 pl-3"
       >
+        <Tag>{kindTag(command)}</Tag>
         <span className="min-w-0 truncate">
           <code className="text-foreground font-medium">{name}</code>
           {command.agent === undefined ? null : ` · ${command.agent}`}
@@ -270,38 +329,21 @@ function CommandRow({ command }: { readonly command: HostCommand }) {
           <span className="text-muted-foreground min-w-0 flex-1 truncate text-[11px]">{place}</span>
         )}
       </span>
-      <span className="shrink-0 text-right font-medium whitespace-nowrap tabular-nums">
-        {coresFigure(command.cores)}
-        <span className="text-muted-foreground font-normal"> cores</span>
-      </span>
-      <span className="text-muted-foreground shrink-0 text-right whitespace-nowrap tabular-nums">
-        {wait === undefined ? null : <WaitFigure wait={wait} />}
-        {[memoryText(command.memory), command.age === undefined ? undefined : ageText(command.age)]
-          .filter(part => part !== undefined)
-          .join(' · ')}
-      </span>
+      <Figures
+        cores={command.cores}
+        wait={memoryWaitNote(command)}
+        memory={command.memory}
+        age={command.age}
+      />
     </li>
   )
 }
 
-/** Totals right of a group's title: `26.3 cores` and `11.7 GB`. */
-function Totals({ cores, memory }: { readonly cores: number; readonly memory: number }) {
-  return (
-    <>
-      <span className="text-right font-medium whitespace-nowrap tabular-nums">
-        {coresFigure(cores)} cores
-      </span>
-      <span className="text-muted-foreground text-right font-medium whitespace-nowrap tabular-nums">
-        {gigabytes(memory)} GB RAM
-      </span>
-    </>
-  )
-}
-
 /**
- * One group: a root session's track (its title linked) or a place without a session, its totals,
- * `o-o · 3 sessions working · 4 commands (1 small)`, then a line per command. A group of one
- * command says it on its second line instead (`o-o · fix/lost-send-ack · pnpm models:chart 1m`).
+ * One group: a root session's track (its title linked) or a place without a session with its
+ * totals in the columns, `o-o · 3 sessions working · 4 commands (1 small)` under it, then a line
+ * per command. A group of one command says it on its second line instead
+ * (`o-o · fix/lost-send-ack · pnpm models:chart`), its wait and age in their columns.
  */
 function GroupBlock({
   group,
@@ -313,11 +355,10 @@ function GroupBlock({
   const title = groupTitle(group)
   const [only, ...others] = group.commands
   const single = only !== undefined && others.length === 0 && only.instances === 1
-  const wait = only === undefined ? undefined : memoryWaitNote(only)
 
   return (
     <li aria-label={title} className="border-hairline mt-2 border-t pt-1.5">
-      <p className="grid grid-cols-[1fr_auto_auto] gap-x-3 text-[12.5px] leading-[1.3] font-semibold">
+      <p className={cn(columns, 'text-[12.5px] leading-[1.3] font-semibold')}>
         {group.session === undefined ? (
           <span className="truncate">{title}</span>
         ) : (
@@ -325,21 +366,16 @@ function GroupBlock({
             {title}
           </SessionLink>
         )}
-        <Totals cores={group.cores} memory={group.memory} />
+        <Figures cores={group.cores} memory={group.memory} />
       </p>
       {single ? (
-        <p className="text-muted-foreground flex gap-x-2 text-[11px]">
+        <p className={cn(columns, 'text-muted-foreground text-[11px]')}>
           <span className="min-w-0 truncate">
             {`${group.session === undefined ? 'no session' : placeName(only)} · `}
             <code className="text-[10.5px]">{commandName(only)}</code>
             {only.agent === undefined ? '' : ` · ${only.agent}`}
-            {only.age === undefined ? '' : ` ${ageText(only.age)}`}
           </span>
-          {wait === undefined ? null : (
-            <span className="ml-auto shrink-0">
-              <WaitFigure wait={wait} />
-            </span>
-          )}
+          <Figures wait={memoryWaitNote(only)} age={only.age} />
         </p>
       ) : (
         <>
@@ -359,8 +395,8 @@ function GroupBlock({
 }
 
 /**
- * The groups using next to no CPU (`isIdleGroup`), folded into one muted line after the busy ones:
- * `Idle: invest pnpm dev 2.0 GB · chrome 0.1 GB`, a session's part linked; each in full on hover.
+ * The groups using next to no CPU (`isIdleGroup`), muted after the busy ones under `Idle`: a row
+ * each (`invest pnpm dev`, a session's linked), its GB in the column; each in full on hover.
  */
 function IdleLine({
   groups,
@@ -380,9 +416,9 @@ function IdleLine({
           <li
             key={group.session?.id ?? group.directory ?? index}
             title={idleTitle([group])}
-            className="grid grid-cols-[1fr_auto] gap-x-3 pl-3 text-[11px] leading-[1.5]"
+            className={cn(columns, 'text-[11px] leading-[1.5]')}
           >
-            <span className="truncate">
+            <span className="truncate pl-3">
               {group.session === undefined ? (
                 idleText(group)
               ) : (
@@ -391,7 +427,7 @@ function IdleLine({
                 </SessionLink>
               )}
             </span>
-            <span className="text-right tabular-nums">{gigabytes(group.memory)} GB</span>
+            <Figures memory={group.memory} />
           </li>
         ))}
       </ul>
@@ -399,7 +435,7 @@ function IdleLine({
   )
 }
 
-/** OpenCode, Vltra, the idle test databases and the other services: muted, one line. */
+/** OpenCode, Vltra, the idle test databases and the other services: muted, their totals on top. */
 function ServicesBlock({ services }: { readonly services: HostServices }) {
   const totals = servicesTotals(services)
 
@@ -408,24 +444,18 @@ function ServicesBlock({ services }: { readonly services: HostServices }) {
       aria-label="Services"
       className="border-hairline text-muted-foreground mt-2 border-t pt-1.5"
     >
-      <p className="grid grid-cols-[1fr_auto_auto] gap-x-3 text-[12.5px] leading-[1.3] font-semibold">
+      <p className={cn(columns, 'text-[12.5px] leading-[1.3] font-semibold')}>
         <span>Services</span>
-        <Totals cores={totals.cores} memory={totals.memory} />
+        <Figures cores={totals.cores} memory={totals.memory} />
       </p>
       <ul className="mt-0.5">
         {serviceRows(services).map(row => (
-          <li
-            key={row.name}
-            className="grid grid-cols-[1fr_auto_auto] gap-x-3 pl-3 text-[11px] leading-[1.5]"
-          >
-            <span className="truncate">
+          <li key={row.name} className={cn(columns, 'text-[11px] leading-[1.5]')}>
+            <span className="truncate pl-3">
               <span className="text-foreground">{row.name}</span>
               {row.note === undefined ? '' : ` · ${row.note}`}
             </span>
-            <span className="text-right whitespace-nowrap tabular-nums">
-              {coresFigure(row.cores)} cores
-            </span>
-            <span className="text-right tabular-nums">{gigabytes(row.memory)} GB</span>
+            <Figures cores={row.cores} memory={row.memory} />
           </li>
         ))}
       </ul>
@@ -663,30 +693,40 @@ export function HistoryGraph({
 }
 
 /**
- * The middle of the panel, the only part that scrolls (thin, kept from scrolling the page); a
- * hairline marks its top edge once scrolled (the graph's own marks the bottom). It reaches into the
- * panel's right padding (1rem, the tooltip's and the sheet's) so its scrollbar sits at the edge.
+ * The middle of the panel, the only part that scrolls (thin, kept from scrolling the page), under
+ * its column heads (`ColumnHeads`, sticky on top of it; a hairline under them once scrolled). It
+ * reaches into the panel's right padding (1rem, the tooltip's and the sheet's) so its scrollbar
+ * sits at the edge; the heads scroll with the rows so a scrollbar narrows both alike.
  */
-function Middle({ children }: { readonly children: ReactNode }) {
+function Middle({ heads, children }: { readonly heads: boolean; readonly children: ReactNode }) {
   const [scrolled, setScrolled] = useState(false)
 
   return (
-    <div className="relative flex min-h-0 flex-col">
-      <div
-        onScroll={event => setScrolled(event.currentTarget.scrollTop > 0)}
-        className="-mr-4 min-h-0 [scrollbar-width:thin] overflow-y-auto overscroll-contain pr-4"
-      >
-        {children}
-      </div>
-      {scrolled ? <i aria-hidden className="bg-hairline absolute inset-x-0 top-0 h-px" /> : null}
+    <div
+      onScroll={event => setScrolled(event.currentTarget.scrollTop > 0)}
+      className="-mr-4 min-h-0 [scrollbar-width:thin] overflow-y-auto overscroll-contain pr-4"
+    >
+      {heads ? (
+        <div
+          data-scrolled={scrolled}
+          className={cn(
+            'bg-popover sticky top-0 z-10 border-b pt-2.5 pb-1',
+            scrolled ? 'border-hairline' : 'border-transparent'
+          )}
+        >
+          <ColumnHeads />
+        </div>
+      ) : null}
+      {children}
     </div>
   )
 }
 
 /**
  * The panel under the host's name, a column as tall as its parent lets it be: pinned on top the
- * bars; in the middle, scrolling, who uses the machine from `usage` (while it is read, a note):
- * the busy groups (`limit` at most, then `N more`), the idle ones on one line, the services; pinned
+ * bars; in the middle, scrolling, who uses the machine from `usage` (while it is read, a note) in
+ * shared columns under one header row: the busy groups (`limit` at most, then `N more`), the idle
+ * ones, the services; pinned
  * at the foot the graph (its range from `usage` too, once read) and the cleanup line. The parent caps the height (the
  * tooltip at 70vh, the sheet its own) and pads it 1rem on the sides.
  */
@@ -720,7 +760,7 @@ export function HostPanel({
   return (
     <div className={cn('flex min-h-0 flex-col', className)}>
       <UsageBars host={host} usage={read} />
-      <Middle>
+      <Middle heads={read !== undefined}>
         {read === undefined ? (
           <p className="text-muted-foreground border-hairline mt-2 border-t pt-1.5">
             {usage === undefined ? 'Reading…' : 'Unavailable'}

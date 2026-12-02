@@ -18,6 +18,7 @@ import {
   isPartial,
   graphEnd,
   graphStart,
+  gigabytes,
   groupTitle,
   historySlots,
   hostFacts,
@@ -143,6 +144,8 @@ describe('figures', () => {
     expect(spaceText({ used: 28 * gib, total: 62 * gib })).toBe('28 / 62 GB')
     expect(memoryText(4.4 * gib)).toBe('4.4 GB')
     expect(memoryText(85 * 2 ** 20)).toBe('85 MB')
+    // The panel's GB column: one decimal under 10, whole past it; small ones too.
+    expect([68 * 2 ** 20, 2.4 * gib, 12.3 * gib].map(gigabytes)).toEqual(['0.1', '2.4', '12'])
     expect([21.04, 5.33, 1, 0].map(coresFigure)).toEqual(['21', '5.3', '1.0', '0.0'])
     expect([40, 12 * 60, 6 * 3600 + 59, 3 * 86_400].map(ageText)).toEqual([
       '40s',

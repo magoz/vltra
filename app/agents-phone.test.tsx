@@ -505,6 +505,15 @@ describe('host load', () => {
     expect(within(sheet()).getByTitle('waits on memory 10% of the time').className).toContain(
       'text-destructive'
     )
+    // The same columns as the desktop's: one header row, figures without units.
+    expect(within(sheet()).getAllByText('GB RAM')).toHaveLength(1)
+    expect(
+      Array.from(
+        within(who).getByRole('listitem', { name: 'Model checking' }).querySelector('p')
+          ?.children ?? [],
+        cell => cell.textContent
+      )
+    ).toEqual(['Model checking', '26', '', '12', ''])
 
     // Only the middle scrolls: the bars and the graph stay in view.
     const middle = who.parentElement

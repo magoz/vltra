@@ -414,8 +414,8 @@ const baseName = (directory: string): string =>
   directory.split('/').findLast(part => part !== '') ?? directory
 
 /**
- * An idle group in the `Idle` line: its repo (else its folder's name), its heaviest command (`+2`
- * more) and its memory: `invest pnpm dev +1 2.0 GB`, `scratch 85 MB`.
+ * An idle group's row under `Idle` (its GB in the column beside it): its repo (else its folder's
+ * name), its heaviest command and how many more: `invest pnpm dev +1`, `scratch`.
  */
 export const idleText = (group: HostGroup): string => {
   const [first, ...others] = group.commands
@@ -429,7 +429,7 @@ export const idleText = (group: HostGroup): string => {
     .join(' ')
 }
 
-/** The `Idle` line's hover: each idle group in full, `Investor portal: pnpm dev ×2, 2.0 GB`. */
+/** An idle row's hover: each idle group in full, `Investor portal: pnpm dev ×2, 2.0 GB`. */
 export const idleTitle = (groups: ReadonlyArray<HostGroup>): string =>
   groups
     .map(group =>
