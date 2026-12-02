@@ -23,6 +23,7 @@ import { useVltraNav } from '@/app/use-vltra-nav'
 import { useNow } from '@/app/use-now'
 import { useReloadOnDeploy } from '@/app/use-reload-on-deploy'
 import { useSelectedSession } from '@/app/use-selected-session'
+import { PhoneLayoutProvider } from '@/app/use-phone-layout'
 import { SettingsProvider } from '@/app/use-settings'
 import { Toaster } from '@/components/ui/sonner'
 import type { VltraSettings, VltraSnapshot } from '@/lib/data/vltra/types'
@@ -55,6 +56,7 @@ export function VltraDashboard({
   initial,
   settings,
   build,
+  phone,
   children
 }: {
   readonly initial: VltraSnapshot
@@ -62,6 +64,8 @@ export function VltraDashboard({
   readonly settings: VltraSettings
   /** The server build that rendered this page (`useReloadOnDeploy`). */
   readonly build: string
+  /** The server's guess at the phone layout (`isPhoneRequest`), until the browser measures. */
+  readonly phone: boolean
   readonly children: ReactNode
 }) {
   const { live, stream } = useVltraLive(initial)
@@ -73,11 +77,13 @@ export function VltraDashboard({
 
   return (
     <VltraActionsProvider actions={serverActions}>
-      <SettingsProvider initial={settings}>
-        <VltraShell live={live} stream={stream} now={now} selection={selection} nav={nav}>
-          {children}
-        </VltraShell>
-      </SettingsProvider>
+      <PhoneLayoutProvider phone={phone}>
+        <SettingsProvider initial={settings}>
+          <VltraShell live={live} stream={stream} now={now} selection={selection} nav={nav}>
+            {children}
+          </VltraShell>
+        </SettingsProvider>
+      </PhoneLayoutProvider>
       {/* Top right below the desktop header; phones (under 600px) get them across the top. */}
       <Toaster
         position="top-right"

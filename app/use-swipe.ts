@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent, PointerEvent } from 'react'
 
-/** How far (px) a row must travel left to count as a swipe. */
+/** How far (px) a row must travel left or right to count as a swipe. */
 export const swipeDistance = 80
 
 /** Movement (px) before a touch is read as horizontal (swipe) or vertical (scroll). */
@@ -18,11 +18,16 @@ type Gesture = {
 }
 
 /**
- * Swipe left with a finger (touch pointers only) to run `onSwipeLeft`. The row follows the
- * finger and snaps back; the click that ends a swipe is swallowed, so the row link does not open.
- * Pair the handlers with `touch-action: pan-y` so vertical scrolling still works.
+ * Swipe with a finger (touch pointers only): left runs `onSwipeLeft`, right `onSwipeRight`; a
+ * side without its action does not move. The row follows the finger and snaps back; the click
+ * that ends a swipe is swallowed, so the row link does not open. `offset` is where the row is
+ * (negative: left), for the label the swipe reveals. Pair the handlers with
+ * `touch-action: pan-y` so vertical scrolling still works.
  */
-export function useSwipeLeft(onSwipeLeft: (() => void) | undefined) {
+export function useSwipe(
+  onSwipeLeft: (() => void) | undefined,
+  onSwipeRight?: (() => void) | undefined
+) {
   const [offset, setOffset] = useState(0)
   const gesture = useRef<Gesture | undefined>(undefined)
   const swiped = useRef(false)
@@ -32,9 +37,18 @@ export function useSwipeLeft(onSwipeLeft: (() => void) | undefined) {
     setOffset(0)
   }
 
+  /** The finger's travel, held to the sides that have an action. */
+  const travel = (dx: number) =>
+    Math.min(
+      onSwipeRight === undefined ? 0 : Infinity,
+      Math.max(onSwipeLeft === undefined ? 0 : -Infinity, dx)
+    )
+
   const handlers = {
     onPointerDown: (event: PointerEvent) => {
-      if (onSwipeLeft === undefined || event.pointerType !== 'touch') return
+      if (onSwipeLeft === undefined && onSwipeRight === undefined) return
+
+      if (event.pointerType !== 'touch') return
 
       swiped.current = false
       gesture.current = {
@@ -61,18 +75,19 @@ export function useSwipeLeft(onSwipeLeft: (() => void) | undefined) {
       if (current.direction === 'vertical') return
 
       swiped.current = true
-      setOffset(Math.min(0, dx))
+      setOffset(travel(dx))
     },
     onPointerUp: (event: PointerEvent) => {
       const current = gesture.current
 
       if (current === undefined || current.pointerID !== event.pointerId) return
 
-      const done = current.direction === 'horizontal' && event.clientX - current.x <= -swipeDistance
+      const dx = current.direction === 'horizontal' ? travel(event.clientX - current.x) : 0
 
       reset()
 
-      if (done) onSwipeLeft?.()
+      if (dx <= -swipeDistance) onSwipeLeft?.()
+      else if (dx >= swipeDistance) onSwipeRight?.()
     },
     onPointerCancel: reset,
     onClickCapture: (event: MouseEvent) => {

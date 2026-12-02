@@ -1,6 +1,9 @@
 'use client'
 
+import { PlusIcon, SettingsIcon } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { capacityText, isLow, isLowWindow, percentText, usageAccounts } from '@/app/usage-view'
 import { relativeTime } from '@/app/vltra-format'
 import type { VltraScreen } from '@/app/vltra-href'
 import { NavLink } from '@/app/nav-link'
@@ -13,7 +16,6 @@ import type {
   VltraConnection,
   VltraCounts,
   UsagePool,
-  UsageReading,
   UsageSummary,
   UsageWindow
 } from '@/lib/data/vltra/types'
@@ -114,6 +116,32 @@ export function ConnectionLine({
   )
 }
 
+/** How many sessions need me: blocked ones and finished ones not yet done (or snoozed). */
+export const needYouCount = (counts: VltraCounts) => counts.blocked + counts.finished
+
+/** `need you`, or `needs you` for one. */
+export const needYouText = (count: number) => (count === 1 ? 'needs you' : 'need you')
+
+/**
+ * What working sessions are doing beyond running, each only when any: how many only wait, and the
+ * subagents running now (`5 waiting`, `7 subagents`). The desktop brackets them after
+ * `N working`; the phone's state block lists them after it.
+ */
+export const workingDetail = (counts: VltraCounts): ReadonlyArray<string> =>
+  [
+    counts.waiting > 0 ? `${counts.waiting} waiting` : undefined,
+    counts.subagents > 0
+      ? `${counts.subagents} ${counts.subagents === 1 ? 'subagent' : 'subagents'}`
+      : undefined
+  ].filter(part => part !== undefined)
+
+/**
+ * Whether `N working` shows: any working, or (a blocked row's running subagents count too) any
+ * detail, so `0 working (2 subagents)` can show.
+ */
+export const showsWorking = (counts: VltraCounts) =>
+  counts.working > 0 || workingDetail(counts).length > 0
+
 function Separator() {
   return <span className="text-muted-foreground"> · </span>
 }
@@ -124,27 +152,20 @@ function Separator() {
  * part shows only when any, so with nothing going on the line is empty.
  */
 export function CountLine({ counts }: { readonly counts: VltraCounts }) {
-  const needMe = counts.blocked + counts.finished
-
-  const workingDetail = [
-    counts.waiting > 0 ? `${counts.waiting} waiting` : undefined,
-    counts.subagents > 0
-      ? `${counts.subagents} ${counts.subagents === 1 ? 'subagent' : 'subagents'}`
-      : undefined
-  ].filter(part => part !== undefined)
+  const needMe = needYouCount(counts)
+  const detail = workingDetail(counts)
 
   const parts = [
     needMe > 0 ? (
       <span key="need-me" className="text-attention font-semibold whitespace-nowrap">
-        {needMe} {needMe === 1 ? 'needs you' : 'need you'}
+        {needMe} {needYouText(needMe)}
       </span>
     ) : undefined,
-    // A blocked row's running subagents count too, so the bracket can show at 0 working.
-    counts.working > 0 || workingDetail.length > 0 ? (
+    showsWorking(counts) ? (
       <span key="working" className="whitespace-nowrap">
         {counts.working} working
-        {workingDetail.length > 0 ? (
-          <span className="text-muted-foreground"> ({workingDetail.join(', ')})</span>
+        {detail.length > 0 ? (
+          <span className="text-muted-foreground"> ({detail.join(', ')})</span>
         ) : null}
       </span>
     ) : undefined,
@@ -164,21 +185,9 @@ export function CountLine({ counts }: { readonly counts: VltraCounts }) {
   )
 }
 
-/** `45`, `<1`: a percentage without its sign. */
-const percentText = (value: number) => (value > 0 && value < 1 ? '<1' : `${Math.round(value)}`)
-
-/** A pool this low (% of its capacity) is about to stop the agents that use it. */
-const lowUsage = 10
-
-const isLow = (reading: UsageReading) => (reading.left / reading.capacity) * 100 <= lowUsage
-
-/** ` of 200%` for a pool of several accounts; nothing for one, whose capacity is always 100%. */
-const capacityText = (reading: UsageReading) =>
-  reading.capacity > 100 ? ` of ${reading.capacity}%` : ''
-
 /** One window as the `usage` dashboard draws it: label, time to reset and % left, then a bar of what is left. */
 function UsageWindowMeter({ window, now }: { readonly window: UsageWindow; readonly now: number }) {
-  const low = window.left <= lowUsage
+  const low = isLowWindow(window)
 
   return (
     <div>
@@ -217,8 +226,6 @@ function UsageWindowMeter({ window, now }: { readonly window: UsageWindow; reado
  * its last reading dimmed.
  */
 export function UsagePoolDetail({ pool, now }: { readonly pool: UsagePool; readonly now: number }) {
-  const accounts = Array.from(Map.groupBy(pool.windows, window => window.account))
-
   return (
     <div className="flex flex-col gap-4">
       <p className="flex justify-between gap-4">
@@ -230,27 +237,23 @@ export function UsagePoolDetail({ pool, now }: { readonly pool: UsagePool; reado
           {pool.stale ? ' (last reading)' : null}
         </span>
       </p>
-      {accounts.map(([account, windows]) => {
-        const loggedOut = pool.loggedOutAccounts.includes(account)
-
-        return (
-          <section key={account} aria-label={account} className="flex flex-col gap-2.5">
-            <h3 className="flex justify-between gap-4">
-              <span className="truncate">{account}</span>
-              {loggedOut ? (
-                <span className="text-destructive shrink-0">logged out</span>
-              ) : pool.activeAccounts.includes(account) ? (
-                <span className="text-muted-foreground shrink-0">active</span>
-              ) : null}
-            </h3>
-            <div className={cn('flex flex-col gap-2.5', loggedOut && 'opacity-40')}>
-              {windows.map(window => (
-                <UsageWindowMeter key={window.label} window={window} now={now} />
-              ))}
-            </div>
-          </section>
-        )
-      })}
+      {usageAccounts(pool).map(({ account, windows, active, loggedOut }) => (
+        <section key={account} aria-label={account} className="flex flex-col gap-2.5">
+          <h3 className="flex justify-between gap-4">
+            <span className="truncate">{account}</span>
+            {loggedOut ? (
+              <span className="text-destructive shrink-0">logged out</span>
+            ) : active ? (
+              <span className="text-muted-foreground shrink-0">active</span>
+            ) : null}
+          </h3>
+          <div className={cn('flex flex-col gap-2.5', loggedOut && 'opacity-40')}>
+            {windows.map(window => (
+              <UsageWindowMeter key={window.label} window={window} now={now} />
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   )
 }
@@ -311,8 +314,8 @@ export function UsageLine({ usage, now }: { readonly usage: UsageSummary; readon
 type Tab = {
   readonly screen: VltraScreen
   readonly label: string
-  /** The phone's narrow tab bar shows this mark instead (the label stays for screen readers). */
-  readonly mark?: string
+  /** The phone's narrow tab bar draws this icon instead (the label stays for screen readers). */
+  readonly icon?: LucideIcon
 }
 
 /**
@@ -323,8 +326,7 @@ const tabs: ReadonlyArray<Tab> = [
   { screen: 'agents', label: 'Agents' },
   { screen: 'projects', label: 'Projects' },
   { screen: 'stats', label: 'Stats' },
-  // U+FE0E keeps the gear a text glyph (iOS draws a bare U+2699 as an emoji).
-  { screen: 'settings', label: 'Settings', mark: '\u2699\uFE0E' }
+  { screen: 'settings', label: 'Settings', icon: SettingsIcon }
 ]
 
 /** Agents | Projects | Stats | Settings: header tabs on desktop. */
@@ -346,14 +348,19 @@ function HeaderTabs({ screen }: { readonly screen: VltraScreen }) {
 }
 
 /**
- * Agents | Projects | Stats | ⚙ | +: the phone's bottom tab bar (no header there;
- * `ConnectionLine` shows only while reconnecting); + opens the launcher, full screen.
+ * Agents | Projects | Stats | gear | +: the phone's bottom tab bar (no header there;
+ * `ConnectionLine` shows only while reconnecting), 56px over the safe area: the tab showing in
+ * ink, semibold, under a 2px rule; Agents followed by how many sessions need you, in green, when
+ * any; Settings a drawn gear; + (in green) opens the launcher, full screen.
  */
 export function BottomTabs({
   screen,
+  needYou = 0,
   onNew
 }: {
   readonly screen: VltraScreen
+  /** The needs-you count (`needYouCount`), unfiltered like the desktop's count line. */
+  readonly needYou?: number
   readonly onNew?: () => void
 }) {
   return (
@@ -367,18 +374,28 @@ export function BottomTabs({
           screen={tab.screen}
           current={tab.screen === screen}
           className={cn(
-            'text-muted-foreground aria-[current=page]:border-t-foreground aria-[current=page]:text-foreground focus-visible:ring-ring/50 -mt-px flex h-12 items-center justify-center border-t-2 border-t-transparent outline-none focus-visible:ring-[3px] focus-visible:ring-inset',
-            tab.mark === undefined ? 'flex-1' : 'w-12 text-base'
+            'text-muted-foreground aria-[current=page]:border-t-foreground aria-[current=page]:text-foreground focus-visible:ring-ring/50 -mt-px flex h-14 items-center justify-center gap-1.5 border-t-2 border-t-transparent text-[13px] outline-none focus-visible:ring-[3px] focus-visible:ring-inset aria-[current=page]:font-semibold',
+            tab.icon === undefined ? 'flex-1' : 'w-13'
           )}
         >
-          {tab.mark === undefined ? (
+          {tab.icon === undefined ? (
             tab.label
           ) : (
             <>
-              <span aria-hidden="true">{tab.mark}</span>
+              <tab.icon aria-hidden="true" className="size-4.5" strokeWidth={1.6} />
               <span className="sr-only">{tab.label}</span>
             </>
           )}
+          {/* Hidden from the tab's name (still "Agents"); Agents' state block says it in words. */}
+          {tab.screen === 'agents' && needYou > 0 ? (
+            <span
+              aria-hidden="true"
+              data-count
+              className="text-attention text-[11px] font-semibold tabular-nums"
+            >
+              {needYou}
+            </span>
+          ) : null}
         </NavLink>
       ))}
       {onNew === undefined ? null : (
@@ -386,9 +403,9 @@ export function BottomTabs({
           type="button"
           aria-label="New (launcher)"
           onClick={onNew}
-          className="text-attention focus-visible:ring-ring/50 flex h-12 w-16 items-center justify-center border-l text-lg outline-none focus-visible:ring-[3px] focus-visible:ring-inset"
+          className="text-attention focus-visible:ring-ring/50 flex h-14 w-15 items-center justify-center border-l outline-none focus-visible:ring-[3px] focus-visible:ring-inset"
         >
-          +
+          <PlusIcon aria-hidden="true" className="size-4.5" strokeWidth={1.6} />
         </button>
       )}
     </nav>

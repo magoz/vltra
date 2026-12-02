@@ -30,7 +30,8 @@ const allProjects: ProjectOption = { id: null, name: 'All projects' }
  * The Agents and Stats tabs' project filter (`?project=`): a searchable select (`/` opens it,
  * type to narrow the projects). `labelled` (Stats): `Project` before it and, while filtered, a
  * chip with ×. `bare` (Agents' sidebar): a funnel inside the select, which takes the width, so it
- * reads as a filter and not as a noun its neighbours could borrow.
+ * reads as a filter and not as a noun its neighbours could borrow. `compact` (the phone's Agents
+ * header): the same funnel and name in a 40px box only as wide as its name.
  */
 export function ProjectFilter({
   filterRef,
@@ -38,7 +39,7 @@ export function ProjectFilter({
   className
 }: {
   readonly filterRef: Ref<ProjectFilterHandle>
-  readonly variant?: 'labelled' | 'bare'
+  readonly variant?: 'labelled' | 'bare' | 'compact'
   readonly className?: string
 }) {
   const { view, nav } = useVltra()
@@ -56,7 +57,7 @@ export function ProjectFilter({
 
   const items = useMemo(() => [allProjects, ...options], [options])
   const current = options.find(project => project.id === nav.project)
-  const bare = variant === 'bare'
+  const bare = variant !== 'labelled'
 
   return (
     <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-2', className)}>
@@ -71,9 +72,22 @@ export function ProjectFilter({
         autoHighlight
       >
         {bare ? (
-          <ComboboxTrigger aria-label="Project filter" className="w-full">
+          <ComboboxTrigger
+            aria-label="Project filter"
+            className={
+              variant === 'compact'
+                ? 'h-10 max-w-[60vw] rounded-md pr-2.5 pl-3 text-[13px] md:h-10 md:pl-3 md:text-[13px]'
+                : 'w-full'
+            }
+          >
             <span className="flex min-w-0 items-center gap-1.5">
-              <FunnelIcon aria-hidden="true" className="text-muted-foreground size-3 shrink-0" />
+              <FunnelIcon
+                aria-hidden="true"
+                className={cn(
+                  'text-muted-foreground shrink-0',
+                  variant === 'compact' ? 'size-[15px]' : 'size-3'
+                )}
+              />
               <span className="min-w-0 truncate">
                 <ComboboxValue />
               </span>

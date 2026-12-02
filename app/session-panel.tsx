@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
+import { ChatBar } from '@/app/chat-bar'
 import { autoFocusComposer, focusComposer } from '@/app/chat-composer'
 import { useChatFrame } from '@/app/chat-keys'
 import { scrollChat, scrollChatToEnd } from '@/app/chat-scroll'
@@ -18,6 +19,7 @@ import { SnoozeButton } from '@/app/snooze-dialog'
 import { StateMarker } from '@/app/state-marker'
 import { useHandled } from '@/app/use-handled'
 import { useKeys } from '@/app/use-keys'
+import { usePhoneLayout } from '@/app/use-phone-layout'
 import { PrBadge } from '@/app/worktree-badges'
 import { Button } from '@/components/ui/button'
 import { boardRow } from '@/lib/data/vltra/board'
@@ -326,8 +328,9 @@ type SessionPanelProps = {
 }
 
 /**
- * A session's panel: OpenCode's chat (its web UI in an iframe) under one slim toolbar (phone back
- * button, state, title and where it runs, Handled or Reopen, open in the terminal or a new tab, close). Messages,
+ * A session's panel: OpenCode's chat (its web UI in an iframe) under one slim toolbar (state,
+ * title and where it runs, Handled or Reopen, open in the terminal or a new tab, close; on the
+ * phone the taller `ChatBar`: back, title over state and place, Done, a menu). Messages,
  * asks, follow-ups and Stop all happen in the chat. It fills its container: the split beside the
  * Projects and Stats (`SessionSplit`), or Agents' pane (full screen on the phone either way).
  * Callers keep it mounted across sessions (no `key`), so a new session moves the one chat frame
@@ -336,6 +339,7 @@ type SessionPanelProps = {
 export function SessionPanel({ sessionID, item, onClose }: SessionPanelProps) {
   const row = item?.row
   const title = row === undefined ? sessionID : sessionTitle(row)
+  const phone = usePhoneLayout()
 
   useMarkViewed(sessionID, row)
   useDoneKey(row)
@@ -343,40 +347,44 @@ export function SessionPanel({ sessionID, item, onClose }: SessionPanelProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="bg-background flex h-10 shrink-0 items-center justify-between gap-2 border-b pr-2">
-        <div className="flex min-w-0 items-center gap-2 lg:pl-4">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Back to Vltra"
-            className="ml-1 lg:hidden"
-            onClick={onClose}
-          >
-            ‹
-          </Button>
-          {row === undefined ? null : (
-            <StateMarker
-              state={row.state}
-              failed={row.outcome === 'failed'}
-              waiting={isWaiting(row)}
-            />
-          )}
-          <h2 className="min-w-0 truncate font-semibold">{title}</h2>
-          {item === undefined ? null : <Location item={item} />}
+      {phone ? (
+        <ChatBar title={title} item={item} onClose={onClose} />
+      ) : (
+        <div className="bg-background flex h-10 shrink-0 items-center justify-between gap-2 border-b pr-2">
+          <div className="flex min-w-0 items-center gap-2 lg:pl-4">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Back to Vltra"
+              className="ml-1 lg:hidden"
+              onClick={onClose}
+            >
+              ‹
+            </Button>
+            {row === undefined ? null : (
+              <StateMarker
+                state={row.state}
+                failed={row.outcome === 'failed'}
+                waiting={isWaiting(row)}
+              />
+            )}
+            <h2 className="min-w-0 truncate font-semibold">{title}</h2>
+            {item === undefined ? null : <Location item={item} />}
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            {row === undefined ? null : <ToolbarActions row={row} />}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Close panel"
+              className="max-lg:hidden"
+              onClick={onClose}
+            >
+              ×
+            </Button>
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {row === undefined ? null : <ToolbarActions row={row} />}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Close panel"
-            className="max-lg:hidden"
-            onClick={onClose}
-          >
-            ×
-          </Button>
-        </div>
-      </div>
+      )}
       {row === undefined ? (
         <p className="text-muted-foreground p-4">
           This session is not listed in Vltra, so Vltra has no OpenCode link for it.

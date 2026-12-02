@@ -1,9 +1,10 @@
 import { isWithin } from '@/lib/data/vltra/checkouts'
 import { worktreeName } from '@/lib/data/vltra/palette'
-import { canMarkDone, compareStates, isSnoozed, isStuck } from '@/lib/data/vltra/state'
+import { canMarkDone, compareStates, countRows, isSnoozed, isStuck } from '@/lib/data/vltra/state'
 import type {
   VltraChange,
   VltraConnection,
+  VltraCounts,
   VltraRow,
   VltraSnapshot,
   VltraState,
@@ -221,6 +222,20 @@ const allRows = (live: LiveVltra) => Array.from(live.rows.values(), row => board
 
 const projectRows = (live: LiveVltra, project: string | undefined) =>
   allRows(live).filter(item => project === undefined || projectKey(live, item.row) === project)
+
+/**
+ * The header's counts (`countRows`) over the sessions of `project` (a `projectKey`), or all: the
+ * phone's state block on Agents, which says what the filtered list under it holds.
+ */
+export const projectCounts = (
+  live: LiveVltra,
+  now: number,
+  project: string | undefined
+): VltraCounts =>
+  countRows(
+    projectRows(live, project).map(item => item.row),
+    now
+  )
 
 /** The sessions that need me: the Agents tab's list. */
 export type NeedsMe = {

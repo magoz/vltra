@@ -9,7 +9,7 @@ import { useLeaderKeys } from '@/app/leader-keys'
 import { useVltraActions } from '@/app/vltra-actions'
 import { VltraProvider } from '@/app/vltra-context'
 import type { VltraNav, SessionSelection } from '@/app/vltra-context'
-import { BottomTabs, ConnectionLine, VltraHeader } from '@/app/vltra-header'
+import { BottomTabs, ConnectionLine, needYouCount, VltraHeader } from '@/app/vltra-header'
 import { LauncherProvider } from '@/app/launcher-context'
 import type { Launcher, LauncherRequest } from '@/app/launcher-context'
 import { LauncherDialog } from '@/app/launcher-dialog'
@@ -21,7 +21,7 @@ import { useKeys } from '@/app/use-keys'
 import { useKeymap } from '@/app/use-settings'
 import { useLauncherList } from '@/app/use-launcher-list'
 import { useOpenFromNotification, usePushRefresh } from '@/app/use-push'
-import { useUsage } from '@/app/use-usage'
+import { UsageContext, useUsage } from '@/app/use-usage'
 import { needsYouList, withOverrides } from '@/lib/data/vltra/board'
 import type { LiveVltra } from '@/lib/data/vltra/board'
 import { countRows } from '@/lib/data/vltra/state'
@@ -205,38 +205,44 @@ export function VltraShell({
       <LauncherProvider launcher={launcher}>
         <HandledProvider flow={flow}>
           <SnoozeProvider>
-            <div className="flex min-h-dvh flex-col font-mono text-sm lg:h-dvh">
-              <VltraHeader
-                screen={screen}
-                counts={counts}
-                stream={stream}
-                connection={live.connection}
-                usage={usage}
-                now={now}
-                onNew={() => openLauncher()}
-                onShortcuts={() => setShortcutsOpen(true)}
-              />
-              <ConnectionLine stream={stream} connection={live.connection} />
-              <main className="flex min-h-0 flex-1 flex-col max-lg:pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
-                {children}
-              </main>
-              <BottomTabs screen={screen} onNew={() => openLauncher()} />
-              <LauncherDialog
-                open={launcherOpen}
-                request={request}
-                list={launcherList.list}
-                onOpenChange={setLauncherOpen}
-                onLaunched={(id, branch) => {
-                  awaitLaunch(id)
-                  toast(`Provisioning ${branch}…`)
-                }}
-              />
-              <ShortcutsDialog
-                screen={screen}
-                open={shortcutsOpen}
-                onOpenChange={setShortcutsOpen}
-              />
-            </div>
+            <UsageContext value={usage}>
+              <div className="flex min-h-dvh flex-col font-mono text-sm lg:h-dvh">
+                <VltraHeader
+                  screen={screen}
+                  counts={counts}
+                  stream={stream}
+                  connection={live.connection}
+                  usage={usage}
+                  now={now}
+                  onNew={() => openLauncher()}
+                  onShortcuts={() => setShortcutsOpen(true)}
+                />
+                <ConnectionLine stream={stream} connection={live.connection} />
+                <main className="flex min-h-0 flex-1 flex-col max-lg:pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
+                  {children}
+                </main>
+                <BottomTabs
+                  screen={screen}
+                  needYou={needYouCount(counts)}
+                  onNew={() => openLauncher()}
+                />
+                <LauncherDialog
+                  open={launcherOpen}
+                  request={request}
+                  list={launcherList.list}
+                  onOpenChange={setLauncherOpen}
+                  onLaunched={(id, branch) => {
+                    awaitLaunch(id)
+                    toast(`Provisioning ${branch}…`)
+                  }}
+                />
+                <ShortcutsDialog
+                  screen={screen}
+                  open={shortcutsOpen}
+                  onOpenChange={setShortcutsOpen}
+                />
+              </div>
+            </UsageContext>
           </SnoozeProvider>
         </HandledProvider>
       </LauncherProvider>

@@ -1,6 +1,8 @@
 import { Effect } from 'effect'
+import { headers } from 'next/headers'
 import { connection } from 'next/server'
 import type { ReactNode } from 'react'
+import { isPhoneRequest } from '@/app/phone-request'
 import { VltraDashboard } from '@/app/vltra-dashboard'
 import { loadSettings } from '@/lib/data/vltra/settings'
 import { VltraStore } from '@/lib/data/vltra/store'
@@ -11,7 +13,8 @@ import { runVltra } from '@/lib/runtime/vltra-runtime'
  * Request-fresh seed for the live dashboard: the watcher's current snapshot, rendered on the
  * server around the current page, then kept live in the browser from `GET /api/vltra/events`;
  * the user's settings (shortcuts, wake time), so the first keys are already theirs; `build` lets
- * the page notice a deploy.
+ * the page notice a deploy; `phone`, the request's guess at the phone layout, so a phone renders
+ * its own from the first paint (`use-phone-layout.tsx`).
  */
 export async function VltraLive({ children }: { readonly children: ReactNode }) {
   await connection()
@@ -24,7 +27,12 @@ export async function VltraLive({ children }: { readonly children: ReactNode }) 
   )
 
   return (
-    <VltraDashboard initial={snapshot} settings={settings} build={await buildId()}>
+    <VltraDashboard
+      initial={snapshot}
+      settings={settings}
+      build={await buildId()}
+      phone={isPhoneRequest(await headers())}
+    >
       {children}
     </VltraDashboard>
   )

@@ -105,7 +105,7 @@ the snapshot already reads, so nothing needs invalidation yet.
 ## Stage 2: no `'use cache'`; finished-run summaries in an Effect `Cache`
 
 Vltra's only slow-changing OpenCode read is a finished run's answer excerpt and change totals
-(`GET /api/vltra/sessions/:id/summary`, for the terminal plugin's page; the web shows none). It
+(`GET /api/vltra/sessions/:id/summary`, for the terminal plugin's page and the phone's needs-you cards). It
 lives in `SessionSummaries` (`lib/data/vltra/session-detail.ts`), an Effect `Cache` in the runtime
 keyed by `(sessionID, idle)`:
 

@@ -43,6 +43,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Page / API routes / actions      | `app/`                                                           | `(vltra)/` one page, `api/vltra`, `*-action.ts`            |
 | Plugin mutation routes (JSON)    | `app/api/vltra/mutations.ts`, `json-request.ts`                  | handled, reopen, launches, dismiss, checkouts/open         |
 | Dashboard UI                     | `app/vltra-shell.tsx` and siblings                               | Layout's live tree (`vltra-live.tsx`); see below           |
+| Phone UI (below `lg`)            | `app/use-phone-layout.tsx`, `agents-phone.tsx`, `chat-bar.tsx`   | One tree per layout; sheets in `components/ui/sheet.tsx`   |
 | Launcher UI                      | `app/launcher-dialog.tsx`, `pending-launches.tsx`                | Palette, launches, `retire-worktree.tsx`                   |
 | Agents / Projects                | `app/agents-tab.tsx`, `agents-sections.tsx`, `projects-grid.tsx` | Rows: `agent-card.tsx`, `session-row.tsx`                  |
 | Agents / Projects projections    | `lib/data/vltra/board.ts`                                        | Pure: live rows, needs-me list, sections, cards, filter    |
@@ -107,21 +108,42 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 - `VltraDashboard` wires server actions, the clock and the URL (`use-vltra-nav.ts`: the tab and
   the filter, Stats' range; `use-selected-session.ts`: `?session=`; `vltra-href.ts` builds every
   URL) around `VltraShell` (`vltra-shell.tsx`): the tabs `Agents | Projects | Stats | Settings`
-  (`vltra-header.tsx`; on the phone Settings is a `⚙`), in
+  (`vltra-header.tsx`; on the phone Settings is a drawn gear, lucide's), in
   the desktop header (the `vltra` wordmark first, `components/brand/logo.tsx`, as the title, in
   ink; then the tabs; the count line `N need you · N working (N waiting, N subagents) · N stuck`, centred, every part only when any (empty with nothing going on; `subagents`: running now, any depth); on the right the usage
-  line, New, `?` and the connection) or the phone's bottom tab bar (`BottomTabs`, with `+`; no header there, only
+  line, New, `?` and the connection) or the phone's bottom tab bar (`BottomTabs`, 56px plus the
+  safe area, which `main`'s bottom padding matches: 13px labels, the tab showing semibold in ink
+  under a 2px rule, Agents followed by the needs-you count in green (unfiltered, like the count
+  line; `aria-hidden`, so the tab stays named Agents), the gear, then `+` in green behind a
+  hairline; no header there, only
   `ConnectionLine`: a slim `reconnecting…` line on top once a reconnect lasts 3s, the wait starting
   over when the page shows again), and each tab shows the open session itself (Agents' pane,
   Projects' and Stats' split). Every tab reads `useVltra()` (`vltra-context.tsx`: live vltra with
   overrides, clock, selection, nav). Tab links are `nav-link.tsx` (plain links; a plain click goes through
   `nav.show`).
+- Phone or desktop (`use-phone-layout.tsx`, `usePhoneLayout`: `(max-width: 1023.98px)`, Tailwind's
+  `lg`): the phone's Agents home, chat bar and sheets are their own components, so the client
+  renders one tree, not both behind `lg:hidden` (jsdom applies no media queries, so both would
+  mount, rows and listeners twice). `vltra-live.tsx` seeds it with the request's guess
+  (`phone-request.ts`: `Sec-CH-UA-Mobile: ?1`, else `Mobi` in the user agent), so a phone's first
+  paint and hydration already have the phone layout; the media query takes over after. Without
+  `matchMedia` (jsdom, unless a test stubs it: `app/testing/phone.ts`, `stubPhone`) it is the
+  desktop. Small differences stay CSS (`max-lg:` / `lg:`), and the desktop tree keeps its own
+  `max-lg:` fallbacks.
 - Usage line (desktop header, right side, `UsageLine`; under 84rem it leaves, so the centred count line keeps room): the subscription quotas from the `usage` dashboard
   ([magoz/usage](https://github.com/magoz/usage), `GET /api/usage` on loopback; `lib/services/usage/`, projected by `usage.ts` into
   `GET /api/vltra/usage`, polled by `use-usage.ts` every minute while the page shows):
   `Claude 106% 2d · Codex 184% 4d · Go 32% 5d`, each the % left of the longest window
   (weekly, Go's monthly, as `usage` shows it; model-scoped weekly limits excluded; a pool's accounts summed, 100% each), red at 10% of the pool or less,
-  then the time to that window's first reset; hovering a pool shows its accounts' windows as `usage`-style bars (`UsagePoolDetail`, in `components/ui/tooltip.tsx`), the account the proxy routes to first, marked `active` (`usage`'s `routing`, from the proxy's sticky-fill-first pins; none when unknown). An account whose login expired (`usage`'s `login: "logged-out"`) counts in no figure: the line adds a red `(1 logged out)` and the details list it last, marked `logged out`, its last reading dimmed. Hidden until it loads; a failed load keeps the last.
+  then the time to that window's first reset; hovering a pool shows its accounts' windows as `usage`-style bars (`UsagePoolDetail`, in `components/ui/tooltip.tsx`), the account the proxy routes to first, marked `active` (`usage`'s `routing`, from the proxy's sticky-fill-first pins; none when unknown). An account whose login expired (`usage`'s `login: "logged-out"`) counts in no figure: the line adds a red `(1 logged out)` and the details list it last, marked `logged out`, its last reading dimmed. Hidden until it loads; a failed load keeps the last. The shell polls once
+  and shares it (`UsageContext`, `useUsageSummary`). On the phone it sits on Agents under the
+  state (`usage-meters.tsx`, `UsageMeters`): one bordered box, a column per pool (tracked
+  uppercase name, `161%` and `2d`, ten square cells filled by `left / capacity`, whole cells only,
+  red when low); a tap opens a bottom sheet, `Usage left`: per pool the total (`/ 400%` with more
+  than one account), the account count (or the one's name) and first reset, twenty cells, then a
+  row per account window (the email's local part, window, ten cells, %, reset; 10% or less red;
+  logged-out accounts last, dimmed, and named in red under them). Formatting is shared with the
+  desktop in `usage-view.ts` (`percentText`, `isLow`, `filledCells`, `usageAccounts`).
 - Every move is a history write that Next syncs into `useSearchParams` (no router navigation, no
   fetch, no remount): `nav.show` pushes an entry (Back returns), `setProject` replaces it,
   `openSession` (the launcher) pushes Agents with the session. `moveTo` in `vltra-href.ts` decides
@@ -161,9 +183,26 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   `HandledProvider`, so the next opens); DESIGN.md "Snooze". The sidebar marks the open session
   (tint and left edge); `j`/`k` open the next or previous session through the rows, the docked
   headers and the open section's rows; on a header they leave a cursor (outline) instead, which
-  any change of the open session spends (`Cursor.under`), and `Enter` folds it. Phone: the list full
-  width, its sections after it; a session opens full screen (the pane becomes `fixed inset-0`),
-  its back button returns to the list.
+  any change of the open session spends (`Cursor.under`), and `Enter` folds it. Phone
+  (`agents-phone.tsx`, `AgentsPhone`, instead of the sidebar; one scrolling page): a 48px row
+  with the wordmark (14px, ink) and the project filter (`variant="compact"`: 40px, funnel and
+  name); the state (`StateBlock`, counts of the filtered sessions, `projectCounts` in `board.ts`:
+  `2 need you` with the count green at 52px, or `Nothing needs you`, then `3 working · 1 waiting
+· 2 subagents · 1 stuck` from the count line's own parts, `workingDetail` / `showsWorking` in
+  `vltra-header.tsx`, stuck red); the usage meters; Provisioning; `NEEDS YOU` and the needs-me
+  sessions as cards (`needs-you-card.tsx`: card ground, border, 4px corners; marker, project,
+  `blocked`, age; title at 15px; a finished run's latest answer in two muted lines,
+  `use-run-summary.ts`: `GET /api/vltra/sessions/:id/summary?idle=`, cached per run for the
+  page's life, nothing while loading or on failure, `excerptText` drops markdown; the worktree
+  and PR; then, under a hairline, Done (green, check) and Snooze, half the card each, by the same
+  rules as the desktop row's hover buttons; blocked cards have neither; swipe left = Done, right
+  = the snooze picker, `useSwipe`); `WORKING`, always shown (marker, one-line title, age; under
+  it `project · worktree`, then stuck (red) or what it waits on, services, running subagents);
+  when nothing needs you, `NEXT UP` (dashed: the soonest snoozed session, `wakes at 9:00
+tomorrow, then N more snoozed.`, `wakeAtText`); then Snoozed (`next: tomorrow 9:00`) and Done
+  (`in the last 24 h`) as two tiles, a tap showing that section's rows under them
+  (`SectionRows` from `agents-sections.tsx`, the dock's open section, `useOpenSection`). A session
+  opens full screen (the pane becomes `fixed inset-0`), its back button returns to the list.
 - **Projects**: cards (`buildProjectCards`) by latest activity, "Other" last, 1 / 2 / 3 columns.
   The header links to Agents filtered, `/?project=<id>`; worktree sections list needs-me and working sessions
   (`ProjectRow`: marker, title, state label, age); handled sessions fold into
@@ -259,16 +298,22 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 - Handled / Undo / Reopen (`use-handled.tsx`, provided by the shell): applied at once as
   optimistic overrides (until the server's next word on that row, `withOverrides`), Handled
   raises a sonner toast with Undo (= reopen, after the handled write). No "handle all", no drag
-  and drop. Phone: swipe a finished row left (`use-swipe.ts`); rows show no `✔ Done` button on
-  touch. Snooze / Wake go through the same flow
+  and drop. Phone: the needs-you cards' Done and Snooze; swipe a finished row or card left for Done,
+  a card right for the snooze picker (`use-swipe.ts`, `useSwipe`, 80px, the action's label
+  revealed under it); desktop rows show no `✔ Done` button on touch. Snooze / Wake go through the
+  same flow
   (`snooze`, `unsnooze`: overrides `snoozed` / `awake`, a `Snoozed until …` toast with Undo, which
   wakes it, or after a resnooze restores the earlier snooze; no
   undo key). `SnoozeProvider` (`snooze-dialog.tsx`, in the shell and again
   in Agents) holds the picker: tomorrow, Monday, in a week (`1`–`3`) at the wake time
   (`use-wake-time.ts`, the settings file, Settings; pure date math in `snooze-time.ts`), or a day
   of the calendar (`components/ui/calendar.tsx`, react-day-picker) at a typed time
-  (`time-field.tsx`, also Settings'; no native date or time pickers). Snooze shows
-  for finished rows only (rows beside `✔ Done`, the phone's toolbar, `s` in Agents).
+  (`time-field.tsx`, also Settings'; no native date or time pickers). On the phone the picker is
+  a bottom sheet (`SnoozeSheet`, `components/ui/sheet.tsx`): `Snooze until` and the title, the
+  presets as 52px rows with the time each resolves to (`presetText`: `Thu 08:00`, `Mon 7 Dec
+08:00`), the first green, then `Pick a day and time ›` (the same calendar and time, `PickDay`)
+  and Cancel. Snooze shows for finished rows only (rows beside `✔ Done`, the phone's cards and
+  chat bar menu, `s` in Agents).
 - Keys (`use-keys.ts`, desktop; the defaults below, each changeable in Settings (`keymap.ts`)):
   every key works on its own when you are not typing; while typing (the chat's composer, a
   field) only `Escape` does, and the rest after the **leader** (`⌘G` / `⌃G`, `Ctrl+G` off the
@@ -339,9 +384,14 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   `opencode:session-tabs-removed` event into the frame (made in the frame's realm: OpenCode checks
   `instanceof CustomEvent`), all done sessions but the open one; it reads the saved strip back,
   resends while tabs stay, then warns (OpenCode changed). Each browser cleans its own. Its
-  slim toolbar has only what Vltra adds: the phone's back button, state and title, where it runs (`project · worktree`, then the PR, as on its card; shrinks before the title), `✔ Done`
-  (finished; phone only, the desktop card has its own) / Reopen (handled), open in the terminal (`ocb://`,
-  fine pointers only) or a new tab, close (desktop). Messages, asks, follow-ups and Stop happen in
+  slim toolbar has only what Vltra adds: state and title, where it runs (`project · worktree`, then the PR, as on its card; shrinks before the title),
+  Reopen (handled), open in the terminal (`ocb://`, fine pointers only) or a new tab, close (its
+  `max-lg:` back button, Snooze and `✔ Done` only show if the desktop tree renders narrow). The
+  phone has its own bar (`chat-bar.tsx`, `ChatBar`, 60px): a 40px back button, the title (14px,
+  semibold) over `<marker> finished 12m · project · worktree · #PR`, `Done` (green, finished
+  runs; the next needs-you session opens on Agents) and a 40px `⋯` opening a sheet: Snooze…
+  (finished), Reopen (done), Open in a new tab (OpenCode's page), Copy link (the session in
+  Vltra), Cancel. Messages, asks, follow-ups and Stop happen in
   the chat. Being same-site, the iframe runs on Vltra's main thread: keep one chat mounted at a
   time (no hidden pages, no pools). The panel is not keyed by session: switching moves that one
   frame inside OpenCode's router (`showInChat` in `chat-navigation.ts`: `replaceState` +
@@ -358,12 +408,13 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   `suggestBranch` return `VltraActionValue`s when they carry a value), component tests provide
   recording fakes (`app/testing/dashboard-fixtures.tsx`:
   `WithVltra` for one card, `TestDashboard` for the whole dashboard with the URL in state, read
-  back with `testLocation()`; `vltra-scenario.ts` is the shared vltra).
+  back with `testLocation()`; `vltra-scenario.ts` is the shared vltra; `phone.ts` lays the page
+  out for the phone, `stubPhone`, and answers its reads, `phoneFetch`, usage and run summaries).
 - Opening a session's panel marks its latest run viewed in OpenCode when it is unread there
-  (`viewed` missing or `< idle`; its unread dots only, never Vltra state). The web shows no
-  answer excerpts; `GET /api/vltra/sessions/:id/summary?idle=` (answer excerpt + change totals,
-  cached in the runtime by `(id, idle)`; see `patterns/LONG_LIVED_WATCHER.md`) serves the
-  terminal plugin's page.
+  (`viewed` missing or `< idle`; its unread dots only, never Vltra state). Only the phone's
+  needs-you cards show answer excerpts: `GET /api/vltra/sessions/:id/summary?idle=` (answer
+  excerpt + change totals, cached in the runtime by `(id, idle)`; see
+  `patterns/LONG_LIVED_WATCHER.md`) serves them and the terminal plugin's page.
 - Look: the paper-and-ink style (`app/globals.css` tokens, mono type, `attention` green and
   `destructive` red only, hairline borders, no shadows) in pure neutral greys, no warm tint (page
   `#fcfcfc` / `#131313`; dark cards `#1a1a1a`, slightly lifted); light/dark follow the system

@@ -1,3 +1,5 @@
+import { PlusIcon, SettingsIcon } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { vltraHref } from '@/app/vltra-href'
 import type { VltraScreen } from '@/app/vltra-href'
@@ -9,12 +11,12 @@ import { cn } from '@/lib/utils'
 const tabs: ReadonlyArray<{
   readonly screen: VltraScreen
   readonly label: string
-  readonly mark?: string
+  readonly icon?: LucideIcon
 }> = [
   { screen: 'agents', label: 'Agents' },
   { screen: 'projects', label: 'Projects' },
   { screen: 'stats', label: 'Stats' },
-  { screen: 'settings', label: 'Settings', mark: '\u2699\uFE0E' }
+  { screen: 'settings', label: 'Settings', icon: SettingsIcon }
 ]
 
 /** The Agents list: a few rows. */
@@ -83,7 +85,7 @@ export function VltraDashboardSkeleton() {
         <Skeleton className="mr-auto h-3.5 w-64" />
         <Skeleton className="h-3 w-10" />
       </header>
-      <main className="flex min-h-0 flex-1 flex-col max-lg:pb-14">
+      <main className="flex min-h-0 flex-1 flex-col max-lg:pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
         <AgentsSkeleton />
       </main>
       <nav
@@ -96,20 +98,26 @@ export function VltraDashboardSkeleton() {
             href={vltraHref(item.screen, {})}
             aria-current={item.screen === 'agents' ? 'page' : undefined}
             className={cn(
-              'text-muted-foreground aria-[current=page]:border-t-foreground aria-[current=page]:text-foreground -mt-px flex h-12 items-center justify-center border-t-2 border-t-transparent',
-              item.mark === undefined ? 'flex-1' : 'w-12 text-base'
+              'text-muted-foreground aria-[current=page]:border-t-foreground aria-[current=page]:text-foreground -mt-px flex h-14 items-center justify-center border-t-2 border-t-transparent text-[13px] aria-[current=page]:font-semibold',
+              item.icon === undefined ? 'flex-1' : 'w-13'
             )}
           >
-            {item.mark === undefined ? (
+            {item.icon === undefined ? (
               item.label
             ) : (
               <>
-                <span aria-hidden="true">{item.mark}</span>
+                <item.icon aria-hidden="true" className="size-4.5" strokeWidth={1.6} />
                 <span className="sr-only">{item.label}</span>
               </>
             )}
           </Link>
         ))}
+        <span
+          aria-hidden="true"
+          className="text-attention flex h-14 w-15 items-center justify-center border-l"
+        >
+          <PlusIcon className="size-4.5" strokeWidth={1.6} />
+        </span>
       </nav>
     </div>
   )

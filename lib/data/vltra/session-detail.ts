@@ -9,7 +9,8 @@ import { OpenCode } from '@/lib/services/opencode/service'
 import type { ActionError, OpenCodeConnection } from '@/lib/services/opencode/service'
 
 // Finished runs' answer excerpts and change totals, read from OpenCode on demand (never through
-// the watcher) for `GET /api/vltra/sessions/:id/summary` (the terminal plugin's page).
+// the watcher) for `GET /api/vltra/sessions/:id/summary` (the terminal plugin's page and the
+// phone's needs-you cards).
 
 const Id = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(200))
 

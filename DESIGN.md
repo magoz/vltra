@@ -202,7 +202,8 @@ in the header, which also carries the count line (`6 need you · 17 working (5 w
 every part only when any, so absence says zero; subagents counting those running now) and a
 condensed usage line from the optional [`usage`](https://github.com/magoz/usage) dashboard (`Claude 45% · Codex 96% · Go 34% left`: each
 subscription's % left of its longest window (weekly, Go's monthly), red at 10% or less, details on hover). Phone: no
-header; a bottom tab bar `Agents | Projects | Stats | ⚙ | +` (⚙ is Settings), plus a slim `reconnecting…` line on top
+header; a 56px bottom tab bar `Agents 2 | Projects | Stats | gear | +` (the needs-you count in green after
+Agents when any; a drawn gear for Settings; `+` in green, the launcher), plus a slim `reconnecting…` line on top
 only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
 - **Agents = every session in one sidebar, the open one beside it** (it was two tabs: Focus, the
   needs-me list, and Agents, a kanban `Need you | Working | Done` whose split left the chat narrow;
@@ -214,7 +215,8 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   - The sessions that need me, one list with no heading: blocked first (newest wait first, each
     badged `blocked`), then finished (newest first, **✔ Done**, undo toast). Rows are project,
     title, the worktree with its PR (and the issues it closes) and age, a red mark for failures;
-    no asks, answer excerpts or live activity, since the chat has them.
+    no asks, answer excerpts or live activity, since the chat has them (the phone's cards add the
+    latest answer: there the chat is a tap away, not beside the list).
   - Docked at the foot of the sidebar, **Working · N** (stuck first, with the stuck label, then by
     latest activity; its
     header also says `N stuck` in red, so a folded section hides none), **Snoozed · N** (only
@@ -236,10 +238,23 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   header removes all its sessions in OpenCode for good (OpenCode has no project delete, so the
   card goes with its last session), to clear out old projects: disabled while any session there
   is working or blocked, behind a confirmation with the count; files and branches stay.
-- **Phone**: Agents is the same list, its sections after it; tapping a session opens its chat
-  full screen (✔ Done in its toolbar opens the next needs-me session), back returns to the list.
-  Swipe left on a finished row marks it handled (the list has no ✔ Done button on the phone, only
-  the swipe).
+- **Phone** (below `lg`, its own layout in the same brand: mono, tokens, hairlines, 4px corners,
+  green for what needs you and primary actions, red for failures and empty quotas): Agents is one
+  scrolling page. On top the wordmark and a compact project filter; then the state, the one large
+  thing: the count of what needs you in green at 52px (`2 need you`), or `Nothing needs you`,
+  with the rest of the count line under it (`3 working · 2 subagents · 1 stuck`, filtered like
+  the list); then the usage meters (a column per pool: % left, time to reset, ten square cells,
+  red at 10% or less; a tap opens a sheet with every account's windows). The sessions that need
+  me are cards: marker, project, age, title, a finished run's latest answer in two lines (the run
+  summary the terminal plugin reads), the worktree and PR, then **Done** and **Snooze** (blocked
+  cards have neither: the ask is in the chat). Swipe a card left for Done, right for Snooze.
+  **Working** always shows, a line each with where it runs or what it waits on; with nothing
+  needing me, **Next up** says which snooze wakes first; **Snoozed** and **Done** are two tiles
+  whose tap shows their rows. Tapping a session opens its chat full screen under a 60px bar:
+  back, the title over its state and place (`finished 12m · vltra · main · #318`), Done
+  (finished; the next needs-me session opens) and a `⋯` menu (Snooze…, Reopen, open in a new
+  tab, copy link). Snooze is a bottom sheet: the presets with their times (`Tomorrow · Thu
+  08:00`), the calendar a step away.
 - **Keyboard (Mac)**: single keys when not typing; while typing (the chat's composer, a field),
   the leader **`⌘G`** (or `⌃G`; `Ctrl+G` off the Mac) first, one map to learn (researched: web
   apps never take `⌘1`–`⌘9` / `Ctrl+1`–`Ctrl+9`, the browser's tabs, and `Ctrl+Alt` is AltGr on
@@ -296,11 +311,12 @@ prompt and subagents are all in the chat):
   not while typing, `⌘K`, `⌘/` and Vltra's `⌘` chords always (OpenCode's palette is `⌘P`), `Esc` leaves the chat). OpenCode's own auth stays: a one-time
   `opencode pair --url https://<vltra host>` per browser (30-day cookie); Vltra never adds the
   password.
-- **Toolbar**: only what Vltra adds: ✔ Done (phone only; on desktop the row beside it has it) / Reopen, open the chat in a new tab, and
+- **Toolbar**: only what Vltra adds: Reopen, open the chat in a new tab, and
   **Open in terminal** (Mac only) → `ocb://session/<id>`, handled by a tiny URL-scheme app (in
   the author's dotfiles) that opens a new Ghostty window running `ocb -s <id>` (`ocb`: a wrapper
   that runs the `opencode` TUI against the remote server).
-  The OpenCode desktop app registers no URL scheme, so it cannot be targeted.
+  The OpenCode desktop app registers no URL scheme, so it cannot be targeted. The phone has its
+  own bar instead (see Phone above): Done, and the rest in a menu.
 - Live via SSE. Installable to the phone home screen.
 
 **Launcher and worktrees (web; the terminal plugin uses the same Vltra routes):** a

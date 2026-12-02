@@ -6,7 +6,9 @@ import {
   nextDayFor,
   parseWakeTime,
   snoozePresets,
+  presetText,
   startOfDay,
+  wakeAtText,
   wakeText
 } from '@/app/snooze-time'
 
@@ -81,5 +83,28 @@ describe('wakeText', () => {
     expect(wakeText(local(11, 30, 9), tuesday)).toBe('Mon 9:00')
     expect(wakeText(local(12, 1, 9), tuesday)).toBe('Dec 1 9:00')
     expect(wakeText(local(12, 3, 7, 5), tuesday)).toBe('Dec 3 7:05')
+  })
+})
+
+describe('wakeAtText', () => {
+  it('puts the time first, to follow "at"', () => {
+    expect(wakeAtText(local(11, 24, 18), tuesday)).toBe('18:00')
+    expect(wakeAtText(local(11, 25, 9), tuesday)).toBe('9:00 tomorrow')
+    expect(wakeAtText(local(11, 30, 9), tuesday)).toBe('9:00 Mon')
+    expect(wakeAtText(local(12, 3, 7, 5), tuesday)).toBe('7:05 Dec 3')
+  })
+})
+
+describe('presetText', () => {
+  it('spells out the day: the weekday tomorrow, then weekday, date and month', () => {
+    const [tomorrow, monday, week] = snoozePresets(tuesday, { hours: 8, minutes: 0 })
+
+    expect(tomorrow === undefined ? undefined : presetText(tomorrow.until, tuesday)).toBe(
+      'Wed 08:00'
+    )
+    expect(monday === undefined ? undefined : presetText(monday.until, tuesday)).toBe(
+      'Mon 30 Nov 08:00'
+    )
+    expect(week === undefined ? undefined : presetText(week.until, tuesday)).toBe('Tue 1 Dec 08:00')
   })
 })

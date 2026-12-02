@@ -13,7 +13,7 @@ import type { AgentsList, AgentsSection, BoardRow } from '@/lib/data/vltra/board
 import { isStuck } from '@/lib/data/vltra/state'
 import { cn } from '@/lib/utils'
 
-const sectionNames: Readonly<Record<AgentsSection, string>> = {
+export const sectionNames: Readonly<Record<AgentsSection, string>> = {
   working: 'Working',
   snoozed: 'Snoozed',
   handled: 'Done'
@@ -92,6 +92,51 @@ function HeaderCount({
   )
 }
 
+/**
+ * An open section's rows: snoozed ones with their wake time, Snooze and Wake; the others as
+ * Agents' cards; Done then "N more → Projects". The desktop dock shows them under the header, the
+ * phone under its tiles.
+ */
+export function SectionRows({
+  section,
+  rows,
+  cursor,
+  olderHandled,
+  className
+}: {
+  readonly section: AgentsSection
+  readonly rows: ReadonlyArray<BoardRow>
+  readonly cursor: string | undefined
+  readonly olderHandled: number
+  readonly className?: string
+}) {
+  return (
+    <div className={cn('flex flex-col', className)}>
+      {rows.length === 0 ? (
+        <p className="text-muted-foreground px-3 py-4 text-center text-xs">{emptyText[section]}</p>
+      ) : (
+        <ul aria-label={`${sectionNames[section]} sessions`}>
+          {rows.map(item =>
+            section === 'snoozed' ? (
+              <SnoozedRow key={item.row.id} item={item} cursor={item.row.id === cursor} />
+            ) : (
+              <AgentCard key={item.row.id} item={item} cursor={item.row.id === cursor} />
+            )
+          )}
+        </ul>
+      )}
+      {section === 'handled' && olderHandled > 0 ? (
+        <NavLink
+          screen="projects"
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 px-3 py-2 text-xs outline-none focus-visible:ring-[3px]"
+        >
+          {olderHandled} more → Projects
+        </NavLink>
+      ) : null}
+    </div>
+  )
+}
+
 function Section({
   section,
   rows,
@@ -137,31 +182,13 @@ function Section({
         <HeaderCount section={section} rows={rows} />
       </button>
       {open ? (
-        <div className="flex flex-col border-t lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain">
-          {rows.length === 0 ? (
-            <p className="text-muted-foreground px-3 py-4 text-center text-xs">
-              {emptyText[section]}
-            </p>
-          ) : (
-            <ul aria-label={`${sectionNames[section]} sessions`}>
-              {rows.map(item =>
-                section === 'snoozed' ? (
-                  <SnoozedRow key={item.row.id} item={item} cursor={item.row.id === cursor} />
-                ) : (
-                  <AgentCard key={item.row.id} item={item} cursor={item.row.id === cursor} />
-                )
-              )}
-            </ul>
-          )}
-          {section === 'handled' && olderHandled > 0 ? (
-            <NavLink
-              screen="projects"
-              className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 px-3 py-2 text-xs outline-none focus-visible:ring-[3px]"
-            >
-              {olderHandled} more → Projects
-            </NavLink>
-          ) : null}
-        </div>
+        <SectionRows
+          section={section}
+          rows={rows}
+          cursor={cursor}
+          olderHandled={olderHandled}
+          className="border-t lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain"
+        />
       ) : null}
     </section>
   )

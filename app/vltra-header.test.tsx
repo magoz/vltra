@@ -143,10 +143,10 @@ describe('tab bar', () => {
       ['Agents', '/'],
       ['Projects', '/?view=projects'],
       ['Stats', '/?view=stats'],
-      // A gear where the word does not fit; the name stays for screen readers.
-      ['\u2699\uFE0ESettings', '/?view=settings']
+      // A drawn gear where the word does not fit; the name stays for screen readers.
+      ['Settings', '/?view=settings']
     ])
-    expect(within(bar).getByRole('link', { name: 'Settings' })).toBeTruthy()
+    expect(within(bar).getByRole('link', { name: 'Settings' }).querySelector('svg')).toBeTruthy()
     expect(within(bar).getByRole('button', { name: 'New (launcher)' })).toBeTruthy()
   })
 
@@ -156,6 +156,33 @@ describe('tab bar', () => {
     cleanup()
 
     expect(currentTab(renderTabs('projects'))).toBe('Projects')
+  })
+})
+
+describe('tab bar count', () => {
+  const agentsCount = (needYou: number) => {
+    render(
+      <WithVltra actions={fakeActions().actions} now={0}>
+        <BottomTabs screen="projects" needYou={needYou} />
+      </WithVltra>
+    )
+
+    const agents = within(screen.getByRole('navigation', { name: 'Pages' })).getByRole('link', {
+      name: 'Agents'
+    })
+
+    return agents.querySelector('[data-count]')
+  }
+
+  it('follows Agents with how many need you, in green, keeping the tab named Agents', () => {
+    const count = agentsCount(3)
+
+    expect(count?.textContent).toBe('3')
+    expect(count?.className).toContain('text-attention')
+  })
+
+  it('shows no count when nothing needs you', () => {
+    expect(agentsCount(0)).toBeNull()
   })
 })
 

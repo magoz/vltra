@@ -1,7 +1,7 @@
 'use client'
 
 import { Option, Schema } from 'effect'
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { UsageSummary } from '@/lib/data/vltra/types'
 
 const decodeSummary = Schema.decodeUnknownOption(Schema.fromJsonString(UsageSummary))
@@ -49,3 +49,11 @@ export function useUsage(): UsageSummary | undefined {
 
   return summary
 }
+
+/**
+ * The shell's summary for what is inside it (the phone's meters on Agents), so the page polls
+ * once; undefined until it loads.
+ */
+export const UsageContext = createContext<UsageSummary | undefined>(undefined)
+
+export const useUsageSummary = (): UsageSummary | undefined => useContext(UsageContext)

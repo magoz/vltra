@@ -10,7 +10,7 @@ import { Age, FactLine, GoneLabel, isReopenable, RowLink } from '@/app/session-r
 import { StateMarker } from '@/app/state-marker'
 import { useHandled } from '@/app/use-handled'
 import { PrBadge } from '@/app/worktree-badges'
-import { useSwipeLeft } from '@/app/use-swipe'
+import { useSwipe } from '@/app/use-swipe'
 import type { BoardRow } from '@/lib/data/vltra/board'
 import { worktreeAt } from '@/lib/data/vltra/checkouts'
 import { canMarkDone, isWaiting } from '@/lib/data/vltra/state'
@@ -54,9 +54,16 @@ const hoverOnly = 'relative z-10 -my-1 hidden self-center pointer-fine:group-hov
 /**
  * Where a worktree session runs, under its title: the worktree (its folder without the
  * repository's name) on the left, its PR and the issues that closes on the right, linked (from
- * the launcher's list, once loaded). Nothing for a repository's primary checkout.
+ * the launcher's list, once loaded). Nothing for a repository's primary checkout. Also the
+ * phone's needs-you cards' (`className` sets its size there).
  */
-function WorktreeLine({ item }: { readonly item: BoardRow }) {
+export function WorktreeLine({
+  item,
+  className
+}: {
+  readonly item: BoardRow
+  readonly className?: string
+}) {
   const { list } = useLauncher()
 
   if (item.worktree === undefined) return null
@@ -64,7 +71,7 @@ function WorktreeLine({ item }: { readonly item: BoardRow }) {
   const pr = worktreeAt(list, item.row.directory)?.pr
 
   return (
-    <div className="text-muted-foreground flex items-baseline gap-3 text-xs">
+    <div className={cn('text-muted-foreground flex items-baseline gap-3 text-xs', className)}>
       <span title={item.row.directory} className="min-w-0 flex-1 truncate">
         {item.worktree}
       </span>
@@ -87,7 +94,7 @@ export function AgentCard({ item, cursor }: { readonly item: BoardRow; readonly 
   const { markHandled } = useHandled()
   // Finished, or ended and only waiting on background scripts.
   const finished = canMarkDone(row)
-  const swipe = useSwipeLeft(finished ? () => markHandled(row.id) : undefined)
+  const swipe = useSwipe(finished ? () => markHandled(row.id) : undefined)
   const ref = useRef<HTMLLIElement>(null)
 
   useEffect(() => {

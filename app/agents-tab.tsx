@@ -4,6 +4,7 @@ import { PlusIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Ref } from 'react'
 import { AgentCard } from '@/app/agent-card'
+import { AgentsPhone } from '@/app/agents-phone'
 import { AgentsDock, sectionKey, shownSections } from '@/app/agents-sections'
 import { useLauncher } from '@/app/launcher-context'
 import { PendingLaunches } from '@/app/pending-launches'
@@ -15,6 +16,7 @@ import { HandledProvider, useHandled } from '@/app/use-handled'
 import type { HandledFlow } from '@/app/use-handled'
 import { useKeys } from '@/app/use-keys'
 import { useOpenSection } from '@/app/use-open-section'
+import { usePhoneLayout } from '@/app/use-phone-layout'
 import { useKeymap } from '@/app/use-settings'
 import { useVltra } from '@/app/vltra-context'
 import { Button } from '@/components/ui/button'
@@ -128,6 +130,7 @@ function Agents() {
   const [moved, setMoved] = useState<Cursor>()
   const [keyed, setKeyed] = useState<Keyed>()
   const filterRef = useRef<ProjectFilterHandle>(null)
+  const phone = usePhoneLayout()
   const { selected } = selection
 
   // Arrived: the run is over (React's state adjusted while rendering, no effect).
@@ -235,41 +238,51 @@ function Agents() {
       <SnoozeProvider>
         <SnoozeKey rows={[focusedRow, selectedRow]} />
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-          <div className="flex flex-col lg:min-h-0 lg:w-[26rem] lg:shrink-0 lg:border-r">
-            <TopRow filterRef={filterRef} />
-            <div className="flex flex-col lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
-              {launches.length === 0 ? null : (
-                <section aria-label="Provisioning" className="pt-1">
-                  <h2 className="text-muted-foreground flex items-baseline justify-between px-3 pb-1.5 text-xs tracking-widest uppercase">
-                    <span>Provisioning</span>
-                    <span className="tabular-nums">{launches.length}</span>
-                  </h2>
-                  <PendingLaunches launches={launches} className="border-t" />
-                </section>
-              )}
-              <section
-                aria-label="Need you"
-                className={cn(launches.length > 0 && list.needsYou.length > 0 && 'mt-3')}
-              >
-                {list.needsYou.length === 0 ? (
-                  <p className="text-muted-foreground px-3 py-10 text-center lg:hidden">
-                    Nothing needs you.
-                  </p>
-                ) : (
-                  <ul aria-label="Sessions" className="border-t">
-                    {list.needsYou.map(item => (
-                      <AgentCard
-                        key={item.row.id}
-                        item={item}
-                        cursor={item.row.id === focused?.key}
-                      />
-                    ))}
-                  </ul>
+          {phone ? (
+            <AgentsPhone
+              list={list}
+              launches={launches}
+              open={open}
+              onToggle={toggle}
+              filterRef={filterRef}
+            />
+          ) : (
+            <div className="flex flex-col lg:min-h-0 lg:w-[26rem] lg:shrink-0 lg:border-r">
+              <TopRow filterRef={filterRef} />
+              <div className="flex flex-col lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
+                {launches.length === 0 ? null : (
+                  <section aria-label="Provisioning" className="pt-1">
+                    <h2 className="text-muted-foreground flex items-baseline justify-between px-3 pb-1.5 text-xs tracking-widest uppercase">
+                      <span>Provisioning</span>
+                      <span className="tabular-nums">{launches.length}</span>
+                    </h2>
+                    <PendingLaunches launches={launches} className="border-t" />
+                  </section>
                 )}
-              </section>
+                <section
+                  aria-label="Need you"
+                  className={cn(launches.length > 0 && list.needsYou.length > 0 && 'mt-3')}
+                >
+                  {list.needsYou.length === 0 ? (
+                    <p className="text-muted-foreground px-3 py-10 text-center lg:hidden">
+                      Nothing needs you.
+                    </p>
+                  ) : (
+                    <ul aria-label="Sessions" className="border-t">
+                      {list.needsYou.map(item => (
+                        <AgentCard
+                          key={item.row.id}
+                          item={item}
+                          cursor={item.row.id === focused?.key}
+                        />
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </div>
+              <AgentsDock list={list} open={open} cursor={focused?.key} onToggle={toggle} />
             </div>
-            <AgentsDock list={list} open={open} cursor={focused?.key} onToggle={toggle} />
-          </div>
+          )}
           <section
             aria-label="Session"
             className={cn(
@@ -300,7 +313,8 @@ function Agents() {
  * Working, Snoozed and Done (`agents-sections.tsx`), one open at a time. Handling the open session
  * opens the next one that needs me. The list marks the open session; `j` / `k` open the next or
  * previous one (through the rows, the docked headers, where a cursor stops, and the open
- * section's rows). Phone: the list; a session opens full screen. Keys (while typing, after the
+ * section's rows). Phone (`usePhoneLayout`): its own home instead of the sidebar (`AgentsPhone`:
+ * the state, usage, cards, Working, the Snoozed and Done tiles); a session opens full screen. Keys (while typing, after the
  * leader): `j`/`k` (`↓`/`↑`) move, `Enter` opens (on a header: folds it), `e` done (the open
  * session; the next opens),
  * `s` snooze (the same session: the picker, then the next opens), `/` the filter (the shell adds

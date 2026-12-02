@@ -81,20 +81,57 @@ const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0)
 
+/** Whole local days from `now`'s day to `until`'s. */
+const daysUntil = (until: number, now: number) =>
+  Math.round((midnight(until) - midnight(now)) / (24 * 60 * 60 * 1000))
+
+/** `until`'s day as `wakeText` says it: none today, `tomorrow`, a weekday within the week, `Dec 3`. */
+const dayText = (until: number, now: number): string | undefined => {
+  const date = new Date(until)
+  const days = daysUntil(until, now)
+
+  if (days <= 0) return undefined
+
+  if (days === 1) return 'tomorrow'
+
+  if (days < 7) return weekdays[date.getDay()] ?? ''
+
+  return `${months[date.getMonth()] ?? ''} ${date.getDate()}`
+}
+
+const clockText = (until: number) => {
+  const date = new Date(until)
+
+  return `${date.getHours()}:${pad(date.getMinutes())}`
+}
+
 /**
  * When a snooze ends, short: `tomorrow 9:00`, `Thu 9:00` within the week ahead, `Dec 3 9:00`
  * beyond; `9:00` if it is still today.
  */
 export const wakeText = (until: number, now: number): string => {
+  const day = dayText(until, now)
+
+  return day === undefined ? clockText(until) : `${day} ${clockText(until)}`
+}
+
+/** The same, time first, to follow "at": `9:00 tomorrow`, `9:00 Thu`, `9:00 Dec 3`, `9:00`. */
+export const wakeAtText = (until: number, now: number): string => {
+  const day = dayText(until, now)
+
+  return day === undefined ? clockText(until) : `${clockText(until)} ${day}`
+}
+
+/**
+ * A preset's resolved time in the phone's snooze sheet, the day spelled out so the choice is
+ * plain: `Thu 08:00` for tomorrow, `Mon 7 Dec 08:00` further.
+ */
+export const presetText = (until: number, now: number): string => {
   const date = new Date(until)
-  const time = `${date.getHours()}:${pad(date.getMinutes())}`
-  const days = Math.round((midnight(until) - midnight(now)) / (24 * 60 * 60 * 1000))
+  const time = formatWakeTime({ hours: date.getHours(), minutes: date.getMinutes() })
+  const weekday = weekdays[date.getDay()] ?? ''
 
-  if (days <= 0) return time
-
-  if (days === 1) return `tomorrow ${time}`
-
-  if (days < 7) return `${weekdays[date.getDay()] ?? ''} ${time}`
-
-  return `${months[date.getMonth()] ?? ''} ${date.getDate()} ${time}`
+  return daysUntil(until, now) <= 1
+    ? `${weekday} ${time}`
+    : `${weekday} ${date.getDate()} ${months[date.getMonth()] ?? ''} ${time}`
 }
