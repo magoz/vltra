@@ -37,7 +37,7 @@ export type VltraActions = {
   /** A new empty session in a repository or worktree. */
   readonly newSession: (input: NewSessionInput) => Promise<VltraActionValue<NewSession>>
   readonly retireWorktree: (input: RetireWorktreeInput) => Promise<VltraActionResult>
-  /** Delete a Projects card's sessions in OpenCode, for good. */
+  /** Delete a project's sessions in OpenCode, for good. */
   readonly deleteProject: (input: DeleteProjectInput) => Promise<VltraActionResult>
   readonly suggestBranch: (input: SuggestBranchInput) => Promise<VltraActionValue<BranchSuggestion>>
   /** Turn this browser's notifications on (or refresh its subscription). */

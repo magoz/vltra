@@ -18,7 +18,10 @@ export type SessionSelection = {
 export type VltraNav = {
   /** The tab (`?view=`). */
   readonly screen: VltraScreen
-  /** The filter of Agents and Stats (`?project=`, a `projectKey`); never set on Projects. */
+  /**
+   * `?project=`: the filter of Agents and Stats (a `projectKey`), the page Projects shows; never
+   * set on Settings.
+   */
   readonly project: string | undefined
   /** Stats' range (`?range=` / `?from=&to=`); the default on the other tabs. */
   readonly period: StatsPeriod
@@ -26,8 +29,18 @@ export type VltraNav = {
   readonly href: (screen: VltraScreen, project?: string) => string
   /** Shows `href`'s URL in place, pushing a history entry (nothing when already there). */
   readonly show: (screen: VltraScreen, project?: string) => void
-  /** Changes the filter in place (replaces the history entry). */
+  /** Changes the filter, or Projects' page, in place (replaces the history entry). */
   readonly setProject: (project: string | undefined) => void
+  /**
+   * Opens a project's page on Projects as a step of its own (the phone's list → page): pushes an
+   * entry, so the system back returns to the list.
+   */
+  readonly openProject: (project: string) => void
+  /**
+   * Back to the Projects list: goes back when `openProject` pushed the entry on this tab, else
+   * (a deep link, a filter brought from another tab) replaces it without the project.
+   */
+  readonly closeProject: () => void
   /** Changes Stats' range in place (replaces the history entry). */
   readonly setPeriod: (period: StatsPeriod) => void
   /** Opens a session on the Agents tab, unfiltered (the launcher's landing): pushes an entry. */

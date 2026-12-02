@@ -21,7 +21,7 @@ describe('vltra URLs', () => {
     expect(vltraHref('projects', {})).toBe('/?view=projects')
   })
 
-  it('keeps the open session on every tab and the filter on Agents and Stats only', () => {
+  it('keeps the open session on every tab and the project on all but Settings', () => {
     expect(vltraHref('agents', { project: 'prj_vltra', session: 'ses_1' })).toBe(
       '/?project=prj_vltra&session=ses_1'
     )
@@ -29,22 +29,30 @@ describe('vltra URLs', () => {
       '/?view=stats&project=prj_vltra&session=ses_1'
     )
     expect(vltraHref('projects', { project: 'prj_vltra', session: 'ses_1' })).toBe(
-      '/?view=projects&session=ses_1'
+      '/?view=projects&project=prj_vltra&session=ses_1'
+    )
+    expect(vltraHref('settings', { project: 'prj_vltra', session: 'ses_1' })).toBe(
+      '/?view=settings&session=ses_1'
     )
   })
 
-  it('moves between tabs: the filter stays between Agents and Stats, Projects has none', () => {
+  it('moves between tabs: the project stays between Agents, Projects and Stats, not Settings', () => {
     const filtered: VltraPlace = { screen: 'agents', project: 'prj_vltra' }
 
     expect(moveTo(filtered, 'stats')).toEqual({ screen: 'stats', project: 'prj_vltra' })
-    expect(moveTo(filtered, 'projects')).toEqual({ screen: 'projects', project: undefined })
+    // Agents filtered opens that project's page on Projects, and its page Agents filtered.
+    expect(moveTo(filtered, 'projects')).toEqual({ screen: 'projects', project: 'prj_vltra' })
+    expect(moveTo({ screen: 'projects', project: 'prj_box' }, 'agents')).toEqual({
+      screen: 'agents',
+      project: 'prj_box'
+    })
     expect(moveTo(filtered, 'settings')).toEqual({ screen: 'settings', project: undefined })
     expect(vltraHref('settings', { project: 'prj_vltra' })).toBe('/?view=settings')
-    expect(moveTo({ screen: 'projects', project: undefined }, 'agents')).toEqual({
-      screen: 'agents',
+    expect(moveTo({ screen: 'settings', project: undefined }, 'projects')).toEqual({
+      screen: 'projects',
       project: undefined
     })
-    // A given filter wins (the Projects card headers open Agents filtered).
+    // A given project wins (a project page's "Open in Agents").
     expect(moveTo({ screen: 'projects', project: undefined }, 'agents', 'prj_box')).toEqual({
       screen: 'agents',
       project: 'prj_box'

@@ -40,7 +40,7 @@ export type UnsnoozeInput = typeof UnsnoozeInput.Type
 /** The longest snooze: a date further out is a typo, not a plan. */
 export const maxSnooze = 366 * 24 * 60 * 60 * 1000
 
-/** A Projects card: its `projectKey` (a project id, or `other`). */
+/** A project on Projects: its `projectKey` (a project id, or `other`). */
 export const DeleteProjectInput = Schema.Struct({ project: Id })
 
 export type DeleteProjectInput = typeof DeleteProjectInput.Type
@@ -234,10 +234,11 @@ export const markViewed = (input: MarkViewedInput) =>
   )
 
 /**
- * Delete a Projects card: every session Vltra knows filed under the project (its `projectKey`, so
- * `other` is the global project's), subagents and archived ones included, removed in OpenCode for
- * good (messages too; also with the folder gone). Refused while any of its rows is working or
- * blocked. Returns how many sessions were removed; the card leaves with their `session.deleted`.
+ * Delete a project (a Projects page's `⋯`): every session Vltra knows filed under it (its
+ * `projectKey`, so `other` is the global project's), subagents and archived ones included, removed
+ * in OpenCode for good (messages too; also with the folder gone). Refused while any of its rows is
+ * working or blocked. Returns how many sessions were removed; they leave with their
+ * `session.deleted`.
  */
 export const deleteProject = (input: DeleteProjectInput) =>
   Effect.gen(function* () {

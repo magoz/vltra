@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic'
 import { AgentsTab } from '@/app/agents-tab'
 import { useVltra } from '@/app/vltra-context'
-import { ProjectsGrid } from '@/app/projects-grid'
+import { ProjectsTab } from '@/app/projects-tab'
 import { SettingsPage } from '@/app/settings-page'
 import { StatsPageSkeleton } from '@/app/stats-skeleton'
 
@@ -24,7 +24,7 @@ export function CurrentTab() {
     case 'agents':
       return <AgentsTab />
     case 'projects':
-      return <ProjectsGrid />
+      return <ProjectsTab />
     case 'stats':
       return <StatsPage />
     case 'settings':

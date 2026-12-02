@@ -1,6 +1,4 @@
-import { isWithin } from '@/lib/data/vltra/checkouts'
-import { worktreeName } from '@/lib/data/vltra/palette'
-import { canMarkDone, compareStates, countRows, isSnoozed, isStuck } from '@/lib/data/vltra/state'
+import { canMarkDone, countRows, isSnoozed, isStuck } from '@/lib/data/vltra/state'
 import type {
   VltraChange,
   VltraConnection,
@@ -9,15 +7,14 @@ import type {
   VltraSnapshot,
   VltraState,
   Launch,
-  LauncherEntry,
-  LauncherWorktree,
   WorktreeKind
 } from '@/lib/data/vltra/types'
 
 // The dashboard's client-side view of the vltra: a flat row map kept live from `vltra.changed`
-// events, and the two pages derived from it (DESIGN.md "Clients"): the Agents tab (the needs-me
-// list, then its Working, Snoozed and Done sections) and the Projects grid (one card per
-// project). Pure, so it runs (and is tested) anywhere.
+// events, and what the pages derive from it (DESIGN.md "Clients"): the Agents tab (the needs-me
+// list, then its Working, Snoozed and Done sections) and the projects with sessions (Projects
+// builds its list and pages on them in `projects-view.ts`). Pure, so it runs (and is tested)
+// anywhere.
 
 export type ProjectInfo = { readonly name: string; readonly directory: string }
 
@@ -191,9 +188,14 @@ export const otherProjectID = 'other'
 export const projectKey = (live: LiveVltra, row: Pick<VltraRow, 'projectID'>): string =>
   isOtherProject(live, row) ? otherProjectID : row.projectID
 
-/** A `projectKey`'s display name, also for a project with no sessions left. */
+/**
+ * A `projectKey`'s display name, also for a project with no sessions left; a folder's (Projects
+ * names a checkout OpenCode never opened by its directory) is its last segment.
+ */
 export const projectName = (live: LiveVltra, id: string): string =>
-  id === otherProjectID ? 'Other' : (live.projects.get(id)?.name ?? id)
+  id === otherProjectID
+    ? 'Other'
+    : (live.projects.get(id)?.name ?? (id.startsWith('/') ? lastSegment(id) : id))
 
 const hour = 60 * 60 * 1000
 
@@ -329,32 +331,6 @@ export const buildAgentsList = (
   }
 }
 
-/** A worktree section of a project card: its needs-me and working sessions. */
-export type CardSection = {
-  readonly directory: string
-  /** The worktree's name: its label, or the checkout's folder name. */
-  readonly name: string
-  readonly rows: ReadonlyArray<BoardRow>
-}
-
-export type ProjectCard = {
-  /** The project's id, or `otherProjectID`; `?project=` takes it. */
-  readonly id: string
-  readonly name: string
-  /** The "Other" card: every session outside a repository, each row showing its directory. */
-  readonly other: boolean
-  readonly needMe: number
-  readonly working: number
-  /** Worktrees by latest activity; only those with needs-me or working sessions. */
-  readonly sections: ReadonlyArray<CardSection>
-  /** Handled sessions, newest first: the "N handled · last 2h" fold. */
-  readonly handled: ReadonlyArray<BoardRow>
-}
-
-/** In a section: blocked, working, then finished; newest first within each. */
-const sectionOrder = (left: BoardRow, right: BoardRow) =>
-  compareStates(left.row.state, right.row.state) || newestFirst(left, right)
-
 const latest = (rows: ReadonlyArray<BoardRow>) =>
   Math.max(0, ...rows.map(item => item.row.activeAt))
 
@@ -371,94 +347,40 @@ const groupBy = <A>(values: ReadonlyArray<A>, key: (value: A) => string) => {
   return groups
 }
 
-const projectCard = (
-  live: LiveVltra,
-  id: string,
-  rows: ReadonlyArray<BoardRow>
-): ProjectCard & { readonly latest: number } => {
-  const other = id === otherProjectID
-  const open = rows.filter(item => item.row.state !== 'handled')
-
-  const count = (states: ReadonlyArray<VltraState>) =>
-    rows.filter(item => states.includes(item.row.state)).length
-
-  const sections = other
-    ? [{ directory: '/', name: 'Other', rows: open.toSorted(sectionOrder) }]
-    : Array.from(
-        groupBy(open, item => item.row.directory),
-        ([directory, items]) => ({
-          directory,
-          name: items[0]?.worktree ?? lastSegment(directory),
-          rows: items.toSorted(sectionOrder)
-        })
-      ).toSorted((left, right) => latest(right.rows) - latest(left.rows))
-
-  return {
-    id,
-    name: other ? 'Other' : (live.projects.get(id)?.name ?? rows[0]?.project ?? id),
-    other,
-    needMe: count(['blocked', 'finished']),
-    working: count(['working']),
-    sections: sections.filter(section => section.rows.length > 0),
-    handled: rows.filter(item => item.row.state === 'handled').toSorted(newestFirst),
-    latest: latest(rows)
-  }
+/** A project's sessions: every root session filed under one `projectKey`. */
+export type SessionProject = {
+  /** The project's id, or `otherProjectID`; `?project=` takes it. */
+  readonly id: string
+  readonly name: string
+  /** "Other": every session outside a repository, each shown by its directory. */
+  readonly other: boolean
+  /** Its root sessions, newest first (every state, no time limit). */
+  readonly rows: ReadonlyArray<BoardRow>
+  /** Its sessions' latest activity (`activeAt`). */
+  readonly latest: number
 }
 
 /**
- * The Projects grid: one card per project (every session, no time limit), by latest activity;
- * "Other" last.
+ * Every project with sessions (the project filter's choices; Projects adds the launcher's
+ * repositories), by latest activity, "Other" last.
  */
-export const buildProjectCards = (live: LiveVltra): ReadonlyArray<ProjectCard> => {
-  const cards = Array.from(
+export const sessionProjects = (live: LiveVltra): ReadonlyArray<SessionProject> =>
+  Array.from(
     groupBy(allRows(live), item => projectKey(live, item.row)),
-    ([id, rows]) => projectCard(live, id, rows)
+    ([id, rows]): SessionProject => ({
+      id,
+      name:
+        id === otherProjectID ? 'Other' : (live.projects.get(id)?.name ?? rows[0]?.project ?? id),
+      other: id === otherProjectID,
+      rows: rows.toSorted(newestFirst),
+      latest: latest(rows)
+    })
+  ).toSorted(
+    (left, right) =>
+      Number(left.other) - Number(right.other) ||
+      right.latest - left.latest ||
+      left.name.localeCompare(right.name)
   )
-
-  return cards
-    .toSorted(
-      (left, right) =>
-        Number(left.other) - Number(right.other) ||
-        right.latest - left.latest ||
-        left.name.localeCompare(right.name)
-    )
-    .map(({ latest: _latest, ...card }) => card)
-}
-
-/** A card section with the launcher's facts for its worktree (branch, owner, PR), if any. */
-export type WorktreeSection = CardSection & { readonly worktree: LauncherWorktree | undefined }
-
-/**
- * A card's sections with the launcher's worktree facts: each section gets the linked worktree it
- * runs in; the repository's other branch worktrees follow as sections without sessions, so their
- * PR state and Retire show too (detached ones only show with sessions).
- */
-export const cardSections = (
-  card: ProjectCard,
-  entry: LauncherEntry | undefined
-): ReadonlyArray<WorktreeSection> => {
-  if (entry === undefined || card.other) {
-    return card.sections.map(section => ({ ...section, worktree: undefined }))
-  }
-
-  const sections = card.sections.map(section => ({
-    ...section,
-    worktree: entry.worktrees.find(worktree => isWithin(section.directory, worktree.directory))
-  }))
-
-  const shown = new Set(sections.map(section => section.worktree?.directory))
-
-  const idle = entry.worktrees
-    .filter(worktree => worktree.branch !== undefined && !shown.has(worktree.directory))
-    .map((worktree): WorktreeSection => ({
-      directory: worktree.directory,
-      name: worktreeName(worktree),
-      rows: [],
-      worktree
-    }))
-
-  return [...sections, ...idle]
-}
 
 /**
  * The launches to show: setting up (no session yet) or failed. A ready launch is its session now,

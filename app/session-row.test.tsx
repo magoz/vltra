@@ -18,7 +18,7 @@ const renderRow = (row: VltraRow, actions = fakeActions(), place?: string) => {
       onSelect={onSelect}
     >
       <ul>
-        <ProjectRow item={itemFor(row)} now={now} place={place} cursor={false} />
+        <ProjectRow item={itemFor(row)} now={now} place={place} />
       </ul>
     </WithVltra>
   )

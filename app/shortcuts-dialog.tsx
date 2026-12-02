@@ -16,7 +16,7 @@ type KeyHints = {
 }
 
 /**
- * Each tab's keys (`agents-tab.tsx`, `projects-grid.tsx`, `stats-page.tsx`), plus the shell's:
+ * Each tab's keys (`agents-tab.tsx`, `projects-tab.tsx`, `stats-page.tsx`), plus the shell's:
  * `new` (the launcher), the tabs, `1`–`9` (Agents' Nth session) and `help` (this list), on their
  * own or after the leader while typing; then `Escape` (close the session), the launcher's and
  * this list's chords and OpenCode's own palette in the chat (`⌘P`). The user's keys (`keymap`); Enter, Escape, the
@@ -69,10 +69,16 @@ export const keyHints = (screen: VltraScreen, keymap: Keymap): KeyHints => {
       }
     case 'projects':
       return {
-        keys: [{ keys: key('down', 'up'), label: 'session' }, insert, scroll, ...shell],
+        keys: [
+          { keys: key('down', 'up'), label: 'project' },
+          { keys: key('filter'), label: 'find a project' },
+          insert,
+          scroll,
+          ...shell
+        ],
         also: [
-          { keys: '← → ↑ ↓', label: 'card' },
-          { keys: '↵', label: 'open' },
+          { keys: '↓ ↑', label: 'project' },
+          { keys: '↵', label: 'its sessions in Agents' },
           close,
           ...chords,
           palette

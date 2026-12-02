@@ -7,7 +7,7 @@ import { requireSameOrigin } from '@/app/same-origin'
 import { deleteProject, DeleteProjectInput } from '@/lib/data/vltra/actions'
 import { runVltra } from '@/lib/runtime/vltra-runtime'
 
-/** Delete a Projects card's sessions in OpenCode, for good; refused while any is busy. */
+/** Delete a project's sessions in OpenCode, for good; refused while any is busy. */
 export const deleteProjectAction = async (
   input: DeleteProjectInput
 ): Promise<VltraActionResult> => {

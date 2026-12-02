@@ -390,7 +390,7 @@ export function LauncherDialog({
       {phone ? (
         <DialogContent
           aria-label="Launcher"
-          // Opened on the form (a Projects card's +), the task takes the focus; on the list
+          // Opened on the form (a project page's New worktree…), the task takes the focus; on the list
           // nothing that opens the keyboard does.
           initialFocus={step.step === 'new' ? task : undefined}
           className="bg-background inset-0 border-0 pt-[env(safe-area-inset-top)]"

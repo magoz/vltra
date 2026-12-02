@@ -2,7 +2,8 @@ import { Fragment } from 'react'
 import type { PullRequest, WorktreeOwner } from '@/lib/data/vltra/types'
 import { cn } from '@/lib/utils'
 
-// A worktree's owner and PR state, as the launcher palette and the Projects cards show them.
+// A worktree's owner and PR state, as the launcher palette, Agents' rows and the Projects page show
+// them.
 
 /**
  * Pi/Herdr worktrees (no dotfiles marker, on a branch) get a muted `pi`, detached checkouts
@@ -28,15 +29,19 @@ export function OwnerBadge({
   )
 }
 
-const prText = (pr: PullRequest): string | undefined => {
+const numbered = (pr: PullRequest, state: string) =>
+  pr.number === undefined ? `PR ${state}` : `#${pr.number} ${state}`
+
+/** The badge's words; `plain` (the Projects page, whose chips say what can go) drops `retire`. */
+const prText = (pr: PullRequest, plain: boolean): string | undefined => {
   switch (pr.state) {
     case 'open':
-      return pr.number === undefined ? 'PR open' : `#${pr.number} open`
+      return numbered(pr, 'open')
     case 'merged':
-      return 'merged · retire'
     case 'closed':
-      return 'closed · retire'
+      return plain ? numbered(pr, pr.state) : `${pr.state} · retire`
     case 'none':
+      return plain ? 'no PR' : undefined
     case 'unknown':
       return undefined
   }
@@ -44,26 +49,29 @@ const prText = (pr: PullRequest): string | undefined => {
 
 /**
  * `#123 open`, `merged · retire` (green: done, time to retire), `closed · retire` (red), then the
- * issues it closes (`· closes #98`); nothing without a PR or while unknown. Links to the PR and
- * the issues when `link` (not inside a clickable row).
+ * issues it closes (`· closes #98`); nothing without a PR or while unknown. `plain`: `#5 merged`
+ * (muted), `#3 closed` (red), `no PR`. Links to the PR and the issues when `link` (not inside a
+ * clickable row).
  */
 export function PrBadge({
   pr,
   link = false,
+  plain = false,
   className
 }: {
   readonly pr: PullRequest
   readonly link?: boolean
+  readonly plain?: boolean
   readonly className?: string
 }) {
-  const text = prText(pr)
+  const text = prText(pr, plain)
 
   if (text === undefined) return null
 
   const classes = cn(
-    pr.state === 'merged' && 'text-attention',
+    pr.state === 'merged' && (plain ? 'text-muted-foreground' : 'text-attention'),
     pr.state === 'closed' && 'text-destructive',
-    pr.state === 'open' && 'text-muted-foreground'
+    (pr.state === 'open' || pr.state === 'none') && 'text-muted-foreground'
   )
 
   const title = pr.number === undefined ? undefined : `Pull request #${pr.number} (${pr.state})`

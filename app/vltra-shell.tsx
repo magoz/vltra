@@ -125,7 +125,7 @@ function useShellShortcuts(launcher: () => void, help: () => void) {
  * bar, whose only other chrome is a reconnecting line when the link is down) and Handled / Undo /
  * Reopen. Each tab shows the open session (`?session=`) itself: Agents' pane, the split of
  * Projects and Stats (`SessionSplit`). Keys: the leader (`useLeaderKeys`), then a tab key, `1`–`9`
- * the Nth session or `c` the launcher (also `⌘K`: its palette, its list for the Projects cards,
+ * the Nth session or `c` the launcher (also `⌘K`: its palette, its list for the Projects pages,
  * and the auto-open of a launch started here); `Escape` closes the session.
  */
 export function VltraShell({

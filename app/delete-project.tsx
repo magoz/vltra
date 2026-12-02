@@ -1,7 +1,7 @@
 'use client'
 
 import { Predicate } from 'effect'
-import { useId, useState, useTransition } from 'react'
+import { useTransition } from 'react'
 import { toast } from 'sonner'
 import { settled, useVltraActions } from '@/app/vltra-actions'
 import { plural } from '@/app/vltra-format'
@@ -14,81 +14,67 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger
+  AlertDialogTitle
 } from '@/components/ui/alert-dialog'
-import type { ProjectCard } from '@/lib/data/vltra/board'
-import type { VltraState } from '@/lib/data/vltra/types'
-
-const isBusy = (state: VltraState) => state === 'working' || state === 'blocked'
-
-const triggerClass =
-  'text-muted-foreground hover:bg-accent/60 hover:text-destructive focus-visible:ring-ring/50 border-l px-3 text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50'
+import { busyStates } from '@/lib/data/vltra/checkouts'
+import type { ProjectSummary } from '@/lib/data/vltra/projects-view'
 
 /**
- * Delete for a Projects card: disabled with the reason while any of its sessions is working or
- * blocked; otherwise a confirmation, then `deleteProject` (every session there removed in
- * OpenCode for good) with a toast. The card leaves as the deletions stream in.
+ * Why a project cannot be deleted, if it cannot: it has no sessions to delete, or some are
+ * working or blocked.
  */
-export function DeleteProject({ card }: { readonly card: ProjectCard }) {
-  const actions = useVltraActions()
-  const [open, setOpen] = useState(false)
-  const [pending, startTransition] = useTransition()
-  const reasonID = useId()
-  const active = card.sections.flatMap(section => section.rows)
-  const busy = active.filter(item => isBusy(item.row.state)).length
-  const sessions = active.length + card.handled.length
+export const deleteBlocker = (project: ProjectSummary): string | undefined => {
+  if (!project.filed) return 'No sessions to delete'
 
-  if (busy > 0) {
-    return (
-      <button
-        type="button"
-        disabled
-        aria-label={`Delete ${card.name}`}
-        aria-describedby={reasonID}
-        title={busyReason(busy)}
-        className={triggerClass}
-      >
-        Delete
-        <span id={reasonID} className="sr-only">
-          {busyReason(busy)}
-        </span>
-      </button>
-    )
-  }
+  const busy = project.rows.filter(item => busyStates.includes(item.row.state)).length
+
+  return busy === 0 ? undefined : busyReason(busy)
+}
+
+/**
+ * Delete for a project page's `⋯` (`deleteBlocker` keeps the item disabled while it cannot): a
+ * confirmation, then `deleteProject` (every session there removed in OpenCode for good) with a
+ * toast. The project leaves the list as the deletions stream in, unless it is a checkout on the
+ * host.
+ */
+export function DeleteProjectDialog({
+  project,
+  open,
+  onOpenChange
+}: {
+  readonly project: ProjectSummary
+  readonly open: boolean
+  readonly onOpenChange: (open: boolean) => void
+}) {
+  const actions = useVltraActions()
+  const [pending, startTransition] = useTransition()
+  const sessions = project.rows.length
 
   const remove = () =>
     startTransition(async () => {
-      const result = await settled(actions.deleteProject({ project: card.id }))
+      const result = await settled(actions.deleteProject({ project: project.id }))
 
-      setOpen(false)
+      onOpenChange(false)
 
       if (Predicate.isTagged(result, 'Error')) {
-        toast.error(`Could not delete ${card.name}: ${result.message}`)
+        toast.error(`Could not delete ${project.name}: ${result.message}`)
 
         return
       }
 
-      toast.success(`Deleted ${card.name}`)
+      toast.success(`Deleted ${project.name}`)
     })
 
   return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
-      <AlertDialogTrigger
-        render={
-          <button type="button" aria-label={`Delete ${card.name}`} className={triggerClass} />
-        }
-      >
-        Delete
-      </AlertDialogTrigger>
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent className="font-mono">
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete {card.name}?</AlertDialogTitle>
+          <AlertDialogTitle>Delete {project.name}?</AlertDialogTitle>
           <AlertDialogDescription render={<div />}>
             <ul className="list-disc space-y-1 pl-4 text-left">
               <li>
                 OpenCode deletes{' '}
-                {card.other ? 'every session outside a repository' : 'the project’s sessions'} (
+                {project.other ? 'every session outside a repository' : 'the project’s sessions'} (
                 {plural(sessions, 'session', 'sessions')}, with their messages and subagents) for
                 good. This cannot be undone.
               </li>

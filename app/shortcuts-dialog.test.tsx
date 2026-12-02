@@ -82,6 +82,7 @@ describe('shortcuts', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Keys · Projects' })
 
-    expect(keys(dialog, 'Also')[0]).toBe('← → ↑ ↓ card')
+    expect(keys(dialog, 'Keys').slice(0, 2)).toEqual(['j k project', '/ find a project'])
+    expect(keys(dialog, 'Also').slice(0, 2)).toEqual(['↓ ↑ project', '↵ its sessions in Agents'])
   })
 })

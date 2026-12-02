@@ -1,0 +1,467 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { pressKey } from '@/app/testing/keys'
+import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
+import type { NavCall } from '@/app/testing/dashboard-fixtures'
+import {
+  launcherFetch,
+  launcherList,
+  now,
+  rowIDs,
+  vltraDone,
+  vltraLive
+} from '@/app/testing/vltra-scenario'
+import type { LauncherList } from '@/lib/data/vltra/types'
+
+const vltra = '/home/me/dev/repos/vltra'
+
+const featX = '/home/me/.local/share/opencode/worktree/vltra/feat-x'
+
+const vltraOld = '/home/me/dev/repos/vltra-feat-old'
+
+/** The scenario's list with a second worktree Vltra can retire (`feat/old`, its PR closed). */
+const twoToRetire = (): LauncherList => {
+  const list = launcherList()
+
+  return {
+    ...list,
+    entries: list.entries.map(entry =>
+      entry.kind === 'repo' && entry.name === 'vltra'
+        ? {
+            ...entry,
+            worktrees: [
+              ...entry.worktrees,
+              {
+                directory: vltraOld,
+                branch: 'feat/old',
+                owner: 'dotfiles',
+                pr: { state: 'closed', number: 2, url: 'https://github.com/o/vltra/pull/2' },
+                sessions: { blocked: 0, working: 0, finished: 0, handled: 0 },
+                activeAt: now - 3 * 24 * 60 * 60 * 1000
+              }
+            ]
+          }
+        : entry
+    )
+  }
+}
+
+const renderProjects = (
+  options: { readonly project?: string; readonly list?: LauncherList } = {}
+) => {
+  const actions = fakeActions()
+  const navigations: Array<NavCall> = []
+
+  vi.stubGlobal('fetch', vi.fn(launcherFetch(options.list)))
+  render(
+    <TestDashboard
+      live={vltraLive()}
+      now={now}
+      actions={actions.actions}
+      screen="projects"
+      project={options.project}
+      navigations={navigations}
+    />
+  )
+
+  // Opening a session also marks it viewed in OpenCode; these tests follow the other actions.
+  return { calls: () => actions.calls.filter(call => call.action !== 'markViewed'), navigations }
+}
+
+const projectList = () => screen.getByRole('complementary', { name: 'Project list' })
+
+const listed = () =>
+  Array.from(projectList().querySelectorAll('a[data-project]'), row => row.textContent)
+
+const selected = () =>
+  projectList().querySelector('a[aria-current="true"]')?.getAttribute('data-project')
+
+const page = (name: string) => screen.getByRole('article', { name })
+
+/** The list has the launcher's repositories once its list loads. */
+const loaded = () => waitFor(() => expect(listed()).toHaveLength(3))
+
+const chip = (name: RegExp) => within(page('vltra')).getByRole('button', { name })
+
+const worktreeRow = (directory: string) => {
+  const found = document.querySelector(`main [data-worktree="${directory}"]`)
+
+  if (!(found instanceof HTMLElement)) throw new Error(`no worktree ${directory}`)
+
+  return found
+}
+
+const pane = () => screen.queryByRole('region', { name: 'Session' })
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+describe('the project list', () => {
+  it('lists projects by latest activity with what is there, Other last, quiet ones folded', async () => {
+    renderProjects()
+
+    await loaded()
+
+    expect(listed()).toEqual([
+      'vltranow4 need you · 3 working · 1 PR · 1 to retire',
+      'box5h1 done',
+      'Other10m1 done'
+    ])
+    expect(within(projectList()).getByText('4 need you').className).toContain('text-attention')
+
+    const fold = within(projectList()).getByRole('button', { name: /1 quiet for 30 days/ })
+
+    expect(fold.getAttribute('aria-expanded')).toBe('false')
+
+    fireEvent.click(fold)
+
+    expect(listed().at(-1)).toBe('anvilno sessions yet')
+  })
+
+  it('shows the first project without a selection; a click selects in the URL', async () => {
+    const { navigations } = renderProjects()
+
+    await loaded()
+
+    expect(selected()).toBe('prj_vltra')
+    expect(page('vltra')).toBeTruthy()
+    expect(testLocation()).toBe('/?view=projects')
+
+    const box = within(projectList()).getByRole('link', { name: /^box/ })
+
+    expect(box.getAttribute('href')).toBe('/?view=projects&project=prj_box')
+
+    fireEvent.click(box)
+
+    expect(navigations).toEqual([{ kind: 'filter', project: 'prj_box' }])
+    expect(testLocation()).toBe('/?view=projects&project=prj_box')
+    expect(selected()).toBe('prj_box')
+    expect(page('box')).toBeTruthy()
+  })
+
+  it('finds a project by name, the quiet ones too', async () => {
+    renderProjects()
+
+    await loaded()
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Find a project' }), {
+      target: { value: 'anv' }
+    })
+
+    expect(listed()).toEqual(['anvilno sessions yet'])
+  })
+
+  it('opens the fold for a quiet project it shows', async () => {
+    renderProjects({ project: '/home/me/dev/repos/anvil' })
+
+    await waitFor(() => expect(selected()).toBe('/home/me/dev/repos/anvil'))
+    expect(page('anvil')).toBeTruthy()
+  })
+})
+
+describe('keyboard', () => {
+  it('j / k and the arrows select projects, / finds, Enter opens Agents filtered', async () => {
+    const { navigations } = renderProjects()
+
+    await loaded()
+
+    pressKey('j')
+    expect(selected()).toBe('prj_box')
+
+    pressKey('ArrowDown')
+    expect(selected()).toBe('other')
+
+    // The end of the list, while the quiet fold is shut.
+    pressKey('j')
+    expect(selected()).toBe('other')
+
+    fireEvent.click(within(projectList()).getByRole('button', { name: /quiet for 30 days/ }))
+    pressKey('j')
+    expect(selected()).toBe('/home/me/dev/repos/anvil')
+
+    pressKey('k')
+    pressKey('ArrowUp')
+    expect(selected()).toBe('prj_box')
+
+    const find = screen.getByRole('textbox', { name: 'Find a project' })
+
+    pressKey('/')
+    expect(document.activeElement).toBe(find)
+    find.blur()
+
+    pressKey('Enter')
+
+    expect(navigations.at(-1)).toEqual({ kind: 'show', screen: 'agents', project: 'prj_box' })
+    expect(testLocation()).toBe('/?project=prj_box')
+  })
+})
+
+describe('a project page', () => {
+  it('has the name, path and counts, and New session in the repository', async () => {
+    const { calls, navigations } = renderProjects()
+
+    await loaded()
+
+    const vltraPage = page('vltra')
+
+    expect(within(vltraPage).getByRole('heading', { name: 'vltra' })).toBeTruthy()
+    expect(within(vltraPage).getByText('~/dev/repos/vltra · 3 worktrees · 2 done')).toBeTruthy()
+
+    fireEvent.click(within(vltraPage).getByRole('button', { name: 'New session' }))
+
+    await waitFor(() =>
+      expect(calls()).toEqual([{ action: 'newSession', input: { directory: vltra } }])
+    )
+    await waitFor(() => expect(navigations).toEqual([{ kind: 'open', session: 'ses_opened' }]))
+  })
+
+  it('New worktree… opens the launcher on the form, the repository chosen', async () => {
+    renderProjects()
+
+    await loaded()
+
+    fireEvent.click(within(page('vltra')).getByRole('button', { name: 'New worktree…' }))
+
+    expect(
+      await within(screen.getByRole('dialog')).findByText('New worktree in vltra')
+    ).toBeTruthy()
+  })
+
+  it('has no start buttons for Other', async () => {
+    renderProjects({ project: 'other' })
+
+    await loaded()
+
+    expect(within(page('Other')).queryByRole('button', { name: 'New session' })).toBeNull()
+    expect(within(page('Other')).getByText('sessions outside a repository · 1 done')).toBeTruthy()
+  })
+
+  it('Now lists what needs you, then what works; a click opens the chat beside the page', async () => {
+    renderProjects()
+
+    await loaded()
+
+    const now = within(page('vltra')).getByRole('list', { name: 'Now' })
+
+    expect(rowIDs(now).slice(0, 4)).toEqual([
+      'ses_wait_new',
+      'ses_wait_old',
+      'ses_done_new',
+      'ses_done_old'
+    ])
+    expect(rowIDs(now).toSorted()).toEqual(
+      [
+        'ses_busy',
+        'ses_done_new',
+        'ses_done_old',
+        'ses_retry',
+        'ses_run',
+        'ses_wait_new',
+        'ses_wait_old'
+      ].toSorted()
+    )
+    // Where it runs, by its worktree's branch.
+    expect(now.querySelector('li[data-session="ses_retry"]')?.textContent).toContain('feat/x · ')
+
+    fireEvent.click(within(now).getByRole('link', { name: 'Busy run' }))
+
+    expect(pane()?.querySelector('iframe')?.getAttribute('title')).toBe('Busy run')
+    expect(page('vltra')).toBeTruthy()
+
+    pressKey('Escape')
+    expect(pane()).toBeNull()
+  })
+
+  it('says when nothing is going on', async () => {
+    renderProjects({ project: 'prj_box' })
+
+    await loaded()
+
+    expect(within(page('box')).getByText('Nothing going on')).toBeTruthy()
+  })
+})
+
+describe('worktrees', () => {
+  it('filters by stage with counts, opening on In progress', async () => {
+    renderProjects()
+
+    await waitFor(() => expect(chip(/^In progress/).textContent).toBe('In progress1'))
+
+    expect(chip(/^In progress/).getAttribute('aria-pressed')).toBe('true')
+    expect(chip(/^In review/).textContent).toBe('In review0')
+    expect(chip(/^Idle/).textContent).toBe('Idle0')
+    expect(chip(/^Merged/).textContent).toBe('Merged2')
+
+    const progress = within(worktreeRow(featX))
+
+    expect(progress.getByText('feat/x')).toBeTruthy()
+    expect(progress.getByText('1 working')).toBeTruthy()
+    expect(progress.getByRole('link', { name: '#7 open' }).getAttribute('href')).toBe(
+      'https://github.com/o/vltra/pull/7'
+    )
+    expect(progress.getByRole('link', { name: '#4' })).toBeTruthy()
+    // Busy: no Retire.
+    expect(progress.queryByRole('button', { name: 'Retire' })).toBeNull()
+
+    fireEvent.click(chip(/^Merged/))
+
+    expect(chip(/^Merged/).getAttribute('aria-pressed')).toBe('true')
+    expect(document.querySelector(`main [data-worktree="${featX}"]`)).toBeNull()
+    expect(within(worktreeRow(vltraDone)).getByText('#5 merged')).toBeTruthy()
+
+    const pi = within(worktreeRow('/home/me/dev/repos/vltra-pi-thing'))
+
+    expect(pi.getByText('pi')).toBeTruthy()
+    expect(pi.getByText('#3 closed').className).toContain('text-destructive')
+    expect(pi.queryByRole('button', { name: 'Retire' })).toBeNull()
+  })
+
+  it('remembers the chip per project while the page lives', async () => {
+    renderProjects()
+
+    await waitFor(() => chip(/^Merged/))
+    fireEvent.click(chip(/^Merged/))
+
+    pressKey('j')
+    pressKey('k')
+
+    expect(chip(/^Merged/).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('retires one worktree from its row after a confirmation', async () => {
+    const { calls } = renderProjects()
+
+    await waitFor(() => chip(/^Merged/))
+    fireEvent.click(chip(/^Merged/))
+    fireEvent.click(within(worktreeRow(vltraDone)).getByRole('button', { name: 'Retire' }))
+
+    const confirm = await screen.findByRole('alertdialog', { name: 'Retire feat/done?' })
+
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Retire' }))
+
+    await waitFor(() =>
+      expect(calls()).toEqual([
+        { action: 'retireWorktree', input: { projectID: 'prj_vltra', directory: vltraDone } }
+      ])
+    )
+    expect(await screen.findByText('Retired feat/done')).toBeTruthy()
+  })
+})
+
+describe('clean up', () => {
+  it("says what can go, then retires the ticked ones Vltra can, never Pi's", async () => {
+    const { calls } = renderProjects({ list: twoToRetire() })
+
+    const box = await within(page('vltra')).findByRole('region', { name: 'Clean up' })
+
+    expect(box.textContent).toBe(
+      '3 merged or closed. Vltra can retire 2 of them; 1 was made by Pi (retire those in Herdr).Retire 2…'
+    )
+
+    fireEvent.click(within(box).getByRole('button', { name: 'Retire 2…' }))
+
+    const dialog = await screen.findByRole('alertdialog', { name: 'Retire 2 worktrees' })
+    const boxes = within(dialog).getAllByRole('checkbox')
+
+    expect(boxes.map(item => item.getAttribute('aria-label'))).toEqual(['feat/old', 'feat/done'])
+    expect(boxes.every(item => item instanceof HTMLInputElement && item.checked)).toBe(true)
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'feat/old' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retire 1' }))
+
+    await waitFor(() =>
+      expect(calls()).toEqual([
+        { action: 'retireWorktree', input: { projectID: 'prj_vltra', directory: vltraDone } }
+      ])
+    )
+    expect(await screen.findByText('Retired 1 worktree')).toBeTruthy()
+  })
+
+  it('has no box without merged or closed worktrees', async () => {
+    renderProjects({ project: 'prj_box' })
+
+    await loaded()
+
+    expect(within(page('box')).queryByRole('region', { name: 'Clean up' })).toBeNull()
+  })
+})
+
+describe('done', () => {
+  it('folds the done sessions, which a search narrows, each with Reopen', async () => {
+    const { calls } = renderProjects()
+
+    await loaded()
+
+    const done = within(page('vltra')).getByRole('region', { name: 'Done' })
+    const fold = within(done).getByRole('button', { name: /^2 done · last 2h/ })
+
+    expect(fold.getAttribute('aria-expanded')).toBe('false')
+
+    fireEvent.click(fold)
+
+    const rows = () => within(done).getByRole('list', { name: 'vltra done' })
+
+    // No time limit: the 30-day-old one is there too.
+    expect(rowIDs(rows())).toEqual(['ses_handled', 'ses_ancient'])
+
+    fireEvent.change(within(done).getByRole('textbox', { name: 'Find a done session' }), {
+      target: { value: 'ancient' }
+    })
+
+    expect(rowIDs(rows())).toEqual(['ses_ancient'])
+
+    fireEvent.click(within(rows()).getByRole('button', { name: 'Reopen' }))
+
+    await waitFor(() =>
+      expect(calls()).toEqual([{ action: 'reopen', input: { sessionID: 'ses_ancient' } }])
+    )
+  })
+})
+
+describe('the ⋯ menu', () => {
+  it('opens Agents filtered to the project', async () => {
+    const { navigations } = renderProjects()
+
+    await loaded()
+
+    fireEvent.click(within(page('vltra')).getByRole('button', { name: 'More for vltra' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Open in Agents' }))
+
+    expect(navigations).toEqual([{ kind: 'show', screen: 'agents', project: 'prj_vltra' }])
+  })
+
+  it('deletes an idle project after a confirmation; a busy one says why it cannot', async () => {
+    const { calls } = renderProjects()
+
+    await loaded()
+
+    fireEvent.click(within(page('vltra')).getByRole('button', { name: 'More for vltra' }))
+
+    const busy = await screen.findByRole('menuitem', { name: /^Delete project/ })
+
+    expect(busy.getAttribute('aria-disabled')).toBe('true')
+    expect(busy.textContent).toContain('5 sessions there are working or blocked')
+
+    cleanup()
+
+    const box = renderProjects({ project: 'prj_box' })
+
+    await loaded()
+
+    fireEvent.click(within(page('box')).getByRole('button', { name: 'More for box' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete project…' }))
+
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete box?' })
+
+    expect(within(dialog).getByText(/1 session, with their messages/)).toBeTruthy()
+    expect(calls()).toEqual([])
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+
+    await waitFor(() =>
+      expect(box.calls()).toEqual([{ action: 'deleteProject', input: { project: 'prj_box' } }])
+    )
+  })
+})

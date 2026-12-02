@@ -233,16 +233,38 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   state. Handling the open session opens the next needs-me session, so triage is `e`, `e`, `e` (Superhuman's and GitHub notifications' done key).
   The list marks the open session only; `j`/`k` open the next or previous one (from the
   keyboard the focus stays in the list), stopping on the docked headers, where `Enter` folds. No drag and drop, no "handle all".
-- **Projects = a grid of project cards** (2–3 columns desktop, 1 on the phone), ordered by
-  latest activity, "Other" (sessions outside any repository, each showing its directory)
-  last. Card header: name + counts; clicking it opens Agents filtered to that project. Inside,
-  worktrees are sections listing needs-me and working sessions; handled ones fold into
-  "N handled · last 2h", expandable in place (Reopen there). No time limit yet (maybe 30 days
-  later). Opening a session splits the page: its chat docks on the right and the
-  grid drops a column when it gets too narrow, its cards still clickable. **Delete** on a card
-  header removes all its sessions in OpenCode for good (OpenCode has no project delete, so the
-  card goes with its last session), to clear out old projects: disabled while any session there
-  is working or blocked, behind a confirmation with the count; files and branches stay.
+- **Projects = a list of projects and a project page** (it was a grid of cards with every
+  worktree as a line: 75 projects, 290 worktrees, o-o alone 88, most of them merged or idle, so
+  what mattered got lost). Projects answers, per project: what is going on, start something,
+  find something I did, clean up; each has its place on the page.
+  - **The list** (desktop: a 300px column; phone: a screen of its own, like the launcher's): every
+    project with sessions and every repo or folder the launcher knows, newest activity first,
+    "Other" (sessions outside any repository) last. A row: the name, its age, and a muted line of
+    what needs you (green), what works, open PRs and what Vltra can retire, or else what there is
+    (`27 done`, `5 idle worktrees`, `folder · 9 done`). Projects quiet for 30 days with nothing
+    needing me or working fold into one last row, `47 quiet for 30 days · show ›`. A search
+    (`Find a project`) narrows by name. The selected project is in the URL (`?project=`, one
+    project shared with Agents' and Stats' filter, so moving between the three keeps it; without
+    one the desktop shows the first row); its row is marked like Agents' open session.
+  - **The page**: name, path and counts; **+ New session** (filled green, in the repo, as the
+    launcher's), **New worktree…** (the launcher's form, the repo chosen) and `⋯` (Open in Agents,
+    filtered; Delete project). **Now**: its sessions blocked, finished, working or snoozed, as
+    compact rows (marker, title, age, `worktree · state`); a click opens the chat beside the page
+    (phone: full screen). **Worktrees** behind four chips with counts: In progress (a session there
+    not done), In review (open PR), Idle, Merged (merged or closed); the first with any opens, so
+    o-o shows 4 lines, not 88. Rows: branch, `pi`, sessions, PR, age, Retire where Vltra can.
+    **Clean up** (only with merged or closed worktrees): `50 merged or closed. Vltra can retire 14
+    of them; 36 were made by Pi (retire those in Herdr).` and one button: a confirmation (a
+    dialog; on the phone a bottom sheet) listing what Vltra can retire, all ticked, busy ones
+    never listed; `Retire N` retires the ticked ones and one toast says how it went. **Done**:
+    `63 done · last 1h · show ›`, the done sessions newest first with a search, Reopen on each.
+  - **Delete** (the `⋯`) removes all of a project's sessions in OpenCode for good (OpenCode has no
+    project delete), to clear out old projects: disabled while any session there is working or
+    blocked, behind a confirmation with the count; files and branches stay.
+  - On the phone a project opens as the next screen (52px header: back, the name and its worktree
+    count, `⋯` opening a sheet), pushed as a history entry, so back and Android's back return to
+    the list; then two 48px buttons, New session and New worktree…, and the same sections; the
+    tab bar stays.
 - **Phone** (below `lg`, its own layout in the same brand: mono, tokens, hairlines, 4px corners,
   green for what needs you and primary actions, red for failures and empty quotas): Agents is one
   scrolling page. On top the wordmark and a compact project filter; then the state, the one large
@@ -276,11 +298,10 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   composer, OpenCode's own PageUp / PageDown page it too), `i` puts the caret in the chat's composer, `c` new (create, as Gmail, Superhuman, Linear, GitHub and Jira have it), `/` the project filter,
   `?` the keys. Agents: `j`/`k` open the next or previous session through the list, then the
   docked headers and the open section's rows; `e` the open one, and the next needs-me opens.
-  Projects: `j`/`k` within a card. Esc after the leader cancels, a key that means nothing is
+  Projects: `j`/`k` the next or previous project, `/` finds one. Esc after the leader cancels, a key that means nothing is
   swallowed (never typed), and it waits 1.5 s (OpenCode's and GitHub's timeout); no hint popup.
   Also: `Esc` closes the session, `Enter` opens (on an Agents header: folds it;
-  a Projects card opens Agents filtered to it), `↓`/`↑` move (Agents), the arrows move between
-  cards (Projects); `⌘K` (launcher) and `⌘/` (keys) work while typing too. Nothing else takes a
+  on Projects, Agents filtered to the selected project), `↓`/`↑` move (Agents, Projects); `⌘K` (launcher) and `⌘/` (keys) work while typing too. Nothing else takes a
   browser key (`⌘D`, `⌘I`, `⌘1`–`⌘9` are the browser's). The installed app (no browser tabs, so
   nothing of the browser's to keep) adds `⌘` / `⌃` + a key as the leader then the key, typing or
   not: `⌘3` the 3rd entry, `⌘J` down, `⌘E` done, `⌃A` Agents. `⌘` leaves the editing and
@@ -330,8 +351,8 @@ prompt and subagents are all in the chat):
 **Launcher and worktrees (web; the terminal plugin uses the same Vltra routes):** a
 sessionizer for agents. Everything that touches disk runs on the host; clients only call Vltra and
 OpenCode.
-- **Open it**: header **New**, Agents' `+ New session`, `c` / `⌘K` (palette), phone **+** in the tab bar, **+** on each
-  Projects card (repo preselected). Type to fuzzy-match repos and their worktrees, most recent
+- **Open it**: header **New**, Agents' `+ New session`, `c` / `⌘K` (palette), phone **+** in the tab bar, a
+  project page's **New worktree…** (repo preselected). Type to fuzzy-match repos and their worktrees, most recent
   agent activity first. The bar under the list spells out what the highlighted row starts: `↵ New
   session in <repo · branch>` and `⇧↵ New worktree in <repo>…`.
 - **On the phone** it is a screen of its own (the desktop palette lists every worktree of every
@@ -373,12 +394,14 @@ OpenCode.
   `pi`, made by other tools), sessions and states. A root that is a plain folder (no git, no repos
   in it, e.g. a scratch folder) is listed too, marked `folder`: New session only
   (its sessions land in OpenCode's global project, "Other").
-- **Retire**: on worktree sections (Projects), only for marker-owned worktrees, disabled while
-  any session there is working or blocked; confirms, then OpenCode `worktree.remove({ force:
-  false })` → `worktree-manage` retirement (database leases released, never forced, branch
-  kept). Sessions there become "folder deleted" (handled).
-- **PR status**: Vltra looks up each worktree branch's PR with `gh` on the host (cached) and marks
-  `merged · retire` / `closed · retire`. Automatic cleanup on merge/close is a later switch.
+- **Retire**: on a project page's worktree rows, only for marker-owned worktrees with nothing
+  going on there (the server refuses while any session there is working or blocked); confirms,
+  then OpenCode `worktree.remove({ force: false })` → `worktree-manage` retirement (database
+  leases released, never forced, branch kept). Sessions there become "folder deleted" (handled).
+  **Clean up** retires a project's merged and closed ones in one go, one after another, from a
+  list of checkboxes (all ticked); Pi's are counted, to retire in Herdr.
+- **PR status**: Vltra looks up each worktree branch's PR with `gh` on the host (cached); the
+  launcher marks `merged · retire` / `closed · retire`, Projects files them under Merged. Automatic cleanup on merge/close is a later switch.
 
 **Terminal (a CLI plugin in the author's dotfiles, not in this repo; runs inside `ocb` on the Mac):**
 - **Focus sidebar**: a Vltra section prepended above OpenCode's own sections in the session

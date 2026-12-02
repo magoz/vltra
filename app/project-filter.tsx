@@ -15,7 +15,7 @@ import {
   ComboboxTrigger,
   ComboboxValue
 } from '@/components/ui/combobox'
-import { buildProjectCards, projectName } from '@/lib/data/vltra/board'
+import { projectName, sessionProjects } from '@/lib/data/vltra/board'
 import { cn } from '@/lib/utils'
 
 /** What the page's `/` key reaches: opening the picker with its search field focused. */
@@ -48,7 +48,7 @@ export function ProjectFilter({
   useImperativeHandle(filterRef, () => ({ open: () => setOpen(true) }), [])
 
   const options = useMemo((): ReadonlyArray<ProjectOption> => {
-    const projects = buildProjectCards(view).map(card => ({ id: card.id, name: card.name }))
+    const projects = sessionProjects(view).map(project => ({ id: project.id, name: project.name }))
 
     return nav.project === undefined || projects.some(project => project.id === nav.project)
       ? projects

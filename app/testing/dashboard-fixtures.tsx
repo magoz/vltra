@@ -240,6 +240,8 @@ const staticNav: VltraNav = {
   href: (screen, project) => vltraHref(screen, { project }),
   show: () => undefined,
   setProject: () => undefined,
+  openProject: () => undefined,
+  closeProject: () => undefined,
   setPeriod: () => undefined,
   openSession: () => undefined
 }
@@ -287,11 +289,14 @@ export function WithVltra({
 
 /**
  * A navigation the test dashboard made: a tab switch (`show`, where it landed), a filter change
- * in place, or a session opened on the Agents tab (the launcher).
+ * in place, Projects' page pushed or closed (the phone), or a session opened on the Agents tab
+ * (the launcher).
  */
 export type NavCall =
   | { readonly kind: 'show'; readonly screen: VltraScreen; readonly project: string | undefined }
   | { readonly kind: 'filter'; readonly project: string | undefined }
+  | { readonly kind: 'push project'; readonly project: string }
+  | { readonly kind: 'close project' }
   | { readonly kind: 'period'; readonly period: StatsPeriod }
   | { readonly kind: 'open'; readonly session: string }
 
@@ -314,7 +319,7 @@ export function TestDashboard({
   readonly now: number
   readonly actions: VltraActions
   readonly screen?: VltraScreen
-  readonly project?: string
+  readonly project?: string | undefined
   readonly session?: string
   /** The user's settings as the server has them (shortcuts, wake time). */
   readonly settings?: VltraSettings
@@ -351,6 +356,14 @@ export function TestDashboard({
     setProject: filter => {
       navigations.push({ kind: 'filter', project: filter })
       setPlace({ screen: place.screen, project: filter })
+    },
+    openProject: project => {
+      navigations.push({ kind: 'push project', project })
+      setPlace({ screen: place.screen, project })
+    },
+    closeProject: () => {
+      navigations.push({ kind: 'close project' })
+      setPlace({ screen: place.screen, project: undefined })
     },
     setPeriod: next => {
       navigations.push({ kind: 'period', period: next })

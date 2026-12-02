@@ -3,7 +3,8 @@ import type { StatsPeriod } from '@/lib/data/vltra/stats-period'
 
 // The dashboard is one page, `/`: the tab in `?view=` (Agents, the default, so no param;
 // `projects`; `stats`; `settings`), the open session (`?session=<id>`, kept across tabs), the
-// project filter of Agents and Stats (`?project=<id>`) and Stats' range
+// project (`?project=<id>`: the filter of Agents and Stats, the project whose page Projects shows)
+// and Stats' range
 // (`?range=` or `?from=&to=`, `stats-period.ts`; Stats only). One route on purpose: Cache
 // Components keeps up to three visited routes mounted in hidden `<Activity>` boundaries, so a
 // second route kept a hidden copy of the other page (with its own OpenCode chat) alive and
@@ -30,16 +31,18 @@ export const viewParam = 'view'
 export const screenOf = (value: string | null | undefined): VltraScreen =>
   value === 'projects' || value === 'stats' || value === 'settings' ? value : 'agents'
 
-/** Projects and Settings have no project filter. */
-export const hasFilter = (screen: VltraScreen): boolean =>
-  screen !== 'projects' && screen !== 'settings'
+/**
+ * Agents and Stats filter to the project, Projects shows its page; Settings has none. One
+ * project for the three, so a project's page leads to its sessions and charts and back.
+ */
+export const hasFilter = (screen: VltraScreen): boolean => screen !== 'settings'
 
-/** A tab and its project filter. */
+/** A tab and its project (filter, or Projects' page). */
 export type VltraPlace = { readonly screen: VltraScreen; readonly project: string | undefined }
 
 /**
- * Where moving to `screen` lands: filtered to `project` when given, else Agents and Stats keep the
- * filter between themselves; Projects and Settings have none, so from them they start unfiltered.
+ * Where moving to `screen` lands: on `project` when given, else Agents, Projects and Stats keep
+ * the project between themselves; Settings has none, so from it they start without one.
  */
 export const moveTo = (from: VltraPlace, screen: VltraScreen, project?: string): VltraPlace => ({
   screen,
@@ -53,7 +56,7 @@ export type VltraLocation = {
   readonly period?: StatsPeriod | undefined
 }
 
-/** `screen`'s URL with its filter (`hasFilter`), Stats' range and the open session. */
+/** `screen`'s URL with its project (`hasFilter`), Stats' range and the open session. */
 export const vltraHref = (screen: VltraScreen, location: VltraLocation): string => {
   const params = new URLSearchParams()
 

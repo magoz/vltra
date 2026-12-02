@@ -61,7 +61,11 @@ const phoneList = (): LauncherList => {
 }
 
 const renderPhone = (
-  options: { readonly screen?: VltraScreen; readonly values?: Partial<FakeValues> } = {}
+  options: {
+    readonly screen?: VltraScreen
+    readonly project?: string
+    readonly values?: Partial<FakeValues>
+  } = {}
 ) => {
   const actions = fakeActions(undefined, options.values)
 
@@ -72,6 +76,7 @@ const renderPhone = (
       now={now}
       actions={actions.actions}
       screen={options.screen ?? 'agents'}
+      project={options.project}
     />
   )
 
@@ -295,10 +300,10 @@ describe('the launcher on the phone', () => {
     expect(await screen.findByText('Provisioning feat/suggested-name…')).toBeTruthy()
   })
 
-  it('opens on the form from a Projects card, the task focused', async () => {
-    renderPhone({ screen: 'projects' })
+  it("opens on the form from a project's page, the task focused", async () => {
+    renderPhone({ screen: 'projects', project: 'prj_box' })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'New worktree in box' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'New worktree…' }))
 
     expect(
       await within(launcher()).findByRole('heading', { name: 'New worktree in box' })

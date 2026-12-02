@@ -430,7 +430,8 @@ describe('sections', () => {
     fireEvent.click(more)
 
     expect(navigations).toEqual([{ kind: 'show', screen: 'projects', project: undefined }])
-    expect(screen.getByRole('region', { name: 'vltra' })).toBeTruthy()
+    // Unfiltered, Projects shows its first project's page.
+    expect(screen.getByRole('article', { name: 'vltra' })).toBeTruthy()
   })
 
   it('opens a working session from its section', () => {
@@ -479,23 +480,23 @@ describe('project filter', () => {
 })
 
 describe('tabs', () => {
-  it('switches in place, keeping the open session; Projects has no filter', () => {
-    const { navigations } = renderAgents({ project: 'prj_vltra', session: 'ses_done_old' })
+  it('switches in place, keeping the open session and the project (its page on Projects)', () => {
+    const { navigations } = renderAgents({ project: 'prj_box', session: 'ses_done_old' })
 
     fireEvent.click(headerTab('Projects'))
 
-    expect(testLocation()).toBe('/?view=projects&session=ses_done_old')
-    // On Projects, the session is the split's chat beside the cards.
+    expect(testLocation()).toBe('/?view=projects&project=prj_box&session=ses_done_old')
+    // On Projects, the filter is the project whose page shows, the session the split's chat.
+    expect(screen.getByRole('article', { name: 'box' })).toBeTruthy()
     expect(within(pane()).getByRole('heading', { name: 'Done old' })).toBeTruthy()
     expect(headerTab('Projects').getAttribute('aria-current')).toBe('page')
 
     fireEvent.click(headerTab('Agents'))
 
-    expect(testLocation()).toBe('/?session=ses_done_old')
-    expect(rowIDs(list())).toContain('ses_done_old')
+    expect(testLocation()).toBe('/?project=prj_box&session=ses_done_old')
     expect(navigations).toEqual([
-      { kind: 'show', screen: 'projects', project: undefined },
-      { kind: 'show', screen: 'agents', project: undefined }
+      { kind: 'show', screen: 'projects', project: 'prj_box' },
+      { kind: 'show', screen: 'agents', project: 'prj_box' }
     ])
   })
 
@@ -521,26 +522,26 @@ describe('tabs', () => {
 
     expect(plain('p')).toBe(false)
 
-    expect(testLocation()).toBe('/?view=projects')
+    expect(testLocation()).toBe('/?view=projects&project=prj_vltra')
     expect(headerTab('Projects').getAttribute('aria-current')).toBe('page')
-    // From Projects, Agents starts unfiltered.
-    expect(headerTab('Agents').getAttribute('href')).toBe('/')
+    // From a project's page, Agents is filtered to it.
+    expect(headerTab('Agents').getAttribute('href')).toBe('/?project=prj_vltra')
 
     // A key that means nothing is swallowed; Escape cancels.
     expect(press('x')).toBe(false)
     pressLeader()
     expect(plain('Escape')).toBe(false)
-    expect(testLocation()).toBe('/?view=projects')
+    expect(testLocation()).toBe('/?view=projects&project=prj_vltra')
 
     // ⌃G on the Mac, Ctrl+G elsewhere.
     expect(pressLeader(document.body, { ctrlKey: true })).toBe(false)
     plain('a')
 
     expect(rowIDs(list())).toEqual(['ses_wait_new', 'ses_wait_old', 'ses_done_new', 'ses_done_old'])
-    expect(testLocation()).toBe('/')
+    expect(testLocation()).toBe('/?project=prj_vltra')
     expect(navigations).toEqual([
-      { kind: 'show', screen: 'projects', project: undefined },
-      { kind: 'show', screen: 'agents', project: undefined }
+      { kind: 'show', screen: 'projects', project: 'prj_vltra' },
+      { kind: 'show', screen: 'agents', project: 'prj_vltra' }
     ])
   })
 
@@ -739,14 +740,17 @@ describe('tabs', () => {
 
     fireEvent.click(tab('Projects'))
 
-    expect(testLocation()).toBe('/?view=projects')
+    expect(testLocation()).toBe('/?view=projects&project=prj_vltra')
     expect(tab('Projects').getAttribute('aria-current')).toBe('page')
 
+    fireEvent.click(tab('Settings'))
     fireEvent.click(tab('Agents'))
 
+    // Settings has no project: from it, Agents starts unfiltered.
     expect(testLocation()).toBe('/')
     expect(navigations).toEqual([
-      { kind: 'show', screen: 'projects', project: undefined },
+      { kind: 'show', screen: 'projects', project: 'prj_vltra' },
+      { kind: 'show', screen: 'settings', project: undefined },
       { kind: 'show', screen: 'agents', project: undefined }
     ])
   })

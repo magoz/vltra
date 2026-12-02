@@ -10,7 +10,7 @@ export type LauncherRequest =
   | { readonly step: 'new'; readonly repo: string }
 
 export type Launcher = {
-  /** The launcher's repositories, once loaded (also decorates the Projects cards). */
+  /** The launcher's repositories, once loaded (also the Projects list and pages). */
   readonly list: LauncherList | undefined
   readonly open: (request?: LauncherRequest) => void
   readonly reload: () => void

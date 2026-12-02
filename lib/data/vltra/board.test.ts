@@ -5,14 +5,13 @@ import {
   boardRow,
   buildAgentsList,
   buildNeedsMe,
-  buildProjectCards,
-  cardSections,
   fromSnapshot,
   handledWindow,
   needsMeOrder,
   nextNeedsMe,
   otherProjectID,
   projectName,
+  sessionProjects,
   withOverrides,
   worktreeLabel
 } from '@/lib/data/vltra/board'
@@ -293,41 +292,37 @@ describe('counts', () => {
   })
 })
 
-describe('project cards', () => {
-  const cards = buildProjectCards(live)
+describe('session projects', () => {
+  const projects = sessionProjects(live)
 
-  it('groups every session, no time limit, by project; worktrees list needs-me and working', () => {
-    expect(
-      cards.map(card => ({
-        name: card.name,
-        needMe: card.needMe,
-        working: card.working,
-        sections: card.sections.map(section => [section.name, ids(section.rows)]),
-        handled: ids(card.handled)
-      }))
-    ).toEqual([
-      {
-        name: 'vltra',
-        needMe: 5,
-        working: 1,
-        sections: [
-          ['feat-panel', ['ses_wait_long', 'ses_run']],
-          ['vltra', ['ses_wait_short', 'ses_fail', 'ses_done', 'ses_done_old']]
-        ],
-        handled: ['ses_handled_recent', 'ses_handled_wt', 'ses_handled_old']
-      },
-      { name: 'box', needMe: 0, working: 0, sections: [], handled: ['ses_box'] },
-      { name: 'Other', needMe: 1, working: 0, sections: [['Other', ['ses_tmp']]], handled: [] }
+  it('groups every session, no time limit, by project, newest first', () => {
+    expect(projects.map(project => [project.name, ids(project.rows)])).toEqual([
+      [
+        'vltra',
+        [
+          'ses_run',
+          'ses_wait_short',
+          'ses_fail',
+          'ses_wait_long',
+          'ses_done',
+          'ses_handled_recent',
+          'ses_handled_wt',
+          'ses_done_old',
+          'ses_handled_old'
+        ]
+      ],
+      ['box', ['ses_box']],
+      ['Other', ['ses_tmp']]
     ])
   })
 
   it("puts OpenCode's global project last as Other, even when it is the most recent", () => {
-    expect(cards.at(-1)).toMatchObject({ id: otherProjectID, name: 'Other', other: true })
-    expect(cards.filter(card => card.other)).toHaveLength(1)
+    expect(projects.at(-1)).toMatchObject({ id: otherProjectID, name: 'Other', other: true })
+    expect(projects.filter(project => project.other)).toHaveLength(1)
   })
 
-  it('orders cards by latest activity, handled sessions included', () => {
-    const newer = buildProjectCards(
+  it('orders projects by latest activity, handled sessions included', () => {
+    const newer = sessionProjects(
       liveOf([
         sessionRecord('ses_vltra', handled(now - 2 * hour)),
         sessionRecord('ses_box', { ...handled(now - hour), projectID: 'prj_box', directory: box }),
@@ -335,71 +330,10 @@ describe('project cards', () => {
       ])
     )
 
-    expect(newer.map(card => [card.id, card.name])).toEqual([
-      ['prj_box', 'box'],
-      ['prj_vltra', 'vltra'],
-      [otherProjectID, 'Other']
-    ])
-  })
-
-  it('folds handled sessions newest first, with no time limit', () => {
-    const fold = cards[0]?.handled ?? []
-
-    expect(fold.map(item => [item.row.id, item.worktree])).toEqual([
-      ['ses_handled_recent', undefined],
-      ['ses_handled_wt', 'feat-panel'],
-      ['ses_handled_old', undefined]
-    ])
-  })
-})
-
-describe('card sections with the launcher', () => {
-  const tally = { blocked: 0, working: 0, finished: 0, handled: 0 }
-
-  const entry: LauncherEntry = {
-    kind: 'repo',
-    name: 'vltra',
-    directory: vltra,
-    projectID: 'prj_vltra',
-    sessions: tally,
-    worktrees: [
-      {
-        directory: worktree,
-        branch: 'feat/panel',
-        owner: 'dotfiles',
-        pr: { state: 'none' },
-        sessions: tally
-      },
-      {
-        directory: `${vltra}-feat-done`,
-        branch: 'feat/done',
-        owner: 'dotfiles',
-        pr: { state: 'merged', number: 5 },
-        sessions: tally
-      },
-      { directory: `${vltra}-detached`, owner: 'other', pr: { state: 'unknown' }, sessions: tally }
-    ]
-  }
-
-  it("attaches each section's worktree and adds the other branch worktrees without sessions", () => {
-    const card = buildProjectCards(live)[0]
-
-    if (card === undefined) throw new Error('missing vltra card')
-
-    expect(
-      cardSections(card, entry).map(section => [
-        section.name,
-        section.worktree?.branch,
-        ids(section.rows).length
-      ])
-    ).toEqual([
-      ['feat-panel', 'feat/panel', 2],
-      ['vltra', undefined, 4],
-      ['feat/done', 'feat/done', 0]
-    ])
-    expect(cardSections(card, undefined).map(section => section.worktree)).toEqual([
-      undefined,
-      undefined
+    expect(newer.map(project => [project.id, project.name, project.latest])).toEqual([
+      ['prj_box', 'box', now - hour],
+      ['prj_vltra', 'vltra', now - 2 * hour],
+      [otherProjectID, 'Other', now]
     ])
   })
 })

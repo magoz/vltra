@@ -128,20 +128,19 @@ function StateLabel({ row, now }: { readonly row: VltraRow; readonly now: number
 }
 
 /**
- * A Projects row: marker, title and age, then where it runs (the directory in Other, the
- * worktree in the handled fold) and its state label. Handled rows offer Reopen.
+ * A Projects row: marker, title (one line) and age, then where it runs (its worktree, the
+ * directory in Other) and its state label. Handled rows offer Reopen. The open session is marked
+ * (tint and a green left edge, as in Agents).
  */
 export function ProjectRow({
   item,
   now,
-  place,
-  cursor
+  place
 }: {
   readonly item: BoardRow
   readonly now: number
   /** Directory or worktree to show before the state label. */
   readonly place: string | undefined
-  readonly cursor: boolean
 }) {
   const { row } = item
   const { selection } = useVltra()
@@ -152,25 +151,27 @@ export function ProjectRow({
       data-session={row.id}
       data-state={row.state}
       data-selected={row.id === selection.selected}
-      data-cursor={cursor}
-      className="hover:bg-accent/60 data-[selected=true]:border-l-attention data-[selected=true]:bg-accent/60 lg:data-[cursor=true]:bg-accent relative grid grid-cols-[0.625rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 border-l-2 border-l-transparent py-1.5 pr-3 pl-2.5"
+      className="border-hairline hover:bg-accent/60 data-[selected=true]:border-l-attention data-[selected=true]:bg-accent/60 relative grid grid-cols-[0.875rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-[3px] border-b border-l-2 border-l-transparent py-2 pr-2.5 pl-2"
     >
       <StateMarker
         state={row.state}
         failed={row.outcome === 'failed'}
         waiting={isWaiting(row)}
-        className="translate-y-px self-center"
+        className="justify-self-start"
       />
       <RowLink
         row={row}
-        className={cn('break-words', handled ? 'text-muted-foreground' : undefined)}
+        className={cn(
+          'truncate text-[13.5px] leading-[1.3] font-medium',
+          handled ? 'text-muted-foreground' : undefined
+        )}
       >
         {sessionTitle(row)}
       </RowLink>
-      <span className="text-muted-foreground text-xs whitespace-nowrap">
+      <span className="text-muted-foreground text-right text-[11.5px] leading-none whitespace-nowrap">
         <Age row={row} now={now} />
       </span>
-      <span className="text-muted-foreground col-start-2 text-xs break-all">
+      <span className="text-muted-foreground col-start-2 truncate text-[11.5px] leading-[1.2]">
         {place === undefined ? null : `${place} · `}
         <StateLabel row={row} now={now} />
       </span>

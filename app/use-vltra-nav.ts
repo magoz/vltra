@@ -1,7 +1,7 @@
 'use client'
 
 import { useSearchParams } from 'next/navigation'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type { VltraNav } from '@/app/vltra-context'
 import {
   vltraHref,
@@ -21,7 +21,9 @@ import type { StatsPeriod } from '@/lib/data/vltra/stats-period'
  * all in the query of the one page (`vltra-href.ts`). Every move is a history write, which Next
  * syncs into `useSearchParams`, so nothing is fetched or remounted: switching tabs pushes an entry
  * (Back returns), the filter and the range change in place, and the launcher lands on Agents with
- * the session open. Stats' range stays only while Stats shows.
+ * the session open. Stats' range stays only while Stats shows. The phone's Projects opens a
+ * project's page as a step (`openProject` pushes; `closeProject` goes back when it did, like the
+ * session panel's close), so the system back returns to the list.
  */
 export function useVltraNav(): VltraNav {
   const searchParams = useSearchParams()
@@ -77,6 +79,41 @@ export function useVltraNav(): VltraNav {
     [screen, session, period]
   )
 
+  // Whether `openProject` pushed the entry showing now: only then is going back the way out.
+  const pushed = useRef(false)
+
+  useEffect(() => {
+    pushed.current = false
+  }, [screen])
+
+  // The system back may have taken the entry already.
+  useEffect(() => {
+    if (project === undefined) pushed.current = false
+  }, [project])
+
+  const openProject = useCallback(
+    (next: string) => {
+      if (next === project) return
+
+      window.history.pushState(null, '', vltraHref(screen, { project: next, session, period }))
+      pushed.current = true
+    },
+    [screen, project, session, period]
+  )
+
+  const closeProject = useCallback(() => {
+    if (project === undefined) return
+
+    if (pushed.current) {
+      pushed.current = false
+      window.history.back()
+
+      return
+    }
+
+    window.history.replaceState(null, '', vltraHref(screen, { session, period }))
+  }, [screen, project, session, period])
+
   const setPeriod = useCallback(
     (next: StatsPeriod) =>
       window.history.replaceState(null, '', vltraHref(screen, { project, session, period: next })),
@@ -90,7 +127,29 @@ export function useVltraNav(): VltraNav {
   )
 
   return useMemo(
-    () => ({ screen, project, period, href, show, setProject, setPeriod, openSession }),
-    [screen, project, period, href, show, setProject, setPeriod, openSession]
+    () => ({
+      screen,
+      project,
+      period,
+      href,
+      show,
+      setProject,
+      openProject,
+      closeProject,
+      setPeriod,
+      openSession
+    }),
+    [
+      screen,
+      project,
+      period,
+      href,
+      show,
+      setProject,
+      openProject,
+      closeProject,
+      setPeriod,
+      openSession
+    ]
   )
 }
