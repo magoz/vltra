@@ -64,6 +64,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Branch names / palette rows      | `lib/data/vltra/branch.ts`, `palette.ts`                          | `--` encoding, suggestion check, fallback, fuzzy           |
 | Repos on the host (git, gh)      | `lib/services/repos/`                                             | Roots scan, worktrees + marker owner, cached PR status     |
 | Retiring Pi worktrees            | `lib/services/worktrees/`                                         | `worktree-manage --unmarked` plan + retire; fake in tests  |
+| Retired checkouts' test DBs      | `lib/data/vltra/test-databases.ts`, `lib/services/docker/`        | `test:pg` containers by label; `docker` CLI; fake in tests |
 | Branch clean-up (leftovers)      | `lib/data/vltra/branch-cleanup.ts`, `Repos.branches`              | On GitHub vs only here; deletes checked on the server      |
 | Subscription usage (header)      | `lib/services/usage/`, `lib/data/vltra/usage.ts`                  | Reads `usage`'s `/api/usage`; one pool per provider        |
 | Host load (header, phone meter)  | `lib/services/host/`, `lib/data/vltra/host.ts`                    | `/proc`; `host-load.tsx`; `/api/vltra/host`, `/heaviest`   |
@@ -414,7 +415,19 @@ is:merged merged:A..B`, 100 a page, halves past the search's 1000 cap), is the u
   `makeFakeWorktrees`; the service's own tests a fake `worktree-manage` on `PATH`. PR states come from `gh pr list` with GitHub's closing references (`· closes #98`).
   After the worktree goes, its branch goes too when GitHub has its commits (`branchAfterRetire`
   in `branch-cleanup.ts`), else it stays and the toast says why (`retiredText`: `Retired x;
-branch kept: 3 commits only on this machine`); the result is `RetiredWorktree`.
+branch kept: 3 commits only on this machine`). Then its test databases go
+  (`removeTestDatabases` in `test-databases.ts`): o-o's and yolk-sdk's `pnpm test:pg` keep a warm
+  PostgreSQL container per checkout, labelled `o-o.test-pg` / `yolk.test-pg` with its path, until
+  `test:pg down`, so retired worktrees leaked them. Containers whose label is the checkout's path
+  (canonical or as asked, or a folder inside it) are removed (`Docker`, `lib/services/docker/`:
+  `docker ps --all --filter label=<key>` with a JSON-per-line template, not `--format json`, whose
+  `Labels` joins values with commas; then `docker rm --force --volumes <ids>`; argv only, 15 s /
+  60 s bounds, ids checked). Best effort, never failing the retirement: `TestDatabases` is
+  `removed` (`test database removed`), `kept` (rm failed) or `unchecked` (`test databases not
+checked: Docker unreachable`); absent with none, or without a `docker` binary. Clean up adds
+  them up (`removed 4 test databases`, each reason once). Box's `test-containers-gc` timer (box
+  repo) collects what is left. Tests: `makeFakeDocker`; the service's own a fake `docker` on
+  `PATH`. The result is `RetiredWorktree`.
 - **Branches** (DESIGN.md "Launcher and worktrees" → Branches): a repo's leftover branches are
   its local branches checked out nowhere (`%(worktreepath)`, the primary included) and not the
   default (origin/HEAD's, else `main` / `master`); repos without `refs/remotes/origin/*` (and plain

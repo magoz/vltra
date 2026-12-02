@@ -18,6 +18,8 @@ import { VltraStore, makeVltraStore } from '@/lib/data/vltra/store'
 import { baseTime, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
 import type { RepoCheckout } from '@/lib/data/vltra/types'
 import { makeFakeDirectories } from '@/lib/services/directories/testing/fake-directories'
+import { makeFakeDocker } from '@/lib/services/docker/testing/fake-docker'
+import type { FakeDocker } from '@/lib/services/docker/testing/fake-docker'
 import { OpenCodeRejectedError, OpenCodeRequestError } from '@/lib/services/opencode/errors'
 import { emptySnapshot, makeFakeOpenCode } from '@/lib/services/opencode/testing/fake-opencode'
 import type { FakeOpenCode } from '@/lib/services/opencode/testing/fake-opencode'
@@ -243,13 +245,22 @@ describe('retireRefusal', () => {
   })
 })
 
-/** Fake OpenCode, repositories and worktree retirement, and a store holding the watcher's view. */
-const services = (fake: FakeOpenCode, fakeRepos: FakeRepos, fakeWorktrees: FakeWorktrees) =>
+/**
+ * Fake OpenCode, repositories, worktree retirement and Docker, and a store holding the watcher's
+ * view.
+ */
+const services = (
+  fake: FakeOpenCode,
+  fakeRepos: FakeRepos,
+  fakeWorktrees: FakeWorktrees,
+  fakeDocker: FakeDocker
+) =>
   Effect.map(makeFakeDirectories(), directories =>
     Layer.mergeAll(
       fake.layer,
       fakeRepos.layer,
       fakeWorktrees.layer,
+      fakeDocker.layer,
       directories.layer,
       Layer.effect(
         VltraStore,
@@ -268,8 +279,15 @@ const setUp = Effect.gen(function* () {
   const fake = yield* makeFakeOpenCode(snapshot)
   const fakeRepos = yield* makeFakeRepos(checkouts, [subs])
   const fakeWorktrees = yield* makeFakeWorktrees()
+  const fakeDocker = yield* makeFakeDocker()
 
-  return { fake, fakeRepos, fakeWorktrees, layer: yield* services(fake, fakeRepos, fakeWorktrees) }
+  return {
+    fake,
+    fakeRepos,
+    fakeWorktrees,
+    fakeDocker,
+    layer: yield* services(fake, fakeRepos, fakeWorktrees, fakeDocker)
+  }
 })
 
 describe('loadLauncher', () => {
@@ -336,7 +354,13 @@ describe('loadLauncher', () => {
 
       const fake = yield* makeFakeOpenCode(snapshot)
       const fakeRepos = yield* makeFakeRepos([many])
-      const layer = yield* services(fake, fakeRepos, yield* makeFakeWorktrees())
+
+      const layer = yield* services(
+        fake,
+        fakeRepos,
+        yield* makeFakeWorktrees(),
+        yield* makeFakeDocker()
+      )
 
       const known = yield* Effect.provide(
         Effect.gen(function* () {
@@ -641,6 +665,90 @@ describe('retireWorktree', () => {
 
       expect(error._tag).toBe('OpenCodeRejectedError')
       expect(error.message).toBe('worktree-manage: refusing dirty checkout')
+    })
+  )
+
+  const container = (id: string, labels: Readonly<Record<string, string>>) => ({
+    id: id.repeat(64),
+    name: `test-pg-${id}`,
+    labels
+  })
+
+  // Its own (o-o's, and yolk-sdk's under a folder of it), the primary's, a sibling sharing its
+  // name as a prefix, and one with no test label.
+  const testContainers = [
+    container('a', { 'o-o.test-pg': vltraPi }),
+    container('b', { 'yolk.test-pg': `${vltraPi}/packages/sdk/` }),
+    container('c', { 'o-o.test-pg': vltra }),
+    container('d', { 'o-o.test-pg': `${vltraPi}-2` }),
+    container('e', { 'other.label': vltraPi })
+  ]
+
+  it.effect("then removes the checkout's test databases, and only its own", () =>
+    Effect.gen(function* () {
+      const { fakeDocker, layer } = yield* setUp
+
+      yield* fakeDocker.setContainers(testContainers)
+
+      const retired = yield* retireWorktree({
+        projectID: 'prj_vltra',
+        directory: vltraPi,
+        keepBranch: true
+      }).pipe(Effect.provide(layer))
+
+      expect(retired).toEqual({ testDatabases: { outcome: 'removed', count: 2 } })
+      expect(yield* fakeDocker.removals).toEqual([['a'.repeat(64), 'b'.repeat(64)]])
+      expect((yield* fakeDocker.containers).map(item => item.name)).toEqual([
+        'test-pg-c',
+        'test-pg-d',
+        'test-pg-e'
+      ])
+    })
+  )
+
+  it.effect('never fails the retirement over Docker, saying what was left', () =>
+    Effect.gen(function* () {
+      const { fakeDocker, fakeWorktrees, layer } = yield* setUp
+
+      const retire = retireWorktree({
+        projectID: 'prj_vltra',
+        directory: vltraPi,
+        keepBranch: true
+      }).pipe(Effect.provide(layer))
+
+      yield* fakeDocker.setContainers(testContainers)
+      yield* fakeDocker.setRemoveFailure(true)
+
+      expect(yield* retire).toEqual({
+        testDatabases: { outcome: 'kept', count: 2, reason: 'Docker could not remove it' }
+      })
+
+      yield* fakeDocker.setUnavailable('unreachable')
+
+      expect(yield* retire).toEqual({
+        testDatabases: { outcome: 'unchecked', reason: 'Docker unreachable' }
+      })
+
+      yield* fakeDocker.setUnavailable('missing')
+
+      expect(yield* retire).toEqual({})
+      expect(yield* fakeWorktrees.retired).toHaveLength(3)
+    })
+  )
+
+  it.effect('leaves test databases alone when the retirement is refused', () =>
+    Effect.gen(function* () {
+      const { fakeDocker, fakeWorktrees, layer } = yield* setUp
+
+      yield* fakeDocker.setContainers(testContainers)
+      yield* fakeWorktrees.setRefusal('Checkout dirty or unavailable; checkout kept')
+
+      yield* retireWorktree({ projectID: 'prj_vltra', directory: vltraPi }).pipe(
+        Effect.provide(layer),
+        Effect.flip
+      )
+
+      expect(yield* fakeDocker.removals).toEqual([])
     })
   )
 })

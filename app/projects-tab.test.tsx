@@ -401,6 +401,40 @@ describe('worktrees', () => {
     ).toBeTruthy()
   })
 
+  it('says what became of its test databases', async () => {
+    renderProjects({
+      values: {
+        retired: input =>
+          input.directory === vltraDone
+            ? {
+                branch: { name: 'feat/done', outcome: 'deleted' },
+                testDatabases: { outcome: 'removed', count: 1 }
+              }
+            : { testDatabases: { outcome: 'unchecked', reason: 'Docker unreachable' } }
+      }
+    })
+
+    await waitFor(() => chip(/^Merged/))
+    fireEvent.click(chip(/^Merged/))
+
+    for (const directory of [vltraDone, vltraPi]) {
+      fireEvent.click(within(worktreeRow(directory)).getByRole('button', { name: 'Retire' }))
+
+      const confirm = await screen.findByRole('alertdialog')
+
+      expect(confirm.textContent).toContain('Its test databases')
+      fireEvent.click(within(confirm).getByRole('button', { name: 'Retire' }))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    }
+
+    expect(
+      await screen.findByText('Retired feat/done and deleted its branch; test database removed')
+    ).toBeTruthy()
+    expect(
+      await screen.findByText('Retired pi/thing; test databases not checked: Docker unreachable')
+    ).toBeTruthy()
+  })
+
   it('retires a Pi worktree from its row, saying worktree-manage does it', async () => {
     const { calls } = renderProjects()
 
@@ -473,6 +507,31 @@ describe('clean up', () => {
       ])
     )
     expect(await screen.findByText('Retired 2 worktrees, deleted 2 branches')).toBeTruthy()
+  })
+
+  it('adds up the test databases removed and says, once, why any were left', async () => {
+    renderProjects({
+      list: twoToRetire(),
+      values: {
+        retired: input =>
+          input.directory === vltraPi
+            ? { testDatabases: { outcome: 'unchecked', reason: 'Docker unreachable' } }
+            : { testDatabases: { outcome: 'removed', count: 2 } }
+      }
+    })
+
+    const box = await within(page('vltra')).findByRole('region', { name: 'Clean up' })
+
+    fireEvent.click(within(box).getByRole('button', { name: 'Retire 3…' }))
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Retire 3' })
+    )
+
+    expect(
+      await screen.findByText(
+        'Retired 3 worktrees, deleted 3 branches, removed 4 test databases; test databases not checked (Docker unreachable)'
+      )
+    ).toBeTruthy()
   })
 
   it('says per worktree what worktree-manage refused', async () => {

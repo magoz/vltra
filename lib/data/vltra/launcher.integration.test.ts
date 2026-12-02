@@ -18,6 +18,7 @@ import type { Launch } from '@/lib/data/vltra/types'
 import { VltraWatcherLive } from '@/lib/data/vltra/watcher'
 import type { WatcherOptions } from '@/lib/data/vltra/watcher'
 import { DirectoriesLive } from '@/lib/services/directories/live-layer'
+import { makeFakeDocker } from '@/lib/services/docker/testing/fake-docker'
 import { OpenCodeLive } from '@/lib/services/opencode/live-layer'
 import { OpenCode } from '@/lib/services/opencode/service'
 import { findOpenCode, startOpenCodeServer } from '@/lib/services/opencode/testing/opencode-server'
@@ -86,6 +87,7 @@ const vltraLayer = (server: OpenCodeServer, worktrees: Layer.Layer<Worktrees>) =
     Layer.provideMerge(DirectoriesLive),
     Layer.provideMerge(repos),
     Layer.provideMerge(worktrees),
+    Layer.provideMerge(Layer.unwrap(Effect.map(makeFakeDocker(), docker => docker.layer))),
     Layer.provideMerge(config)
   )
 }

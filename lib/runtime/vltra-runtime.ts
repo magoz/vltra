@@ -14,6 +14,8 @@ import { VltraWatcherLive } from '@/lib/data/vltra/watcher'
 import { exitOnSignals } from '@/lib/runtime/shutdown'
 import { DirectoriesLive } from '@/lib/services/directories/live-layer'
 import type { Directories } from '@/lib/services/directories/service'
+import { DockerLive } from '@/lib/services/docker/live-layer'
+import type { Docker } from '@/lib/services/docker/service'
 import { GitHubLive } from '@/lib/services/github/live-layer'
 import type { GitHub } from '@/lib/services/github/service'
 import { HostLive } from '@/lib/services/host/live-layer'
@@ -44,6 +46,7 @@ export type VltraServices =
   | Processes
   | Repos
   | Worktrees
+  | Docker
   | Launches
   | Usage
   | Host
@@ -53,7 +56,7 @@ export type VltraServices =
 
 /**
  * Store + OpenCode client + session folder and shell port checks + finished-run summary and stats caches (GitHub's
- * merged pull requests too) + the launcher's repositories, worktree retirement and launch registry + the subscription
+ * merged pull requests too) + the launcher's repositories, worktree retirement (and its test databases' Docker) and launch registry + the subscription
  * quotas + the host's load + Web Push + the user's settings, with the watcher, the notifier (and any running launch) forked for the
  * lifetime of the runtime.
  */
@@ -75,6 +78,7 @@ export const VltraLayer = Layer.mergeAll(
   Layer.provideMerge(ProcessesLive),
   Layer.provideMerge(ReposLive),
   Layer.provideMerge(WorktreesLive),
+  Layer.provideMerge(DockerLive),
   Layer.provideMerge(UsageLive),
   Layer.provideMerge(HostLive),
   Layer.provideMerge(GitHubLive)

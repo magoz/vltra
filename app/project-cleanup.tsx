@@ -33,7 +33,7 @@ import {
   oldBranches
 } from '@/lib/data/vltra/projects-view'
 import type { ProjectSummary, WorktreeLine } from '@/lib/data/vltra/projects-view'
-import type { BranchOutcome, LeftoverBranch } from '@/lib/data/vltra/types'
+import type { BranchOutcome, LeftoverBranch, TestDatabases } from '@/lib/data/vltra/types'
 import { cn } from '@/lib/utils'
 
 // Clean up (DESIGN.md "Launcher and worktrees" → Retire): one place to retire a project's merged
@@ -58,8 +58,45 @@ function MergedLine({ line }: { readonly line: WorktreeLine }) {
   )
 }
 
-/** One retirement's outcome. */
-type Retired = { readonly line: WorktreeLine; readonly error: string | undefined }
+/** One retirement's outcome (what became of its test databases, when it went and had any). */
+type Retired = {
+  readonly line: WorktreeLine
+  readonly error: string | undefined
+  readonly testDatabases: TestDatabases | undefined
+}
+
+/**
+ * The test databases the run removed, and what it left with why (`kept 2 test databases (Docker
+ * could not remove it)`, `test databases not checked (Docker unreachable)`), each reason once.
+ */
+const testDatabaseParts = (retired: ReadonlyArray<Retired>) => {
+  const outcomes = retired.flatMap(outcome =>
+    outcome.testDatabases === undefined ? [] : [outcome.testDatabases]
+  )
+
+  const sum = (counts: ReadonlyArray<number>) => counts.reduce((total, count) => total + count, 0)
+  const removed = sum(outcomes.map(outcome => (outcome.outcome === 'removed' ? outcome.count : 0)))
+  const kept = new Map<string, number>()
+  const unchecked = new Set<string>()
+
+  for (const outcome of outcomes) {
+    if (outcome.outcome === 'kept') {
+      kept.set(outcome.reason, (kept.get(outcome.reason) ?? 0) + outcome.count)
+    }
+
+    if (outcome.outcome === 'unchecked') unchecked.add(outcome.reason)
+  }
+
+  return {
+    done: removed === 0 ? [] : [`removed ${plural(removed, 'test database', 'test databases')}`],
+    problems: [
+      ...[...kept].map(
+        ([reason, count]) => `kept ${plural(count, 'test database', 'test databases')} (${reason})`
+      ),
+      ...[...unchecked].map(reason => `test databases not checked (${reason})`)
+    ]
+  }
+}
 
 const keptParts = (outcomes: ReadonlyArray<BranchOutcome>) =>
   outcomes.flatMap(outcome =>
@@ -67,8 +104,9 @@ const keptParts = (outcomes: ReadonlyArray<BranchOutcome>) =>
   )
 
 /**
- * One toast for the whole run: `Retired 3 worktrees, deleted 25 branches`, or how many of each
- * went, then what could not be retired and which branches stayed, with why.
+ * One toast for the whole run: `Retired 3 worktrees, deleted 25 branches, removed 2 test
+ * databases`, or how many of each went, then what could not be retired and which branches and
+ * test databases stayed, with why.
  */
 const report = (
   retired: ReadonlyArray<Retired>,
@@ -78,6 +116,7 @@ const report = (
   const failed = retired.filter(outcome => outcome.error !== undefined)
   const deleted = branches.filter(outcome => outcome.outcome === 'deleted').length
   const kept = keptParts(branches)
+  const databases = testDatabaseParts(retired)
 
   const done = [
     ...(retired.length === 0
@@ -93,7 +132,8 @@ const report = (
           deleted === branches.length
             ? `deleted ${plural(deleted, 'branch', 'branches')}`
             : `deleted ${deleted} of ${plural(branches.length, 'branch', 'branches')}`
-        ])
+        ]),
+    ...databases.done
   ].join(', ')
 
   const problems = [
@@ -103,6 +143,7 @@ const report = (
           `could not retire ${failed.map(outcome => `${outcome.line.name} (${outcome.error})`).join(', ')}`
         ]),
     ...(kept.length === 0 ? [] : [`kept ${kept.join(', ')}`]),
+    ...databases.problems,
     ...(branchFailure === undefined ? [] : [`could not delete branches: ${branchFailure}`])
   ]
 
@@ -175,9 +216,14 @@ function CleanupBody({
           actions.retireWorktree({ projectID: id, directory: line.directory, keepBranch: true })
         )
 
-        const error = Predicate.isTagged(result, 'Error') ? result.message : undefined
+        const failed = Predicate.isTagged(result, 'Error')
+        const error = failed ? result.message : undefined
 
-        retired.push({ line, error })
+        retired.push({
+          line,
+          error,
+          testDatabases: failed ? undefined : result.value.testDatabases
+        })
 
         const branch = line.worktree?.branch
 

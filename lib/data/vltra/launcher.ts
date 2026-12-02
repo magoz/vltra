@@ -8,6 +8,7 @@ import { NotACheckoutError, RetireRefusedError } from '@/lib/data/vltra/errors'
 import { folderGone } from '@/lib/data/vltra/folders'
 import { snapshotRows } from '@/lib/data/vltra/snapshot'
 import { VltraStore } from '@/lib/data/vltra/store'
+import { removeTestDatabases } from '@/lib/data/vltra/test-databases'
 import type {
   BranchSuggestion,
   VltraRow,
@@ -417,7 +418,9 @@ export const retireRefusal = (
  * --unmarked` directly (`Worktrees`), whose refusals come back as `WorktreeRetireError`. Either way
  * leases are released, nothing is forced, and its sessions count as "folder deleted" (handled) at
  * once. Then its branch goes when GitHub has its commits, checked now (`branchAfterRetire`), else
- * it stays and the result says why; `keepBranch` leaves it to the caller.
+ * it stays and the result says why; `keepBranch` leaves it to the caller. Last its test databases
+ * (`removeTestDatabases`: o-o / yolk-sdk `test:pg` containers labelled with its path), which never
+ * fail the retirement.
  */
 export const retireWorktree = (input: RetireWorktreeInput) =>
   Effect.gen(function* () {
@@ -448,13 +451,23 @@ export const retireWorktree = (input: RetireWorktreeInput) =>
 
     if (directory !== input.directory) yield* folderGone(directory)
 
-    const retired: RetiredWorktree =
+    const branchOutcome =
       input.keepBranch === true || branch === undefined
-        ? {}
-        : Option.match(yield* branchAfterRetire(primary, branch), {
-            onNone: () => ({}),
-            onSome: outcome => ({ branch: outcome })
-          })
+        ? Option.none()
+        : yield* branchAfterRetire(primary, branch)
+
+    const testDatabases = yield* removeTestDatabases([...new Set([directory, input.directory])])
+
+    const retired: RetiredWorktree = {
+      ...Option.match(branchOutcome, {
+        onNone: () => ({}),
+        onSome: outcome => ({ branch: outcome })
+      }),
+      ...Option.match(testDatabases, {
+        onNone: () => ({}),
+        onSome: outcome => ({ testDatabases: outcome })
+      })
+    }
 
     return retired
   }).pipe(Effect.withSpan('launcher.retire'))

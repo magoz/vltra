@@ -21,31 +21,50 @@ import {
 import { Button } from '@/components/ui/button'
 import { busySessions, isWithin } from '@/lib/data/vltra/checkouts'
 import { worktreeName } from '@/lib/data/vltra/palette'
-import type { LauncherWorktree, RetiredWorktree } from '@/lib/data/vltra/types'
+import type { LauncherWorktree, RetiredWorktree, TestDatabases } from '@/lib/data/vltra/types'
 
 /** Why Retire is disabled: sessions there still work or wait on me. */
 export const busyReason = (count: number) =>
   `${count} ${count === 1 ? 'session there is' : 'sessions there are'} working or blocked`
 
+/** `test database removed`, `2 test databases kept: Docker could not remove it`, ... */
+export const testDatabasesText = (testDatabases: TestDatabases): string => {
+  switch (testDatabases.outcome) {
+    case 'removed':
+      return `${testDatabasesCount(testDatabases.count)} removed`
+    case 'kept':
+      return `${testDatabasesCount(testDatabases.count)} kept: ${testDatabases.reason}`
+    case 'unchecked':
+      return `test databases not checked: ${testDatabases.reason}`
+  }
+}
+
+const testDatabasesCount = (count: number) =>
+  count === 1 ? 'test database' : `${count} test databases`
+
 /**
  * The toast after a retirement: `Retired feat/x`, then what became of its branch (deleted, or kept
- * and why: `branch kept: 3 commits only on this machine`).
+ * and why: `branch kept: 3 commits only on this machine`) and its test databases (`test database
+ * removed`, `test databases not checked: Docker unreachable`).
  */
 export const retiredText = (name: string, retired: RetiredWorktree): string => {
-  const { branch } = retired
+  const { branch, testDatabases } = retired
 
-  if (branch === undefined) return `Retired ${name}`
+  const head =
+    branch === undefined
+      ? `Retired ${name}`
+      : branch.outcome === 'deleted'
+        ? `Retired ${name} and deleted its branch`
+        : `Retired ${name}; branch kept: ${branch.reason}`
 
-  return branch.outcome === 'deleted'
-    ? `Retired ${name} and deleted its branch`
-    : `Retired ${name}; branch kept: ${branch.reason}`
+  return testDatabases === undefined ? head : `${head}; ${testDatabasesText(testDatabases)}`
 }
 
 /**
  * Retire for a worktree on a branch, Vltra/OpenCode (dotfiles-owned) or Pi-made: disabled with the
  * reason while any session there is working or blocked; otherwise a confirmation that says what
  * happens, then `retireWorktree` (OpenCode `worktree.remove`, or worktree-manage for Pi's; never
- * forced; its branch deleted when GitHub has its commits) with a toast.
+ * forced; its branch deleted when GitHub has its commits, its test databases removed) with a toast.
  */
 export function RetireWorktree({
   projectID,
@@ -128,6 +147,10 @@ export function RetireWorktree({
                 {worktree.branch === undefined
                   ? 'No branch is checked out there.'
                   : `The branch ${worktree.branch} is deleted if GitHub has its commits (an origin branch or a PR), checked again now; otherwise it is kept.`}
+              </li>
+              <li>
+                Its test databases (o-o and yolk-sdk test:pg Docker containers for this checkout)
+                are removed.
               </li>
               <li>Refused if the checkout has uncommitted or untracked changes.</li>
               <li>

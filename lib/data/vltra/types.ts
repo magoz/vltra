@@ -674,10 +674,27 @@ export const BranchOutcome = Schema.Union([
 export type BranchOutcome = typeof BranchOutcome.Type
 
 /**
- * A retired worktree: what happened to its branch (deleted when GitHub has its commits); absent
- * when it was kept on request (Clean up deletes them together after) or no longer existed.
+ * What happened to a retired checkout's test databases (o-o / yolk-sdk `test:pg` containers
+ * labelled with its path): `removed`, `kept` when Docker could not remove them, `unchecked` when
+ * Docker could not be asked (so there may be none).
  */
-export const RetiredWorktree = Schema.Struct({ branch: Schema.optional(BranchOutcome) })
+export const TestDatabases = Schema.Union([
+  Schema.Struct({ outcome: Schema.Literal('removed'), count: Schema.Number }),
+  Schema.Struct({ outcome: Schema.Literal('kept'), count: Schema.Number, reason: Schema.String }),
+  Schema.Struct({ outcome: Schema.Literal('unchecked'), reason: Schema.String })
+])
+
+export type TestDatabases = typeof TestDatabases.Type
+
+/**
+ * A retired worktree: what happened to its branch (deleted when GitHub has its commits); absent
+ * when it was kept on request (Clean up deletes them together after) or no longer existed. Then
+ * its test databases; absent when it had none (or the host has no Docker).
+ */
+export const RetiredWorktree = Schema.Struct({
+  branch: Schema.optional(BranchOutcome),
+  testDatabases: Schema.optional(TestDatabases)
+})
 
 export type RetiredWorktree = typeof RetiredWorktree.Type
 
