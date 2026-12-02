@@ -428,7 +428,7 @@ describe('host load', () => {
     const fetched = phoneFetch({
       host,
       hostUsage: phoneUsage,
-      hostHistory: range => hostHistoryUntil(now, 60, range)
+      hostHistory: range => hostHistoryUntil(now, undefined, range)
     })
 
     render(<TestDashboard live={vltraLive()} now={now} actions={fakeActions().actions} />)
@@ -482,7 +482,7 @@ describe('host load', () => {
     ).toHaveLength(9)
   })
 
-  it('opens its own sheet: panel B with every group and the hour; a session link opens it', async () => {
+  it('opens its own sheet: panel B with every group and the last 10 minutes; a session link opens it', async () => {
     const fetched = renderWithHost(swappingHost)
 
     await waitFor(() => hostButton())
@@ -501,17 +501,19 @@ describe('host load', () => {
     expect(within(sheet()).queryByText(/more$/)).toBeNull()
     expect(within(sheet()).getByRole('region', { name: 'Services' })).toBeTruthy()
     expect(within(sheet()).getByLabelText('Cleanup')).toBeTruthy()
-    expect(within(sheet()).getByRole('region', { name: 'Last hour' })).toBeTruthy()
+    expect(within(sheet()).getByRole('region', { name: 'Last 10 min' })).toBeTruthy()
     expect(within(sheet()).getByTitle('waits on memory 10% of the time').className).toContain(
       'text-destructive'
     )
 
-    // Only the middle scrolls: the bars and the hour stay in view.
+    // Only the middle scrolls: the bars and the graph stay in view.
     const middle = who.parentElement
 
     expect(middle?.className).toContain('overflow-y-auto')
-    expect(middle?.contains(within(sheet()).getByRole('region', { name: 'Last hour' }))).toBe(false)
-    expect(fetched.requests).toContain('/api/vltra/host/usage?range=1h')
+    expect(middle?.contains(within(sheet()).getByRole('region', { name: 'Last 10 min' }))).toBe(
+      false
+    )
+    expect(fetched.requests).toContain('/api/vltra/host/usage?range=10m')
 
     fireEvent.click(within(who).getByRole('link', { name: 'Model checking' }))
 

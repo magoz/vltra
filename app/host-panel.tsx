@@ -4,6 +4,7 @@ import { Fragment, useState } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
 import {
   ageText,
+  axisMiddle,
   clockText,
   commandName,
   commandPlace,
@@ -179,7 +180,10 @@ function WaitFigure({ wait }: { readonly wait: MemoryWaitNote }) {
   )
 }
 
-/** A session's title, linked: opens it in Agents (the phone's sheet closes). */
+/**
+ * A session's title, linked: opens it in Agents (the phone's sheet closes). Never underlined; a
+ * hover turns muted text (the idle line's) to ink, the keyboard's focus shows its ring.
+ */
 function SessionLink({
   id,
   children,
@@ -201,7 +205,7 @@ function SessionLink({
         nav.openSession(id)
         onOpened?.()
       }}
-      className="focus-visible:ring-ring/50 truncate underline-offset-2 outline-none hover:underline focus-visible:ring-[3px]"
+      className="focus-visible:ring-ring/50 hover:text-foreground truncate no-underline outline-none focus-visible:ring-[3px]"
     >
       {children}
     </a>
@@ -420,7 +424,7 @@ const graphHeight = 64
 const memoryHeight = 12
 
 /**
- * The graph's range picker on its label row: `10M · 30M · 1H`, the chosen one in ink. The choice
+ * The graph's range picker on its label row: `10M · 30M · 1H · 24H`, the chosen one in ink. The choice
  * stays in this browser (`useHostRange`); the panel reads the range again at once.
  */
 function RangePicker() {
@@ -458,11 +462,12 @@ function RangePicker() {
 
 /**
  * The last 10 minutes, 30 minutes or hour (the picker on its label row) in 60 buckets of 10 s, 30 s
- * or a minute: CPU as bars of cores in use on the cores' scale (the dashed line at the cores; a bar
+ * or a minute, or the last 24 hours in 48 half-hours: CPU as bars of cores in use on the cores' scale (the dashed line at the cores; a bar
  * red when the load reached them: tasks queued for a core), up to two spikes named; under it memory
  * (RAM + swap in use) as a thin row, red where OpenCode or Vltra waited on memory; times under
- * both. The axis is always the range: buckets with no sample stay empty, and with less than the
- * range sampled (no saved history) the bars sit right, `since 13:40` by the label.
+ * both (start, now; the day's also its middle). The axis is always the range: buckets with no
+ * sample stay empty, and with less than the range sampled (no saved history) the bars sit right,
+ * `since 13:40` by the label.
  */
 export function HistoryGraph({
   history,
@@ -478,6 +483,7 @@ export function HistoryGraph({
   const scale = graphScale(history, cores)
   const start = graphStart(history, end)
   const partial = isPartial(history, end)
+  const middle = axisMiddle(history, end)
   const text = rangeText[history.range]
 
   return (
@@ -504,14 +510,14 @@ export function HistoryGraph({
         {slots.map((slot, index) => (
           <i
             key={index}
-            data-over={slot !== undefined && slot.load >= cores}
+            data-over={slot?.overloaded === true}
             style={{
               height:
                 slot === undefined ? 0 : `${Math.max(1, (slot.cores / scale) * graphHeight)}px`
             }}
             className={cn(
               'block flex-1',
-              slot !== undefined && slot.load >= cores ? 'bg-destructive' : 'bg-foreground'
+              slot?.overloaded === true ? 'bg-destructive' : 'bg-foreground'
             )}
           />
         ))}
@@ -521,7 +527,7 @@ export function HistoryGraph({
           className="border-muted-foreground absolute inset-x-0 border-t border-dashed opacity-60"
         />
         {history.spikes.map((spike, index) => {
-          const slot = slotOf(spike.at, end, history.bucket)
+          const slot = slotOf(spike.at, end, history)
           const right = slot > slots.length / 2
 
           return (
@@ -565,7 +571,7 @@ export function HistoryGraph({
       </div>
       <p className="text-muted-foreground mt-1 flex justify-between text-[10.5px]">
         <span>{clockText(start)}</span>
-        <span>CPU · memory</span>
+        <span>{middle === undefined ? 'CPU · memory' : clockText(middle)}</span>
         <span>{clockText(end)}</span>
       </p>
     </section>

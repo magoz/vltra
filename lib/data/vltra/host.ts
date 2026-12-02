@@ -78,7 +78,7 @@ export const loadHostUsage = (range: HostRange) =>
 
     if (Option.isNone(latest)) return Option.none<HostUsage>()
 
-    const [repos, view, points] = yield* Effect.all(
+    const [repos, view, series] = yield* Effect.all(
       [sampler.checkouts, Effect.flatMap(VltraStore, store => store.view), sampler.history],
       { concurrency: 'unbounded' }
     )
@@ -93,7 +93,7 @@ export const loadHostUsage = (range: HostRange) =>
         rows: snapshotRows(view.snapshot),
         machine: { cores: sample.reading.cores, memory: memory?.total ?? 0 }
       }),
-      history: hostHistory(points, yield* Clock.currentTimeMillis, sample.reading.cores, range)
+      history: hostHistory(series, yield* Clock.currentTimeMillis, sample.reading.cores, range)
     }
 
     return Option.some(usage)

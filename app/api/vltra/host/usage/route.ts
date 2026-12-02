@@ -12,7 +12,8 @@ const noStore = { 'cache-control': 'no-store' }
 
 /**
  * Who uses the host: the sampler's latest sample (every 10 s) by session, services and leftovers,
- * and the panel graph's `?range=` (`10m`, `30m`, `1h`; absent: `1h`; else `400`) in 60 buckets.
+ * and the panel graph's `?range=` (`10m`, `30m`, `1h` in 60 buckets, `24h` in 48 half-hours;
+ * absent: `10m`; else `400`).
  * Reads no `/proc` itself, so it answers at once; `503` until the sampler has a sample (the first
  * second after boot, or off Linux).
  */
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest) {
 
   if (range === undefined) {
     return Response.json(
-      { error: 'range must be 10m, 30m or 1h' },
+      { error: 'range must be 10m, 30m, 1h or 24h' },
       { status: 400, headers: noStore }
     )
   }

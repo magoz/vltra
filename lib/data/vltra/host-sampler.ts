@@ -1,7 +1,12 @@
 import { Clock, Context, Duration, Effect, Layer, Option, Ref, Schedule } from 'effect'
-import { recentPoints, remember } from '@/lib/data/vltra/host-history'
-import type { HistoryPoint } from '@/lib/data/vltra/host-history'
-import { topCommands } from '@/lib/data/vltra/host-history'
+import {
+  recentSeries,
+  remember,
+  rollMinutes,
+  rounded,
+  topCommands
+} from '@/lib/data/vltra/host-history'
+import type { HistoryPoint, HistorySeries } from '@/lib/data/vltra/host-history'
 import { dockerId, sampledLabels, scopeLabel } from '@/lib/data/vltra/host-usage'
 import type { HostSampleInput, ScopeSample } from '@/lib/data/vltra/host-usage'
 import { VltraStore } from '@/lib/data/vltra/store'
@@ -14,10 +19,11 @@ import { Repos } from '@/lib/services/repos/service'
 
 // The host sampler (DESIGN.md "Host"): every 10 s it reads each leaf cgroup's counters
 // (`Host.scopes`) and the machine (`Host.reading`), turns CPU time into cores since the previous
-// sample, labels Docker containers, and keeps the latest sample and the last hour (compact). The
-// panel reads it instantly: no walk on request. Forked in the runtime from boot. The hour is saved
-// (`HostHistoryFile`) at most once a minute, on the shutdown signal and when the runtime stops, and
-// loaded at boot, so a restart keeps it.
+// sample, labels Docker containers, and keeps the latest sample, the last hour (compact) and the
+// last day (a point per minute, each rolled up once it ends). The panel reads it instantly: no walk
+// on request. Forked in the runtime from boot. Both are saved (`HostHistoryFile`) at most once a
+// minute, on the shutdown signal and when the runtime stops, and loaded at boot, so a restart
+// keeps them.
 
 /** The latest sample, with the machine's reading taken with it. */
 export type HostSample = HostSampleInput & { readonly reading: HostReading }
@@ -25,10 +31,10 @@ export type HostSample = HostSampleInput & { readonly reading: HostReading }
 export type HostSamplerOperations = {
   /** None until two samples exist (cores are a difference), or without cgroup v2. */
   readonly latest: Effect.Effect<Option.Option<HostSample>>
-  /** The last hour, oldest first. */
-  readonly history: Effect.Effect<ReadonlyArray<HistoryPoint>>
+  /** The last hour's samples and the last day's minutes, oldest first. */
+  readonly history: Effect.Effect<HistorySeries>
   /**
-   * Saves the hour now when it has a point not saved yet (failures logged). Synchronous with the
+   * Saves the history now when it has a point not saved yet (failures logged). Synchronous with the
    * live file, so the signal handler runs it before Next can exit (`flushVltra`).
    */
   readonly save: Effect.Effect<void>
@@ -58,7 +64,7 @@ const labelsEvery = 60_000
 /** The checkouts' list is refreshed when older than this. */
 const checkoutsEvery = 60_000
 
-/** The hour is saved at most this often (only when it has a new point). */
+/** The history is saved at most this often (only when it has a new point). */
 export const saveEvery = Duration.minutes(1)
 
 /**
@@ -133,7 +139,7 @@ export const topOf = (
     .slice(0, topCommands)
 }
 
-/** A sample as one compact point of the last hour. */
+/** A sample as one compact point of the last hour (cores to two decimals: a small file). */
 export const historyPoint = (sample: HostSample): HistoryPoint => {
   const memory = sample.reading.memory
 
@@ -143,7 +149,7 @@ export const historyPoint = (sample: HostSample): HistoryPoint => {
 
   return {
     at: sample.at,
-    cores: sample.cores,
+    cores: rounded(sample.cores),
     load: sample.reading.load.one,
     memory:
       memory === undefined
@@ -151,7 +157,7 @@ export const historyPoint = (sample: HostSample): HistoryPoint => {
         : memory.total - memory.available + (memory.swapTotal - memory.swapFree),
     memoryTotal: memory === undefined ? 0 : memory.total + memory.swapTotal,
     stall: Math.max(...stalls),
-    top: topOf(sample.scopes)
+    top: topOf(sample.scopes).map(item => ({ command: item.command, cores: rounded(item.cores) }))
   }
 }
 
@@ -173,13 +179,14 @@ export const makeHostSampler = Effect.gen(function* () {
   const previous = yield* Ref.make<ScopesReading | undefined>(undefined)
   const latest = yield* Ref.make(Option.none<HostSample>())
 
-  // The hour saved before a restart: the minutes Vltra was down simply stay empty.
+  // The history saved before a restart: the minutes Vltra was down simply stay empty. The saved
+  // hour's last minutes are rolled up with the next sample's.
   const history = yield* Ref.make(
-    recentPoints(yield* historyFile.load, yield* Clock.currentTimeMillis)
+    recentSeries(yield* historyFile.load, yield* Clock.currentTimeMillis)
   )
 
   /** The latest point's time when last saved (or loaded): nothing new, nothing written. */
-  const savedAt = yield* Ref.make((yield* Ref.get(history)).at(-1)?.at)
+  const savedAt = yield* Ref.make((yield* Ref.get(history)).points.at(-1)?.at)
   const labels = yield* Ref.make<Labels>({ at: undefined, byId: new Map() })
   const checkouts = yield* Ref.make<Checkouts | undefined>(undefined)
   const refreshing = yield* Ref.make(false)
@@ -267,7 +274,11 @@ export const makeHostSampler = Effect.gen(function* () {
     }
 
     yield* Ref.set(latest, Option.some(next))
-    yield* Ref.update(history, points => remember(points, historyPoint(next)))
+    yield* Ref.update(history, ({ points, minutes }) => {
+      const kept = remember(points, historyPoint(next))
+
+      return { points: kept, minutes: rollMinutes(minutes, kept, next.at, reading.value.cores) }
+    })
   }).pipe(Effect.withSpan('host.sample'))
 
   const listCheckouts = Effect.gen(function* () {
@@ -296,12 +307,12 @@ export const makeHostSampler = Effect.gen(function* () {
   })
 
   const save = Effect.gen(function* () {
-    const points = yield* Ref.get(history)
-    const at = points.at(-1)?.at
+    const series = yield* Ref.get(history)
+    const at = series.points.at(-1)?.at
 
     if (at === undefined || at === (yield* Ref.get(savedAt))) return
 
-    yield* historyFile.save(points)
+    yield* historyFile.save(series)
     yield* Ref.set(savedAt, at)
   }).pipe(
     Effect.catchTag('HostHistoryStoreError', error =>

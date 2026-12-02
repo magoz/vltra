@@ -18,7 +18,7 @@ those look stuck), grouped project → worktree. It is an OpenCode **API client*
 plugin), stateless (OpenCode owns all state; Vltra's only state is its handled marker,
 `metadata.vltra.handled`, stored on the OpenCode session, plus files of its own: Web Push
 keys and subscribed devices, the user's settings (shortcuts, snooze wake time) and the host
-panel's last hour; never session state), private and single-user (no auth, no database: a
+panel's last hour and day; never session state), private and single-user (no auth, no database: a
 private network is the boundary). `DESIGN.md` is the settled spec. Stack: Next.js 16 App
 Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 
@@ -39,7 +39,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Chat tab strip cleanup           | `app/chat-tabs.ts`                                                | Done sessions leave OpenCode's tabs (its own event)          |
 | Runtime (one per process)        | `lib/runtime/vltra-runtime.ts`                                    | `ManagedRuntime` on `globalThis`; `runVltra`                 |
 | Watcher start                    | `instrumentation.ts`                                              | Node runtime only; skipped during `next build`               |
-| Shutdown (SIGTERM deadline)      | `lib/runtime/shutdown.ts`                                         | Saves the host hour, exits 3s after; `LONG_LIVED_WATCHER.md` |
+| Shutdown (SIGTERM deadline)      | `lib/runtime/shutdown.ts`                                         | Saves host history; exits 3 s after; `LONG_LIVED_WATCHER.md` |
 | Page / API routes / actions      | `app/`                                                            | `(vltra)/` one page, `api/vltra`, `*-action.ts`              |
 | Plugin mutation routes (JSON)    | `app/api/vltra/mutations.ts`, `json-request.ts`                   | handled, reopen, launches, dismiss, checkouts/open           |
 | Dashboard UI                     | `app/vltra-shell.tsx` and siblings                                | Layout's live tree (`vltra-live.tsx`); see below             |
@@ -189,14 +189,20 @@ serve` (or an orphan whose parent is outside the cgroup, when an agent's session
   delta over the interval (a cgroup new since then counts from zero; the machine's from the root
   `cpu.stat`); Docker containers (`docker-<id>.scope`) labelled through `Docker.labelled`
   (`o-o.test-pg`, `yolk.test-pg`, `alchemy.runtime`; asked when an unseen container appears, at
-  most once a minute; unreachable: unlabelled). It keeps the latest sample and the last hour (360
-  compact `HistoryPoint`s: cores, memory, OpenCode's stall, the top three commands), saved to
-  `host-history.json` (`HostHistoryFile`, `lib/services/host-history/`, 0600; `makeFakeHostHistoryFile`
-  in `testing/`) at most once a minute when it has a new point, at the shutdown signal (`flushVltra`, the
-  `flush` hook of `exitOnSignals`: synchronous, as Next's own handler can exit before the
-  runtime's dispose ends) and when the runtime stops, loaded at boot (`recentPoints`: the last
-  hour; the minutes Vltra was down stay empty; a missing or corrupt file, an empty hour), so
-  `pnpm ship` keeps it. `host-usage.ts` (pure): `commandText` (`pnpm <script> <args>` without pnpm's flags,
+  most once a minute; unreachable: unlabelled). It keeps the latest sample and a `HistorySeries`:
+  the last hour (360 compact `HistoryPoint`s: cores, load, memory, OpenCode's stall, the top three
+  commands, cores to two decimals) and the last day (1440 `MinutePoint`s: the minute's average
+  cores and memory, its largest stall, `overloaded` when its average load reached the cores, its
+  top command by summed cores; nothing more), each minute rolled up (`rollMinutes`, `minuteOf`)
+  by the first sample of the next. Saved to `host-history.json` (`HostHistoryFile`,
+  `lib/services/host-history/`, 0600; `makeFakeHostHistoryFile` in `testing/`; compact JSON,
+  `{ points, minutes }`, a minute a row `[at, cores, memory, stall, 0|1, command, cores]`: a full
+  day ~170 KB, written in ~1–5 ms; a file with `points` only, from before the day, loads with no
+  minutes and its hour is rolled up) at most once a minute when it has a new point, at the
+  shutdown signal (`flushVltra`, the `flush` hook of `exitOnSignals`: synchronous, as Next's own
+  handler can exit before the runtime's dispose ends) and when the runtime stops, loaded at boot
+  (`recentSeries`: points of the last hour, minutes of the last day; the minutes Vltra was down
+  stay empty; a missing or corrupt file, an empty history), so `pnpm ship` keeps it. `host-usage.ts` (pure): `commandText` (`pnpm <script> <args>` without pnpm's flags,
   `next-server`, `chrome`, `workerd serve`), `kindOf` (services by role or unit — `.service`,
   `session-*.scope` (Herdr) —; containers: test DB by label or postgres, alchemy → test, else
   service; the rest by `kindRules`: model check, test, build, dev server, browser, database,
@@ -208,15 +214,19 @@ serve` (or an orphan whose parent is outside the cgroup, when an agent's session
   OpenCode / Vltra / idle test databases (an active one, ≥ 0.1 core, joins its working session) /
   other services apart, and **leftovers**: over an hour old (`leftoverAfter`) with no session at
   work there; groups and commands heaviest first by cores share + memory share (`weight`); alike
-  commands in one place merged (`chrome ×4`). `GET /api/vltra/host/usage?range=10m|30m|1h`
+  commands in one place merged (`chrome ×4`). `GET /api/vltra/host/usage?range=10m|30m|1h|24h`
   (`loadHostUsage`: the latest sample, checkouts from `HostSampler.checkouts`, `Repos.list`
   refreshed in the background once a minute old, sessions from the store, and the graph's range as
-  `HostUsage.history`; no walk on request; `503` until sampled; no `range` the hour, an unknown one
-  `400`, `hostRangeParam`). The summary carries no history: only the open panel draws it, so the
+  `HostUsage.history`; no walk on request; `503` until sampled; no `range` 10 minutes
+  (`defaultHostRange`), an unknown one `400`, `hostRangeParam`). The summary carries no history: only the open panel draws it, so the
   header's 10-s poll stays small and a closed panel costs nothing. `host-history.ts` (pure):
-  `byBucket` (60 epoch-aligned buckets of `rangeBucket[range]`: 10 s, 30 s, a minute; averages;
-  the bucket's top command by summed cores), `spikes` (≥ a quarter of the cores, a sixth of the
-  range (10 buckets) apart, two at most), `hostHistory(points, now, cores, range)`. The panel (`host-panel.tsx`, `HostPanel`,
+  `rangeBuckets[range]` (`RangeBars`: count and size; 60 of 10 s, 30 s, a minute; `24h` 48 of
+  30 minutes), `byBucket` (the samples in epoch-aligned buckets: averages, `overloaded` when the
+  average load reached the cores, the bucket's top command by summed cores), `minutesByBucket`
+  (the day's minutes, the current one not rolled up yet included, in clock half-hours: averages,
+  `overloaded` / `stalled` when any minute was), `spikes` (≥ a quarter of the cores, a sixth of
+  the range apart (10 buckets, the day's 8: 4 hours), two at most), `hostHistory(series, now,
+cores, range)` (`count` and `bucket` on the answer). The panel (`host-panel.tsx`, `HostPanel`,
   design "B · By session"), in the header's `Tooltip` on hover or focus (`useHostUsage`: when it
   opens, every 10 s while open, dropped on close; hoverable, Base UI's default, so the pointer can
   scroll it and follow its links), at most `min(70vh, available height)` tall, a column whose
@@ -226,7 +236,7 @@ serve` (or an orphan whose parent is outside the cgroup, when an agent's session
   empty part `bg-muted`, the load past the cores red; captions `model checks 22 · tests 5.3 ·
 services 1.0` with `load 163%` (red at the cores) and the top memory kinds with `stallNote`
   (`OpenCode unaffected` muted, `OpenCode waits on memory 7%` red); `disk 72% · …`; then, scrolling, the
-  busy groups (≥ a twentieth of a core, `isIdleGroup`; on hover five, then `N more`): the root session's title linked (opens it in Agents), cores,
+  busy groups (≥ a twentieth of a core, `isIdleGroup`; on hover five, then `N more`): the root session's title linked (opens it in Agents; `SessionLink`: never underlined, the focus ring for the keyboard), cores,
   GB, `o-o · 3 sessions working · 4 commands (1 small)` (`small`: under a twentieth of a core and
   a tenth of a GB, `isNoticeableCommand`, no row), a line per command (kind tag, command and
   subagent, the branch as a muted suffix that gives way first, cores, a small red `10%` at the
@@ -234,17 +244,19 @@ services 1.0` with `load 163%` (red at the cores) and the top memory kinds with 
   GB · age; a one-command group says it on one line); the idle groups on one muted line
   (`IdleLine`: `Idle: invest pnpm dev 2.0 GB · o-o chrome 0.1 GB`, `idleText`, a session's part
   linked, each in full in its `title`); `Services` muted; pinned at the foot, once `usage` is read,
-  the graph (`HistoryGraph`): its label (`LAST 10 MIN`, `LAST 30 MIN`, `LAST HOUR`, the answer's
-  range) and on its right the picker (`RangePicker`: `10M · 30M · 1H`, the chosen one in ink;
-  `use-host-range.ts`, `useHostRange`: localStorage `vltra.host.range`, memory where storage is
-  refused, the hour by default and on the server; `useHostUsage` asks again at once on a change,
-  keeping the last answer meanwhile), then 60 bars (64px tall) of 10 s, 30 s or a minute of cores
-  in use on a 1.3 × cores scale, dashed line at the cores, a bar red when
-  that bucket's load reached the cores (tasks queued), up to two spikes labelled (`13:10 models:check, 21 cores`; under a
-  minute to the second, `13:10:30`), a thin
-  memory row (RAM + swap in use, red where OpenCode or Vltra stalled), times (start, now);
-  always the range's axis: with less of it sampled (no saved hour) the bars sit right
-  with `since 13:40` by the label; last, only with leftovers, one
+  the graph (`HistoryGraph`): its label (`LAST 10 MIN`, `LAST 30 MIN`, `LAST HOUR`, `LAST 24
+HOURS`, the answer's range) and on its right the picker (`RangePicker`: `10M · 30M · 1H · 24H`,
+  the chosen one in ink; `use-host-range.ts`, `useHostRange`: localStorage `vltra.host.range`,
+  memory where storage is refused, 10 minutes by default (a first visit) and on the server, a
+  stored choice kept; `useHostUsage` asks again at once on a change, keeping the last answer
+  meanwhile), then `history.count` bars (64px tall: 60 of 10 s, 30 s or a minute; the day's 48
+  half-hours) of cores in use on a 1.3 × cores scale, dashed line at the cores, a bar red when
+  that bucket's load reached the cores (`overloaded`: tasks queued), up to two spikes labelled
+  (`13:10 models:check, 21 cores`; under a minute to the second, `13:10:30`; the day's
+  `14:30 models:check, 21 cores`), a thin memory row (RAM + swap in use, red where OpenCode or
+  Vltra stalled), times (start, `CPU · memory`, now; the day's start, middle (`axisMiddle`), now);
+  always the range's axis: with less of it sampled (no saved history) the bars sit right
+  with `since 13:40` by the label (no date: the day's too); last, only with leftovers, one
   narrow line (`CleanupLine`): `~5 GB to clean up` (rough: `<1 GB`, else whole GB),
   a muted cell per GB (20 at most), `8 leftovers`, the list in its `title`. Formatting in `host-view.ts`. Phone:
   a fourth column in `UsageMeters`, `CPU`, its % and ten cells; while OpenCode or Vltra stall
@@ -740,6 +752,6 @@ working tree at build time is what goes live.
 | `VLTRA_USAGE_URL`                   | `http://127.0.0.1:8320`                   | The optional `usage` dashboard (magoz/usage); unreachable → no usage line               |
 | `VLTRA_PUSH_FILE`                   | `$XDG_STATE_HOME/vltra/push.json`         | Web Push keys + devices (`push.dev.json` under `next dev`)                              |
 | `VLTRA_SETTINGS_FILE`               | `$XDG_STATE_HOME/vltra/settings.json`     | Shortcuts + snooze wake time, every device (`settings.dev.json` under `next dev`)       |
-| `VLTRA_HOST_HISTORY_FILE`           | `$XDG_STATE_HOME/vltra/host-history.json` | Host panel's last hour, kept across restarts (`host-history.dev.json` under `next dev`) |
+| `VLTRA_HOST_HISTORY_FILE`           | `$XDG_STATE_HOME/vltra/host-history.json` | Host panel's hour and day, kept across restarts (`host-history.dev.json` in `next dev`) |
 | `VLTRA_LAUNCHER`                    | `opencode`                                | Where launches run: in-process, or `watcher` (a Watcher daemon)                         |
 | `VLTRA_WATCHER_SOCKET`              | `$XDG_RUNTIME_DIR/watcher.sock`           | Watcher's API socket                                                                    |

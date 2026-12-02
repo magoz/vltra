@@ -19,7 +19,7 @@ export type ShutdownHooks = {
   /** Registers `listener` for `signal` (`process.once`). */
   readonly on: (signal: ShutdownSignal, listener: () => void) => void
   /**
-   * What must be saved before the process ends (the host's last hour), synchronously: Next's own
+   * What must be saved before the process ends (the host's last hour and day), synchronously: Next's own
    * handler exits once its server closes, which can be before `stop` is done.
    */
   readonly flush: () => void

@@ -141,7 +141,7 @@ export const stopVltra = async (): Promise<void> => {
 }
 
 /**
- * Saves what must outlive the process (the host's last hour), synchronously, so the signal handler
+ * Saves what must outlive the process (the host's last hour and day), synchronously, so the signal handler
  * is done with it before Next's own handler can exit. Nothing while the runtime is not built yet.
  */
 export const flushVltra = (): void => {

@@ -151,7 +151,7 @@ describe('loading', () => {
         yield* host.setScopes(Option.some(scopes(1000, 19_000_000)))
         yield* TestClock.adjust('1 second')
 
-        const bucket = { at: 0, cores: 38, load: 4, memory: 16 * gib, stalled: false }
+        const bucket = { at: 0, cores: 38, memory: 16 * gib, overloaded: false, stalled: false }
         const spike = { at: 0, command: 'models:check', cores: 19 }
 
         const hour = Option.getOrUndefined(yield* Effect.provide(loadHostUsage('1h'), context))
@@ -159,6 +159,8 @@ describe('loading', () => {
         const tenMinutes = Option.getOrUndefined(
           yield* Effect.provide(loadHostUsage('10m'), context)
         )
+
+        const day = Option.getOrUndefined(yield* Effect.provide(loadHostUsage('24h'), context))
 
         expect(hour?.history).toMatchObject({
           range: '1h',
@@ -169,6 +171,15 @@ describe('loading', () => {
         expect(tenMinutes?.history).toMatchObject({
           range: '10m',
           bucket: 10_000,
+          count: 60,
+          buckets: [bucket],
+          spikes: [spike]
+        })
+        // The day from its minutes: the current one, not rolled up yet.
+        expect(day?.history).toMatchObject({
+          range: '24h',
+          bucket: 30 * 60_000,
+          count: 48,
           buckets: [bucket],
           spikes: [spike]
         })

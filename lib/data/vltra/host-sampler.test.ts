@@ -10,7 +10,7 @@ import {
   topOf
 } from '@/lib/data/vltra/host-sampler'
 import type { HostSample } from '@/lib/data/vltra/host-sampler'
-import type { HistoryPoint } from '@/lib/data/vltra/host-history'
+import type { HistoryPoint, HistorySeries, MinutePoint } from '@/lib/data/vltra/host-history'
 import { VltraStore, makeVltraStore } from '@/lib/data/vltra/store'
 import { webUrl } from '@/lib/data/vltra/testing/fixtures'
 import { makeFakeDocker } from '@/lib/services/docker/testing/fake-docker'
@@ -118,11 +118,11 @@ describe('the compact hour', () => {
     ])
   })
 
-  it('turns a sample into a point: RAM and swap in use, OpenCode and Vltra stall', () => {
+  it('turns a sample into a point: RAM and swap in use, OpenCode and Vltra stall, two decimals', () => {
     const sample: HostSample = {
       at: 5,
-      cores: 12,
-      scopes: [],
+      cores: 12.004_321,
+      scopes: [scope(check, 21.123_456, { argv: ['node', '/usr/bin/pnpm', 'models:check'] })],
       cost: 2,
       reading: {
         ...quietHost,
@@ -140,7 +140,7 @@ describe('the compact hour', () => {
       memory: 16 * gib,
       memoryTotal: 72 * gib,
       stall: 7,
-      top: []
+      top: [{ command: 'models:check', cores: 21.12 }]
     })
   })
 })
@@ -148,9 +148,7 @@ describe('the compact hour', () => {
 describe('the sampler', () => {
   const store = Layer.effect(VltraStore, makeVltraStore(webUrl))
 
-  const start = (
-    setup: { readonly dockerDown?: boolean; readonly saved?: ReadonlyArray<HistoryPoint> } = {}
-  ) =>
+  const start = (setup: { readonly dockerDown?: boolean; readonly saved?: HistorySeries } = {}) =>
     Effect.gen(function* () {
       const host = yield* makeFakeHost(
         Option.some(quietHost),
@@ -210,14 +208,14 @@ describe('the sampler', () => {
           [check, 21, {}],
           [docker, 0, { 'o-o.test-pg': '/repos/o-o' }]
         ])
-        expect((yield* sampler.history).map(point => point.cores)).toEqual([32])
+        expect((yield* sampler.history).points.map(point => point.cores)).toEqual([32])
 
         yield* host.setScopes(
           Option.some(reading(11_000, 42_000_000, [scopeReading(check, { usage: 31_000_000 })]))
         )
         yield* TestClock.adjust('10 seconds')
 
-        expect((yield* sampler.history).map(point => point.cores)).toEqual([32, 1])
+        expect((yield* sampler.history).points.map(point => point.cores)).toEqual([32, 1])
       })
     )
   )
@@ -247,26 +245,82 @@ describe('the sampler', () => {
     top: []
   })
 
-  it.effect('starts from the saved hour, dropping points over an hour old', () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const now = 10 * 60 * 60_000
+  const minutePoint = (at: number): MinutePoint => ({
+    at,
+    cores: 3,
+    memory: 16 * gib,
+    stall: 0,
+    overloaded: false
+  })
 
-        yield* TestClock.setTime(now)
+  const hour = 60 * 60_000
 
-        const { sampler } = yield* start({
-          saved: [point(now - 61 * 60_000), point(now - 5 * 60_000), point(now - 60_000)]
+  it.effect(
+    'starts from the saved hour and day, dropping points over an hour old, minutes over a day',
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const now = 30 * hour
+
+          yield* TestClock.setTime(now)
+
+          const { sampler } = yield* start({
+            saved: {
+              points: [point(now - 61 * 60_000), point(now - 5 * 60_000), point(now - 60_000)],
+              minutes: [minutePoint(now - 25 * hour), minutePoint(now - 2 * hour)]
+            }
+          })
+
+          const history = yield* sampler.history
+
+          expect(history.points.map(item => item.at)).toEqual([now - 5 * 60_000, now - 60_000])
+          expect(history.minutes.map(item => item.at)).toEqual([now - 2 * hour])
         })
-
-        expect((yield* sampler.history).map(item => item.at)).toEqual([
-          now - 5 * 60_000,
-          now - 60_000
-        ])
-      })
-    )
+      )
   )
 
-  it.effect('saves the hour once a minute when it has a new point, and when stopped', () =>
+  it.effect(
+    "rolls each minute up once the next one's first sample comes, the saved hour's too (a file from before the minutes)",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const now = 30 * hour
+
+          yield* TestClock.setTime(now)
+
+          const { host, sampler } = yield* start({
+            saved: { points: [point(now - 5 * 60_000), point(now - 60_000)], minutes: [] }
+          })
+
+          yield* host.setScopes(Option.some(reading(now + 1000, 32_000_000, [])))
+          yield* TestClock.adjust('1 second')
+
+          // The saved points' minutes, not the current one (now + 1 s).
+          expect((yield* sampler.history).minutes.map(item => item.at)).toEqual([
+            now - 5 * 60_000,
+            now - 60_000
+          ])
+
+          yield* host.setScopes(Option.some(reading(now + 60_000, 32_000_000 + 60_000_000, [])))
+          yield* TestClock.adjust('10 seconds')
+
+          const { points, minutes } = yield* sampler.history
+          const sampled = points.find(item => item.at === now + 1000)
+
+          expect(minutes.map(item => item.at)).toEqual([now - 5 * 60_000, now - 60_000, now])
+          // The current minute's one sample (at now + 1 s), as one minute.
+          expect(minutes.at(-1)).toEqual({
+            at: now,
+            cores: sampled?.cores,
+            memory: 16 * gib,
+            stall: 0,
+            overloaded: false
+          })
+        })
+      )
+  )
+
+  it.effect('saves the hour and day once a minute when it has a new point, and when stopped', () =>
     Effect.gen(function* () {
       const historyFile = yield* Effect.scoped(
         Effect.gen(function* () {
@@ -283,7 +337,7 @@ describe('the sampler', () => {
           const [first, ...rest] = yield* started.historyFile.saves
 
           expect(rest).toEqual([])
-          expect(first?.at(-1)?.at).toBe(1000)
+          expect(first?.points.at(-1)?.at).toBe(1000)
 
           // The same reading again: nothing new, nothing written.
           yield* TestClock.adjust('1 minute')
@@ -300,7 +354,9 @@ describe('the sampler', () => {
       const saves = yield* historyFile.saves
 
       expect(saves).toHaveLength(2)
-      expect(saves.at(-1)?.at(-1)?.at).toBe(130_000)
+      expect(saves.at(-1)?.points.at(-1)?.at).toBe(130_000)
+      // 1000's minute, rolled up with 130 000's sample; 130 000's own not yet.
+      expect(saves.at(-1)?.minutes.map(item => item.at)).toEqual([0])
     })
   )
 
@@ -320,9 +376,9 @@ describe('the sampler', () => {
         yield* sampler.save
         yield* sampler.save
 
-        expect((yield* historyFile.saves).map(points => points.map(item => item.at))).toEqual([
-          [1000]
-        ])
+        expect(
+          (yield* historyFile.saves).map(series => series.points.map(item => item.at))
+        ).toEqual([[1000]])
       })
     )
   )

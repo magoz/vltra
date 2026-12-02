@@ -200,16 +200,17 @@ events; on any disconnect, repeat. Pin OpenCode 2.0.20 and test against a real
   the launcher roots' disk and uptime; `memoryWaits`, OpenCode's service's (its server and the
   agents' shells; the cgroup of the pid in OpenCode's `service.json`) and Vltra's own memory stall
   over the last minute (cgroup v2 `memory.pressure`); `503` off Linux (the header shows nothing).
-  `GET /api/vltra/host/usage?range=10m|30m|1h` → `HostUsage`: who uses the machine, from the sampler's latest sample
+  `GET /api/vltra/host/usage?range=10m|30m|1h|24h` → `HostUsage`: who uses the machine, from the sampler's latest sample
   (no reading on request; `503` until the first two samples): cores in use, each kind's share
   (model check, test, browser, dev server, build, database, service, other), the root sessions'
   tracks and places without a session (each command: kind, command line, the subagent that ran
   it, cores, memory, age, its cgroup's memory stall, repo · branch), the services (OpenCode, Vltra,
   idle test databases, the rest) and the leftovers (over an hour old, no session at work where
-  they run), heaviest first; and `history`, the panel graph's range (`range` absent: `1h`; another
-  value: `400`) in 60 buckets of 10 s, 30 s or a minute from the sampler (cores and RAM + swap in
-  use, whether OpenCode or Vltra stalled, up to two spikes, a sixth of the range apart, named by the
-  command using the most CPU in that bucket). Only the open panel reads it, so the header's summary
+  they run), heaviest first; and `history`, the panel graph's range (`range` absent: `10m`; another
+  value: `400`) in 60 buckets of 10 s, 30 s or a minute from the sampler's points, or the day's 48
+  half-hours (clock-aligned) from its minutes (cores and RAM + swap in use, whether the load
+  reached the cores, whether OpenCode or Vltra stalled, up to two spikes, a sixth of the range
+  apart, named by the command using the most CPU in that bucket). Only the open panel reads it, so the header's summary
   stays small.
 - The sampler: every pnpm command an agent runs is its own systemd scope (the dotfiles pnpm
   shim), so a leaf cgroup is one command; commands run in OpenCode's shell tool without pnpm live in
@@ -218,12 +219,14 @@ events; on any disconnect, repeat. Pin OpenCode 2.0.20 and test against a real
   `user.slice` and `system.slice` (`cpu.stat`, `memory.current`, `memory.swap.current`,
   `memory.pressure`, the oldest process's command line and folder, a hidden folder from the
   nearest ancestor that shows one) and Docker's labels for containers (test databases by their
-  checkout label), turns CPU time into cores since the last sample and keeps the latest sample and
-  an hour of compact points in memory, saved to Vltra's host history file
+  checkout label), turns CPU time into cores since the last sample and keeps the latest sample, an
+  hour of compact points and a day of one point per minute (averages, the largest stall, whether
+  the load reached the cores, the top command) in memory, saved to Vltra's host history file
   (`$XDG_STATE_HOME/vltra/host-history.json`, `VLTRA_HOST_HISTORY_FILE`; `host-history.dev.json`
-  under `next dev`; 0600) at most once a minute and on shutdown, and loaded at boot (points over an
-  hour old dropped; the minutes Vltra was down stay empty; a missing or corrupt file is an empty
-  hour), so a restart keeps the hour. Who: the session that ran it
+  under `next dev`; 0600; compact, ~170 KB for a full day) at most once a minute and on shutdown,
+  and loaded at boot (points over an hour old, minutes over a day old dropped; the minutes Vltra
+  was down stay empty; a missing or corrupt file is an empty history; an older file with only the
+  hour loads, its minutes rolled up), so a restart keeps both. Who: the session that ran it
   (OpenCode sets `OPENCODE_SESSION_ID` in its shells; read from the command's environment or its
   nearest ancestor's, nothing else kept), else folder → checkout (the launcher's list) → the
   session at work there (a subagent before its parent, else the latest session there); then its
@@ -247,14 +250,14 @@ the machine's pressure), CPU in red once the load reaches the cores. Hovering it
 "B · By session"): the host's name, cores, RAM and uptime; CPU and memory (RAM + swap) as one stacked bar each,
 split by kind in ink steps (the load past the cores in red), captioned with the largest kinds, the load (red at the
 cores) and whether OpenCode waits on memory (`OpenCode unaffected` muted, `OpenCode waits on memory 7%` red), the
-disk; then who uses the machine, heaviest first (five, then `N more`): each root session (its title opens it) with
+disk; then who uses the machine, heaviest first (five, then `N more`): each root session (its title opens it; no underline) with
 its totals, `o-o · 3 sessions working · 4 commands (1 small)` and a line per command (kind, `pnpm models:check ·
 String-width agent`, the branch muted, cores, a small red `10%` when it waits on memory, memory, age); the groups
 using next to no CPU on one muted line (`Idle: invest pnpm dev 2.0 GB · …`); the services, muted (OpenCode, Vltra,
-the test databases, warm on purpose); then the last 10 minutes, 30 minutes or hour (`10M · 30M · 1H` on the label row's right, the chosen one in ink,
-kept in the browser; the hour by default): CPU as 60 bars of 10 s, 30 s or a minute of cores in use (a dashed line at the cores, a bar red when the load reached them,
-up to two spikes named: `13:10 models:check, 21 cores`, to the second under a minute), a thin memory row (red where OpenCode waited on memory),
-`since 13:40` while less than the range was sampled (the axis stays the range, the bars right-aligned; the hour survives restarts, so rare); last, one narrow line for the leftovers (commands over an hour
+the test databases, warm on purpose); then the last 10 minutes, 30 minutes, hour or 24 hours (`10M · 30M · 1H · 24H` on the label row's right, the chosen one in ink,
+kept in the browser; 10 minutes by default): CPU as 60 bars of 10 s, 30 s or a minute, or 48 clock half-hours for the day, of cores in use (a dashed line at the cores, a bar red when the load reached them,
+up to two spikes named: `13:10 models:check, 21 cores`, to the second under a minute, `14:30 …` for the day), a thin memory row (red where OpenCode waited on memory),
+times under it (start and now; the day's also its middle), `since 13:40` while less than the range was sampled (no date; the axis stays the range, the bars right-aligned; the history survives restarts, so rare); last, one narrow line for the leftovers (commands over an hour
 old with no session at work there): `~5 GB to clean up`, a cell per GB, `8 leftovers`, the list on hover. The panel is at most 70% of the window tall: the bars stay on top, the hour and the cleanup line
 at the foot, and only who uses the machine scrolls between them (the pointer can move into it). No connection word while live: `reconnecting…` (muted) once a reconnect lasts 3s,
 `OpenCode unreachable` (red) once attempts to reach it fail. No New or `?` buttons: the launcher is `c` / `⌘K` and
@@ -571,7 +574,7 @@ On purpose:
 - **No auth** (private network, single user).
 - **No database**: all state comes from OpenCode (including "seen"); vltra is stateless (its
   files hold the Web Push keys and devices, "Notifications", the user's settings, "Settings",
-  and the host panel's last hour, "Host"; never session state).
+  and the host panel's last hour and day, "Host"; never session state).
 - **Effect pinned to `4.0.0-rc.112`**, the exact version `@opencode/client@2.0.20` depends on,
   so there is one Effect runtime and no overrides.
 - **Long-lived watcher inside Next**: `instrumentation.ts` `register()` (Node runtime) starts

@@ -474,24 +474,23 @@ export const leftoverText = (command: HostCommand): string =>
 
 const minute = 60_000
 
-/** Bars the graph draws, whatever the range, the current bucket last. */
-export const graphBars = 60
-
 /** Each range's label over the graph (`LAST 10 MIN`) and its choice in the picker (`10M`). */
 export const rangeText: Readonly<
   Record<HostRange, { readonly label: string; readonly choice: string; readonly bar: string }>
 > = {
   '10m': { label: 'Last 10 min', choice: '10m', bar: '10 s' },
   '30m': { label: 'Last 30 min', choice: '30m', bar: '30 s' },
-  '1h': { label: 'Last hour', choice: '1h', bar: 'minute' }
+  '1h': { label: 'Last hour', choice: '1h', bar: 'minute' },
+  '24h': { label: 'Last 24 hours', choice: '24h', bar: '30 min' }
 }
 
 /** The picker's order. */
 export const hostRanges: ReadonlyArray<HostRange> = HostRange.literals
 
 /**
- * The graph's 60 slots, oldest first, the last the current bucket: each the bucket's reading, or
- * none (no sample then: before the sampler started, or a gap).
+ * The graph's slots (`history.count`: 60, the day's 48), oldest first, the last the current
+ * bucket: each the bucket's reading, or none (no sample then: before the sampler started, or a
+ * gap).
  */
 export const historySlots = (
   history: HostHistory,
@@ -500,8 +499,8 @@ export const historySlots = (
   const last = Math.floor(now / history.bucket) * history.bucket
   const byStart = new Map(history.buckets.map(item => [item.at, item]))
 
-  return Array.from({ length: graphBars }, (_, index) =>
-    byStart.get(last - (graphBars - 1 - index) * history.bucket)
+  return Array.from({ length: history.count }, (_, index) =>
+    byStart.get(last - (history.count - 1 - index) * history.bucket)
   )
 }
 
@@ -514,7 +513,16 @@ export const graphEnd = (history: HostHistory, now: number): number =>
 
 /** The start of the graph's first slot, its axis' first time. */
 export const graphStart = (history: HostHistory, end: number): number =>
-  Math.floor(end / history.bucket) * history.bucket - (graphBars - 1) * history.bucket
+  Math.floor(end / history.bucket) * history.bucket - (history.count - 1) * history.bucket
+
+/**
+ * The time under the middle of the day's graph (between its start and now): its middle slot's
+ * start (`06:30`), as a day is hard to read from its ends alone. None for the shorter ranges.
+ */
+export const axisMiddle = (history: HostHistory, end: number): number | undefined =>
+  history.range === '24h'
+    ? graphStart(history, end) + (history.count / 2) * history.bucket
+    : undefined
 
 /**
  * Less than the range sampled (`since 13:40`): the oldest sample is past the first slot. Not
@@ -528,8 +536,10 @@ export const graphScale = (history: HostHistory, cores: number): number =>
   Math.max(cores * 1.3, ...history.buckets.map(item => item.cores))
 
 /** The slot of a bucket in `historySlots`, 0 the oldest. */
-export const slotOf = (at: number, now: number, bucket: number): number =>
-  graphBars - 1 - Math.round((Math.floor(now / bucket) * bucket - at) / bucket)
+export const slotOf = (at: number, now: number, history: HostHistory): number =>
+  history.count -
+  1 -
+  Math.round((Math.floor(now / history.bucket) * history.bucket - at) / history.bucket)
 
 /** `13:10`, in the browser's zone. */
 export const clockText = (at: number): string =>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ageText,
+  axisMiddle,
   barParts,
   clockText,
   commandName,
@@ -327,7 +328,7 @@ describe('the last hour', () => {
     expect(slots).toHaveLength(60)
     expect(slots.slice(0, 40).every(slot => slot === undefined)).toBe(true)
     expect(slots[59]?.at).toBe(Date.UTC(2026, 11, 2, 13, 22))
-    expect(slotOf(Date.UTC(2026, 11, 2, 13, 12), now, 60_000)).toBe(49)
+    expect(slotOf(Date.UTC(2026, 11, 2, 13, 12), now, hostHistoryUntil(now))).toBe(49)
   })
 
   it("ends at the latest minute when the page's clock lags behind it", () => {
@@ -357,10 +358,10 @@ describe('the last hour', () => {
     expect(tenSeconds.slice(0, 54).every(slot => slot === undefined)).toBe(true)
     expect(tenSeconds[59]?.at).toBe(now)
     expect(tenSeconds[54]?.at).toBe(now - 50_000)
-    expect(slotOf(now - 100_000, now, 10_000)).toBe(49)
+    expect(slotOf(now - 100_000, now, hostHistoryUntil(now, 6, '10m'))).toBe(49)
     expect(thirtySeconds.every(slot => slot !== undefined)).toBe(true)
     expect(thirtySeconds[0]?.at).toBe(now - 59 * 30_000)
-    expect(slotOf(now - 10 * 30_000, now, 30_000)).toBe(49)
+    expect(slotOf(now - 10 * 30_000, now, hostHistoryUntil(now, 60, '30m'))).toBe(49)
   })
 
   it('labels spikes to the minute by the minute, to the second below it', () => {
@@ -373,13 +374,40 @@ describe('the last hour', () => {
     )
   })
 
+  it('lays the day in 48 half-hours, the current one last; its axis has a middle', () => {
+    const day = hostHistoryUntil(now, undefined, '24h')
+    const slots = historySlots(day, now)
+    const halfHour = 30 * 60_000
+
+    expect(slots).toHaveLength(48)
+    expect(slots.every(slot => slot !== undefined)).toBe(true)
+    expect(slots[47]?.at).toBe(Date.UTC(2026, 11, 2, 13))
+    expect(slots[0]?.at).toBe(Date.UTC(2026, 11, 1, 13, 30))
+    expect(graphStart(day, now)).toBe(Date.UTC(2026, 11, 1, 13, 30))
+    expect(slotOf(Date.UTC(2026, 11, 2, 8), now, day)).toBe(37)
+    expect(axisMiddle(day, now)).toBe(Date.UTC(2026, 11, 2, 1, 30))
+    expect(axisMiddle(hostHistoryUntil(now), now)).toBeUndefined()
+    expect(isPartial(day, now)).toBe(false)
+    expect(isPartial(hostHistoryUntil(now, 47, '24h'), now)).toBe(true)
+    expect(
+      spikeText({ at: Date.UTC(2026, 11, 2, 12, 30), command: 'models:check', cores: 21 }, halfHour)
+    ).toBe(`${clockText(Date.UTC(2026, 11, 2, 12, 30))} models:check, 21 cores`)
+  })
+
   it("names each range and its bars, in the picker's order", () => {
-    expect(hostRanges).toEqual(['10m', '30m', '1h'])
+    expect(hostRanges).toEqual(['10m', '30m', '1h', '24h'])
     expect(hostRanges.map(range => rangeText[range].label)).toEqual([
       'Last 10 min',
       'Last 30 min',
-      'Last hour'
+      'Last hour',
+      'Last 24 hours'
     ])
-    expect(hostRanges.map(range => rangeText[range].bar)).toEqual(['10 s', '30 s', 'minute'])
+    expect(hostRanges.map(range => rangeText[range].choice)).toEqual(['10m', '30m', '1h', '24h'])
+    expect(hostRanges.map(range => rangeText[range].bar)).toEqual([
+      '10 s',
+      '30 s',
+      'minute',
+      '30 min'
+    ])
   })
 })

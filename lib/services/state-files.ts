@@ -33,7 +33,11 @@ export const stateFilePath = (variable: string, name: string) =>
 
 const temporaryOf = (file: string) => `${file}.${process.pid}.tmp`
 
-const textOf = <Contents>(contents: Contents) => `${JSON.stringify(contents, null, 2)}\n`
+/** `pretty` (indented, for files a person may read) or `compact` (one line, for large ones). */
+export type StateFileFormat = 'pretty' | 'compact'
+
+const textOf = <Contents>(contents: Contents, format: StateFileFormat = 'pretty') =>
+  `${format === 'pretty' ? JSON.stringify(contents, null, 2) : JSON.stringify(contents)}\n`
 
 /** Writes `contents` as JSON, whole (a temp file, then rename), readable by Vltra's user only. */
 export const writeStateFile = async <Contents>(file: string, contents: Contents): Promise<void> => {
@@ -48,10 +52,14 @@ export const writeStateFile = async <Contents>(file: string, contents: Contents)
  * `writeStateFile`, blocking: for a file written from a signal handler, which must be done before
  * Next's own handler can exit the process.
  */
-export const writeStateFileSync = <Contents>(file: string, contents: Contents): void => {
+export const writeStateFileSync = <Contents>(
+  file: string,
+  contents: Contents,
+  format: StateFileFormat = 'pretty'
+): void => {
   const temporary = temporaryOf(file)
 
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
-  writeFileSync(temporary, textOf(contents), { mode: 0o600 })
+  writeFileSync(temporary, textOf(contents, format), { mode: 0o600 })
   renameSync(temporary, file)
 }

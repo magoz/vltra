@@ -851,8 +851,11 @@ export const HostMemoryWaits = Schema.Struct({
 
 export type HostMemoryWaits = typeof HostMemoryWaits.Type
 
-/** How far back the host panel's graph looks: always 60 bars of 10 s, 30 s or a minute each. */
-export const HostRange = Schema.Literals(['10m', '30m', '1h'])
+/**
+ * How far back the host panel's graph looks: 60 bars of 10 s, 30 s or a minute each, or the day's
+ * 48 half-hours.
+ */
+export const HostRange = Schema.Literals(['10m', '30m', '1h', '24h'])
 
 export type HostRange = typeof HostRange.Type
 
@@ -861,9 +864,12 @@ export const HostBucket = Schema.Struct({
   /** The bucket's start, epoch ms. */
   at: Schema.Number,
   cores: Schema.Number,
-  /** The 1-minute load average, averaged: past the cores, tasks queued for one. */
-  load: Schema.Number,
   memory: Schema.Number,
+  /**
+   * The load reached the cores: tasks queued for one (the samples' average load; the day's
+   * half-hours, any of their minutes').
+   */
+  overloaded: Schema.Boolean,
   /** OpenCode or Vltra waited on memory past the limit at some point in it. */
   stalled: Schema.Boolean
 })
@@ -881,12 +887,14 @@ export const HostSpike = Schema.Struct({
 export type HostSpike = typeof HostSpike.Type
 
 /**
- * The sampler's last `range` in buckets of `bucket` ms (60 at most). Buckets with no sample are
- * left out; `since` is the oldest sample in the range, `memoryTotal` RAM + swap.
+ * The sampler's last `range` in `count` buckets of `bucket` ms (60, the day's 48 half-hours).
+ * Buckets with no sample are left out; `since` is the oldest sample (the day's: minute) in the
+ * range, `memoryTotal` RAM + swap.
  */
 export const HostHistory = Schema.Struct({
   range: HostRange,
   bucket: Schema.Number,
+  count: Schema.Number,
   since: Schema.Number,
   memoryTotal: Schema.Number,
   buckets: Schema.Array(HostBucket),

@@ -1,4 +1,4 @@
-import { rangeBucket } from '@/lib/data/vltra/host-history'
+import { rangeBuckets } from '@/lib/data/vltra/host-history'
 import type { HostHistory, HostRange, HostSummary, HostUsage } from '@/lib/data/vltra/types'
 
 // The host's load as `GET /api/vltra/host` and `/host/usage` answer it in component tests.
@@ -184,28 +184,35 @@ export const crowdedUsage = (count: number): HostUsage => ({
 })
 
 /**
- * The last `count` buckets of `range` before `now`: 14 cores, then 31 from 13 buckets before `now`
- * (load 52: `models:check` past the cores, OpenCode waiting on memory), one spike named.
+ * The last `count` buckets of `range` before `now` (all of them by default): 14 cores, then 31 from
+ * 13 buckets before `now` (the load past the cores: `models:check`, OpenCode waiting on memory), one
+ * spike named.
  */
-export const hostHistoryUntil = (now: number, count = 60, range: HostRange = '1h'): HostHistory => {
-  const bucket = rangeBucket[range]
+export const hostHistoryUntil = (
+  now: number,
+  count?: number,
+  range: HostRange = '1h'
+): HostHistory => {
+  const { size: bucket, count: slots } = rangeBuckets[range]
+  const length = count ?? slots
   const last = Math.floor(now / bucket) * bucket
-  const first = last - (count - 1) * bucket
+  const first = last - (length - 1) * bucket
 
   return {
     range,
     bucket,
+    count: slots,
     since: first + 5000,
     memoryTotal: 124 * gib,
-    buckets: Array.from({ length: count }, (_, index) => {
-      const busy = index >= count - 13
+    buckets: Array.from({ length }, (_, index) => {
+      const busy = index >= length - 13
 
       return {
         at: first + index * bucket,
         cores: busy ? 31 : 14,
-        load: busy ? 52 : 15,
         memory: (busy ? 34 : 26) * gib,
-        stalled: busy && index === count - 2
+        overloaded: busy,
+        stalled: busy && index === length - 2
       }
     }),
     spikes: [{ at: last - 10 * bucket, command: 'models:check', cores: 21 }]
