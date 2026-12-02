@@ -509,9 +509,11 @@ export function HistoryGraph({
         </span>
         <RangePicker />
       </p>
-      <p className="text-muted-foreground mt-2 flex justify-between text-[10.5px] leading-none">
-        <span>CPU · cores in use</span>
-        <span className="text-foreground tabular-nums">
+      <p className="mt-2.5 flex items-baseline justify-between leading-none">
+        <span className={cn(labelClass, 'text-[10px] leading-none tracking-[0.14em]')}>
+          CPU · cores in use
+        </span>
+        <span className="text-foreground text-[11px] tabular-nums">
           {latest === undefined ? '' : `${coresFigure(latest.cores)} of ${cores}`}
         </span>
       </p>
@@ -560,9 +562,11 @@ export function HistoryGraph({
           )
         })}
       </div>
-      <p className="text-muted-foreground mt-2 flex justify-between text-[10.5px] leading-none">
-        <span>Memory · RAM + swap in use</span>
-        <span className="text-foreground tabular-nums">
+      <p className="border-hairline mt-3 flex items-baseline justify-between border-t pt-2.5 leading-none">
+        <span className={cn(labelClass, 'text-[10px] leading-none tracking-[0.14em]')}>
+          Memory · RAM + swap in use
+        </span>
+        <span className="text-foreground text-[11px] tabular-nums">
           {latest === undefined ? '' : `${gigabytes(latest.memory)} GB`}
         </span>
       </p>
