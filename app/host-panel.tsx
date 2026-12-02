@@ -219,7 +219,9 @@ function ColumnHeads() {
     <p className={columns}>
       <span />
       <span className={head}>Cores</span>
-      <span />
+      <span className={head} title="Waits on memory: the share of the last 10 s spent stalled">
+        Wait
+      </span>
       <span className={head}>GB RAM</span>
       <span className={head}>Age</span>
     </p>

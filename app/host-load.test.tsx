@@ -181,7 +181,7 @@ describe('host load (desktop header)', () => {
     expect(cells(middle?.firstElementChild?.firstElementChild ?? null)).toEqual([
       '',
       'Cores',
-      '',
+      'Wait',
       'GB RAM',
       'Age'
     ])

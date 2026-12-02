@@ -240,7 +240,7 @@ cores, range)` (`count` and `bucket` on the answer). The panel (`host-panel.tsx`
   table: every row of the middle shares one column template (`columns`: name `minmax(0,1fr)`, then
   fixed cores, memory wait, GB, age; `Figures`: right-aligned, tabular, no units, a cell blank
   without its figure; a command row's indent stays inside the name cell) under one header row
-  (`ColumnHeads`: `CORES`, nothing over the wait, `GB RAM`, `AGE`, 10px tracked muted; sticky at
+  (`ColumnHeads`: `CORES`, `WAIT` (titled: the share of the last 10 s stalled on memory), `GB RAM`, `AGE`, 10px tracked muted; sticky at
   the top of the scroll area, a hairline under it once scrolled). GB is RAM + swap (Box's swap is
   zram, in RAM), one decimal under 10 (`gigabytes`: `0.1`, `2.4`, `12`), the exact figure in the
   cell's `title` (`68 MB`). The busy groups (≥ a twentieth of a core, `isIdleGroup`; on hover five,
