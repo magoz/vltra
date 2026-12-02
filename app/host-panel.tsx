@@ -15,13 +15,16 @@ import {
   gigabytes,
   graphEnd,
   graphScale,
+  graphStart,
   groupMeta,
   groupTitle,
   historySlots,
+  hostRanges,
   idleText,
   idleTitle,
   isIdleGroup,
   isNoticeableCommand,
+  isPartial,
   kindTag,
   leftoverText,
   loadText,
@@ -31,6 +34,7 @@ import {
   memoryText,
   memoryWaitNote,
   placeName,
+  rangeText,
   servicesText,
   servicesTotals,
   slotOf,
@@ -41,6 +45,7 @@ import type { BarPart, MemoryWaitNote } from '@/app/host-view'
 import { labelClass } from '@/app/meter-cells'
 import { isPlainClick } from '@/app/session-row'
 import type { HostUsageState } from '@/app/use-host'
+import { useHostRange } from '@/app/use-host-range'
 import { useVltra } from '@/app/vltra-context'
 import { vltraHref } from '@/app/vltra-href'
 import type {
@@ -55,7 +60,8 @@ import { cn } from '@/lib/utils'
 
 // The host panel (design "B · By session"): CPU and memory as one bar each split by kind, then
 // who uses the machine (each root session's track with a line per command, places without a
-// session, the idle ones on one line), the services, then the last hour and the leftovers. Only
+// session, the idle ones on one line), the services, then the last 10 min / 30 min / hour and the
+// leftovers. Only
 // the middle scrolls. The desktop header's hover and the phone's CPU sheet show it; `use-host.ts`
 // reads it.
 
@@ -414,11 +420,49 @@ const graphHeight = 64
 const memoryHeight = 12
 
 /**
- * The last hour by minute: CPU as 60 bars of cores in use on the cores' scale (the dashed line at
- * the cores; a bar red when the load reached them: tasks queued for a core), up to two spikes
- * named; under it memory (RAM + swap in use) as a thin row, red where OpenCode or Vltra waited on
- * memory; times under both. The axis is always the hour: the minutes Vltra was down stay empty,
- * and with less than an hour sampled (no saved history) the bars sit right, `since 13:40` above.
+ * The graph's range picker on its label row: `10M · 30M · 1H`, the chosen one in ink. The choice
+ * stays in this browser (`useHostRange`); the panel reads the range again at once.
+ */
+function RangePicker() {
+  const [range, pick] = useHostRange()
+
+  return (
+    <span
+      role="group"
+      aria-label="Range"
+      className="text-muted-foreground flex items-baseline text-[10.5px] leading-none font-medium tracking-[0.14em] uppercase"
+    >
+      {hostRanges.map((item, index) => (
+        <Fragment key={item}>
+          {index === 0 ? null : (
+            <span aria-hidden className="px-1">
+              ·
+            </span>
+          )}
+          <button
+            type="button"
+            aria-pressed={item === range}
+            onClick={() => pick(item)}
+            className={cn(
+              'focus-visible:outline-ring cursor-pointer uppercase focus-visible:outline-1',
+              item === range ? 'text-foreground' : 'hover:text-foreground'
+            )}
+          >
+            {rangeText[item].choice}
+          </button>
+        </Fragment>
+      ))}
+    </span>
+  )
+}
+
+/**
+ * The last 10 minutes, 30 minutes or hour (the picker on its label row) in 60 buckets of 10 s, 30 s
+ * or a minute: CPU as bars of cores in use on the cores' scale (the dashed line at the cores; a bar
+ * red when the load reached them: tasks queued for a core), up to two spikes named; under it memory
+ * (RAM + swap in use) as a thin row, red where OpenCode or Vltra waited on memory; times under
+ * both. The axis is always the range: buckets with no sample stay empty, and with less than the
+ * range sampled (no saved history) the bars sit right, `since 13:40` by the label.
  */
 export function HistoryGraph({
   history,
@@ -432,24 +476,28 @@ export function HistoryGraph({
   const end = graphEnd(history, clock)
   const slots = historySlots(history, end)
   const scale = graphScale(history, cores)
-  const start = end - (slots.length - 1) * 60_000
-  const partial = history.since > start
+  const start = graphStart(history, end)
+  const partial = isPartial(history, end)
+  const text = rangeText[history.range]
 
   return (
-    <section aria-label="Last hour" className="border-hairline mt-2.5 border-t pt-2">
-      <p className="flex justify-between gap-3">
-        <span className={cn(labelClass, 'text-[10px] leading-none tracking-[0.14em]')}>
-          Last hour
-        </span>
-        {partial ? (
-          <span className="text-muted-foreground text-[10.5px] leading-none">
-            since {clockText(history.since)}
+    <section aria-label={text.label} className="border-hairline mt-2.5 border-t pt-2">
+      <p className="flex items-baseline justify-between gap-3">
+        <span className="flex items-baseline gap-2">
+          <span className={cn(labelClass, 'text-[10px] leading-none tracking-[0.14em]')}>
+            {text.label}
           </span>
-        ) : null}
+          {partial ? (
+            <span className="text-muted-foreground text-[10.5px] leading-none">
+              since {clockText(history.since)}
+            </span>
+          ) : null}
+        </span>
+        <RangePicker />
       </p>
       <div
         role="img"
-        aria-label="CPU by minute"
+        aria-label={`CPU by ${text.bar}`}
         style={{ height: graphHeight }}
         className="border-border relative mt-1.5 flex items-end gap-px border-b"
       >
@@ -473,7 +521,7 @@ export function HistoryGraph({
           className="border-muted-foreground absolute inset-x-0 border-t border-dashed opacity-60"
         />
         {history.spikes.map((spike, index) => {
-          const slot = slotOf(spike.at, end)
+          const slot = slotOf(spike.at, end, history.bucket)
           const right = slot > slots.length / 2
 
           return (
@@ -487,14 +535,14 @@ export function HistoryGraph({
               }}
               className="bg-popover text-foreground absolute px-[3px] text-[10.5px] leading-[1.3] whitespace-nowrap"
             >
-              {spikeText(spike)}
+              {spikeText(spike, history.bucket)}
             </span>
           )
         })}
       </div>
       <div
         role="img"
-        aria-label="Memory by minute"
+        aria-label={`Memory by ${text.bar}`}
         style={{ height: memoryHeight }}
         className="mt-0.5 flex items-end gap-px"
       >
@@ -549,7 +597,7 @@ function Middle({ children }: { readonly children: ReactNode }) {
  * The panel under the host's name, a column as tall as its parent lets it be: pinned on top the
  * bars; in the middle, scrolling, who uses the machine from `usage` (while it is read, a note):
  * the busy groups (`limit` at most, then `N more`), the idle ones on one line, the services; pinned
- * at the foot the last hour from the summary and the cleanup line. The parent caps the height (the
+ * at the foot the graph (its range from `usage` too, once read) and the cleanup line. The parent caps the height (the
  * tooltip at 70vh, the sheet its own) and pads it 1rem on the sides.
  */
 export function HostPanel({
@@ -609,8 +657,8 @@ export function HostPanel({
         )}
       </Middle>
       <div className="shrink-0">
-        {host.history === undefined ? null : (
-          <HistoryGraph history={host.history} cores={host.cores} now={now} />
+        {read?.history === undefined ? null : (
+          <HistoryGraph history={read.history} cores={host.cores} now={now} />
         )}
         {leftovers.length === 0 ? null : <CleanupLine leftovers={leftovers} />}
       </div>

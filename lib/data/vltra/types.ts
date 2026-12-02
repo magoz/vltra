@@ -851,9 +851,14 @@ export const HostMemoryWaits = Schema.Struct({
 
 export type HostMemoryWaits = typeof HostMemoryWaits.Type
 
-/** One minute of the last hour: its average cores in use and memory (RAM + swap) in use, bytes. */
-export const HostMinute = Schema.Struct({
-  /** The minute's start, epoch ms. */
+/** How far back the host panel's graph looks: always 60 bars of 10 s, 30 s or a minute each. */
+export const HostRange = Schema.Literals(['10m', '30m', '1h'])
+
+export type HostRange = typeof HostRange.Type
+
+/** One bar of the graph: its average cores in use and memory (RAM + swap) in use, bytes. */
+export const HostBucket = Schema.Struct({
+  /** The bucket's start, epoch ms. */
   at: Schema.Number,
   cores: Schema.Number,
   /** The 1-minute load average, averaged: past the cores, tasks queued for one. */
@@ -863,26 +868,28 @@ export const HostMinute = Schema.Struct({
   stalled: Schema.Boolean
 })
 
-export type HostMinute = typeof HostMinute.Type
+export type HostBucket = typeof HostBucket.Type
 
-/** A minute that stood out, with the command using the most CPU in it (`models:check`). */
+/** A bucket that stood out, with the command using the most CPU in it (`models:check`). */
 export const HostSpike = Schema.Struct({
   at: Schema.Number,
   command: Schema.String,
-  /** That command's cores over the minute. */
+  /** That command's cores over the bucket. */
   cores: Schema.Number
 })
 
 export type HostSpike = typeof HostSpike.Type
 
 /**
- * The last hour by minute from Vltra's sampler (in memory: a restart starts over). Minutes with no
- * sample are left out; `since` is the oldest sample kept, `memoryTotal` RAM + swap.
+ * The sampler's last `range` in buckets of `bucket` ms (60 at most). Buckets with no sample are
+ * left out; `since` is the oldest sample in the range, `memoryTotal` RAM + swap.
  */
 export const HostHistory = Schema.Struct({
+  range: HostRange,
+  bucket: Schema.Number,
   since: Schema.Number,
   memoryTotal: Schema.Number,
-  minutes: Schema.Array(HostMinute),
+  buckets: Schema.Array(HostBucket),
   /** At most two, the largest first. */
   spikes: Schema.Array(HostSpike)
 })
@@ -893,8 +900,8 @@ export type HostHistory = typeof HostHistory.Type
  * `GET /api/vltra/host`: the machine Vltra, OpenCode and the agents share. `memory` is RAM in use
  * (total less what is available); `swap` absent without swap; `disk` the launcher roots'
  * filesystem, its total what is usable without the root reserve (as `df`'s Use%); `memoryWaits`
- * absent without cgroup v2 PSI; `history` absent until the sampler has a sample. Every optional
- * part is absent when the kernel does not report it.
+ * absent without cgroup v2 PSI. Every optional part is absent when the kernel does not report it.
+ * The last hour is not here: only the open panel draws it (`HostUsage.history`).
  */
 export const HostSummary = Schema.Struct({
   hostname: Schema.String,
@@ -907,8 +914,7 @@ export const HostSummary = Schema.Struct({
   swap: Schema.optional(HostSpace),
   memoryPressure: Schema.optional(HostPressure),
   memoryWaits: Schema.optional(HostMemoryWaits),
-  disk: Schema.optional(HostSpace),
-  history: Schema.optional(HostHistory)
+  disk: Schema.optional(HostSpace)
 })
 
 export type HostSummary = typeof HostSummary.Type
@@ -1012,7 +1018,8 @@ export type HostServices = typeof HostServices.Type
 /**
  * `GET /api/vltra/host/usage`: the sampler's latest sample (every 10 s) by who: the whole machine's
  * cores in use, each kind's share, the sessions' tracks and places heaviest first, the services,
- * and the leftovers (commands running over an hour with no session working there).
+ * the leftovers (commands running over an hour with no session working there), and the graph's
+ * range.
  */
 export const HostUsage = Schema.Struct({
   /** When it was sampled, epoch ms. */
@@ -1025,7 +1032,9 @@ export const HostUsage = Schema.Struct({
   services: HostServices,
   leftovers: Schema.Array(HostCommand),
   /** How long reading the cgroups took, ms. */
-  cost: Schema.Number
+  cost: Schema.Number,
+  /** The graph's range asked for (`?range=`), by bucket; absent from `hostUsage` itself. */
+  history: Schema.optional(HostHistory)
 })
 
 export type HostUsage = typeof HostUsage.Type

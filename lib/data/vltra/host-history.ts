@@ -1,10 +1,12 @@
-import { Schema } from 'effect'
+import { Option, Schema } from 'effect'
 import { memoryStallLimit } from '@/lib/data/vltra/host-limits'
-import type { HostHistory, HostMinute, HostSpike } from '@/lib/data/vltra/types'
+import { HostRange } from '@/lib/data/vltra/types'
+import type { HostBucket, HostHistory, HostSpike } from '@/lib/data/vltra/types'
 
 // The sampler's last hour (DESIGN.md "Host"): one compact point per sample, kept in memory (and in
-// a file, so a restart keeps it), and its projection by minute for the panel's graph, the minutes
-// that stood out named by the command that used the most CPU in them. Pure.
+// a file, so a restart keeps it), and its projection for the panel's graph: the last 10 minutes,
+// 30 minutes or hour in 60 buckets, the buckets that stood out named by the command that used the
+// most CPU in them. Pure.
 
 /** One sample, compact: an hour of them is 360. Also the history file's shape (`HostHistoryFile`). */
 export const HistoryPoint = Schema.Struct({
@@ -34,14 +36,17 @@ export const topCommands = 3
 
 const minute = 60_000
 
-/** Minutes the graph shows, the current one last. */
+/** Minutes of points kept: the longest range. */
 export const historyMinutes = 60
 
-/** A minute using at least this share of the cores can be a spike. */
+/** Buckets the graph shows, whatever the range, the current one last. */
+export const historyBuckets = 60
+
+/** A bucket using at least this share of the cores can be a spike. */
 const spikeShare = 0.25
 
-/** Spikes this close (minutes) are one: only the larger is named. */
-const spikeGap = 10
+/** Spikes this close (buckets: a sixth of the range) are one: only the larger is named. */
+const spikeGap = historyBuckets / 6
 
 /** At most this many spikes are named. */
 const spikeCount = 2
@@ -68,30 +73,47 @@ export const remember = (
     -historyLength
   )
 
-/** A minute with the command that used the most CPU in it (its average over the minute). */
-export type MinuteTotals = HostMinute & {
+/** Each range's bucket, ms: 60 bars of 10 s, 30 s or a minute. */
+export const rangeBucket: Readonly<Record<HostRange, number>> = {
+  '10m': 10_000,
+  '30m': 30_000,
+  '1h': minute
+}
+
+/** The graph's range when the browser asks for none. */
+export const defaultHostRange: HostRange = '1h'
+
+const decodeRange = Schema.decodeUnknownOption(HostRange)
+
+/** `?range=` of `GET /api/vltra/host/usage`: absent, the hour; unknown, none (a 400). */
+export const hostRangeParam = (value: string | null): HostRange | undefined =>
+  value === null ? defaultHostRange : Option.getOrUndefined(decodeRange(value))
+
+/** A bucket with the command that used the most CPU in it (its average over the bucket). */
+export type BucketTotals = HostBucket & {
   readonly top: { readonly command: string; readonly cores: number } | undefined
 }
 
 /**
- * The points by minute (epoch-aligned), oldest first, the last `historyMinutes` up to `now`'s:
- * cores, load and memory averaged, `stalled` when any sample stalled past the limit, `top` the command
- * with the most cores summed over the minute's samples (divided by them: a command in half the
- * samples counts half).
+ * The points by bucket of `bucket` ms (epoch-aligned), oldest first, the last `historyBuckets` up
+ * to `now`'s: cores, load and memory averaged, `stalled` when any sample stalled past the limit,
+ * `top` the command with the most cores summed over the bucket's samples (divided by them: a
+ * command in half the samples counts half).
  */
-export const byMinute = (
+export const byBucket = (
   points: ReadonlyArray<HistoryPoint>,
-  now: number
-): ReadonlyArray<MinuteTotals> => {
-  const last = Math.floor(now / minute) * minute
-  const first = last - (historyMinutes - 1) * minute
+  now: number,
+  bucket: number
+): ReadonlyArray<BucketTotals> => {
+  const last = Math.floor(now / bucket) * bucket
+  const first = last - (historyBuckets - 1) * bucket
 
   const groups = Map.groupBy(
-    points.filter(point => point.at >= first && point.at < last + minute),
-    point => Math.floor(point.at / minute) * minute
+    points.filter(point => point.at >= first && point.at < last + bucket),
+    point => Math.floor(point.at / bucket) * bucket
   )
 
-  return Array.from(groups, ([at, samples]): MinuteTotals => {
+  return Array.from(groups, ([at, samples]): BucketTotals => {
     const count = samples.length
     const commands = new Map<string, number>()
 
@@ -119,20 +141,22 @@ export const byMinute = (
 }
 
 /**
- * The minutes worth naming: at least a quarter of the cores in use, the busiest first, no two
- * within ten minutes of each other, at most two; each named by its top command.
+ * The buckets worth naming: at least a quarter of the cores in use, the busiest first, no two
+ * within a sixth of the range (`spikeGap` buckets of `bucket` ms) of each other, at most two; each
+ * named by its top command.
  */
 export const spikes = (
-  minutes: ReadonlyArray<MinuteTotals>,
-  cores: number
+  buckets: ReadonlyArray<BucketTotals>,
+  cores: number,
+  bucket: number
 ): ReadonlyArray<HostSpike> =>
-  minutes
+  buckets
     .filter(item => item.top !== undefined && item.cores >= cores * spikeShare)
     .toSorted((left, right) => right.cores - left.cores || right.at - left.at)
-    .reduce<ReadonlyArray<MinuteTotals>>(
+    .reduce<ReadonlyArray<BucketTotals>>(
       (picked, item) =>
         picked.length >= spikeCount ||
-        picked.some(other => Math.abs(other.at - item.at) < spikeGap * minute)
+        picked.some(other => Math.abs(other.at - item.at) < spikeGap * bucket)
           ? picked
           : [...picked, item],
       []
@@ -143,25 +167,29 @@ export const spikes = (
         : [{ at: item.at, command: item.top.command, cores: item.top.cores }]
     )
 
-/** The last hour for `GET /api/vltra/host`; none before the first sample. */
+/** `range` for the panel's graph (`GET /api/vltra/host/usage`); none before the first sample. */
 export const hostHistory = (
   points: ReadonlyArray<HistoryPoint>,
   now: number,
-  cores: number
+  cores: number,
+  range: HostRange
 ): HostHistory | undefined => {
-  const minutes = byMinute(points, now)
-  const [first] = minutes
+  const bucket = rangeBucket[range]
+  const buckets = byBucket(points, now, bucket)
+  const [first] = buckets
   const latest = points.at(-1)
 
   if (first === undefined || latest === undefined) return undefined
 
   return {
+    range,
+    bucket,
     since: points.reduce(
       (oldest, point) => (point.at >= first.at && point.at < oldest ? point.at : oldest),
       latest.at
     ),
     memoryTotal: latest.memoryTotal,
-    minutes: minutes.map(({ top: _top, ...item }) => item),
-    spikes: spikes(minutes, cores)
+    buckets: buckets.map(({ top: _top, ...item }) => item),
+    spikes: spikes(buckets, cores, bucket)
   }
 }

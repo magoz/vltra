@@ -1,10 +1,9 @@
-import type { HostHistory, HostSummary, HostUsage } from '@/lib/data/vltra/types'
+import { rangeBucket } from '@/lib/data/vltra/host-history'
+import type { HostHistory, HostRange, HostSummary, HostUsage } from '@/lib/data/vltra/types'
 
 // The host's load as `GET /api/vltra/host` and `/host/usage` answer it in component tests.
 
 const gib = 2 ** 30
-
-const minute = 60_000
 
 /** A quiet day: CPU 41%, RAM 39%, nothing stalled. */
 export const quietHost: HostSummary = {
@@ -185,27 +184,30 @@ export const crowdedUsage = (count: number): HostUsage => ({
 })
 
 /**
- * The last `count` minutes before `now`: 14 cores, then 31 from 13 minutes before `now` (load 52:
- * `models:check` past the cores, OpenCode waiting on memory), one spike named.
+ * The last `count` buckets of `range` before `now`: 14 cores, then 31 from 13 buckets before `now`
+ * (load 52: `models:check` past the cores, OpenCode waiting on memory), one spike named.
  */
-export const hostHistoryUntil = (now: number, count = 60): HostHistory => {
-  const last = Math.floor(now / minute) * minute
-  const first = last - (count - 1) * minute
+export const hostHistoryUntil = (now: number, count = 60, range: HostRange = '1h'): HostHistory => {
+  const bucket = rangeBucket[range]
+  const last = Math.floor(now / bucket) * bucket
+  const first = last - (count - 1) * bucket
 
   return {
+    range,
+    bucket,
     since: first + 5000,
     memoryTotal: 124 * gib,
-    minutes: Array.from({ length: count }, (_, index) => {
+    buckets: Array.from({ length: count }, (_, index) => {
       const busy = index >= count - 13
 
       return {
-        at: first + index * minute,
+        at: first + index * bucket,
         cores: busy ? 31 : 14,
         load: busy ? 52 : 15,
         memory: (busy ? 34 : 26) * gib,
         stalled: busy && index === count - 2
       }
     }),
-    spikes: [{ at: last - 10 * minute, command: 'models:check', cores: 21 }]
+    spikes: [{ at: last - 10 * bucket, command: 'models:check', cores: 21 }]
   }
 }

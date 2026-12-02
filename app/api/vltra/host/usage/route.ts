@@ -1,6 +1,8 @@
 import { Effect, Option, Schema } from 'effect'
 import { connection } from 'next/server'
+import type { NextRequest } from 'next/server'
 import { loadHostUsage } from '@/lib/data/vltra/host'
+import { hostRangeParam } from '@/lib/data/vltra/host-history'
 import { HostUsage } from '@/lib/data/vltra/types'
 import { runVltra } from '@/lib/runtime/vltra-runtime'
 
@@ -9,15 +11,25 @@ const encodeUsage = Schema.encodeEffect(HostUsage)
 const noStore = { 'cache-control': 'no-store' }
 
 /**
- * Who uses the host: the sampler's latest sample (every 10 s) by session, services and leftovers.
+ * Who uses the host: the sampler's latest sample (every 10 s) by session, services and leftovers,
+ * and the panel graph's `?range=` (`10m`, `30m`, `1h`; absent: `1h`; else `400`) in 60 buckets.
  * Reads no `/proc` itself, so it answers at once; `503` until the sampler has a sample (the first
  * second after boot, or off Linux).
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   await connection()
 
+  const range = hostRangeParam(request.nextUrl.searchParams.get('range'))
+
+  if (range === undefined) {
+    return Response.json(
+      { error: 'range must be 10m, 30m or 1h' },
+      { status: 400, headers: noStore }
+    )
+  }
+
   return await runVltra(
-    loadHostUsage.pipe(
+    loadHostUsage(range).pipe(
       Effect.flatMap(
         Option.match({
           onNone: () =>

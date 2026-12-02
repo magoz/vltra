@@ -425,7 +425,11 @@ describe('host load', () => {
   }
 
   const renderWithHost = (host: HostSummary | undefined) => {
-    const fetched = phoneFetch({ host, hostUsage: phoneUsage })
+    const fetched = phoneFetch({
+      host,
+      hostUsage: phoneUsage,
+      hostHistory: range => hostHistoryUntil(now, 60, range)
+    })
 
     render(<TestDashboard live={vltraLive()} now={now} actions={fakeActions().actions} />)
 
@@ -479,7 +483,7 @@ describe('host load', () => {
   })
 
   it('opens its own sheet: panel B with every group and the hour; a session link opens it', async () => {
-    const fetched = renderWithHost({ ...swappingHost, history: hostHistoryUntil(now) })
+    const fetched = renderWithHost(swappingHost)
 
     await waitFor(() => hostButton())
     fireEvent.click(hostButton())
@@ -507,7 +511,7 @@ describe('host load', () => {
 
     expect(middle?.className).toContain('overflow-y-auto')
     expect(middle?.contains(within(sheet()).getByRole('region', { name: 'Last hour' }))).toBe(false)
-    expect(fetched.requests).toContain('/api/vltra/host/usage')
+    expect(fetched.requests).toContain('/api/vltra/host/usage?range=1h')
 
     fireEvent.click(within(who).getByRole('link', { name: 'Model checking' }))
 

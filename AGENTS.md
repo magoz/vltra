@@ -67,7 +67,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Retired checkouts' test DBs      | `lib/data/vltra/test-databases.ts`, `lib/services/docker/`        | `test:pg` containers by label; `docker` CLI; fake in tests   |
 | Branch clean-up (leftovers)      | `lib/data/vltra/branch-cleanup.ts`, `Repos.branches`              | On GitHub vs only here; deletes checked on the server        |
 | Subscription usage (header)      | `lib/services/usage/`, `lib/data/vltra/usage.ts`                  | Reads `usage`'s `/api/usage`; one pool per provider          |
-| Host load (header, phone meter)  | `lib/services/host*/`, `lib/data/vltra/host*.ts`                  | Sampler, who, hour; `host-panel.tsx`; `/host`, `/usage`      |
+| Host load (header, phone meter)  | `lib/services/host*/`, `lib/data/vltra/host*.ts`                  | Sampler, who, ranges; `host-panel.tsx`; `/host`, `/usage`    |
 | Test doubles                     | `lib/**/testing/`                                                 | Fake OpenCode / Repos layers, throwaway `opencode serve`     |
 | Conventions                      | `patterns/`                                                       | Effect, TypeScript, testing, long-lived watcher, OpenCode    |
 
@@ -208,12 +208,15 @@ serve` (or an orphan whose parent is outside the cgroup, when an agent's session
   OpenCode / Vltra / idle test databases (an active one, ≥ 0.1 core, joins its working session) /
   other services apart, and **leftovers**: over an hour old (`leftoverAfter`) with no session at
   work there; groups and commands heaviest first by cores share + memory share (`weight`); alike
-  commands in one place merged (`chrome ×4`). `GET /api/vltra/host/usage` (`loadHostUsage`: the
-  latest sample, checkouts from `HostSampler.checkouts`, `Repos.list` refreshed in the
-  background once a minute old, sessions from the store; no walk on request; `503` until sampled).
-  `host-history.ts` (pure): `byMinute` (epoch minutes, averages; the minute's top command by
-  summed cores), `spikes` (≥ a quarter of the cores, ten minutes apart, two at most), `hostHistory`
-  → `HostSummary.history` (served with the summary). The panel (`host-panel.tsx`, `HostPanel`,
+  commands in one place merged (`chrome ×4`). `GET /api/vltra/host/usage?range=10m|30m|1h`
+  (`loadHostUsage`: the latest sample, checkouts from `HostSampler.checkouts`, `Repos.list`
+  refreshed in the background once a minute old, sessions from the store, and the graph's range as
+  `HostUsage.history`; no walk on request; `503` until sampled; no `range` the hour, an unknown one
+  `400`, `hostRangeParam`). The summary carries no history: only the open panel draws it, so the
+  header's 10-s poll stays small and a closed panel costs nothing. `host-history.ts` (pure):
+  `byBucket` (60 epoch-aligned buckets of `rangeBucket[range]`: 10 s, 30 s, a minute; averages;
+  the bucket's top command by summed cores), `spikes` (≥ a quarter of the cores, a sixth of the
+  range (10 buckets) apart, two at most), `hostHistory(points, now, cores, range)`. The panel (`host-panel.tsx`, `HostPanel`,
   design "B · By session"), in the header's `Tooltip` on hover or focus (`useHostUsage`: when it
   opens, every 10 s while open, dropped on close; hoverable, Base UI's default, so the pointer can
   scroll it and follow its links), at most `min(70vh, available height)` tall, a column whose
@@ -230,12 +233,18 @@ services 1.0` with `load 163%` (red at the cores) and the top memory kinds with 
   stall limit on its cgroup's avg10, titled `waits on memory 10% of the time` (`memoryWaitNote`),
   GB · age; a one-command group says it on one line); the idle groups on one muted line
   (`IdleLine`: `Idle: invest pnpm dev 2.0 GB · o-o chrome 0.1 GB`, `idleText`, a session's part
-  linked, each in full in its `title`); `Services` muted; pinned at the foot
-  `Last hour` (`HistoryGraph`): 60 one-minute bars (64px tall) of cores in use on a 1.3 × cores scale, dashed line at the cores, a bar red when
-  that minute's load reached the cores (tasks queued), up to two spikes labelled (`13:10 models:check, 21 cores`), a thin
+  linked, each in full in its `title`); `Services` muted; pinned at the foot, once `usage` is read,
+  the graph (`HistoryGraph`): its label (`LAST 10 MIN`, `LAST 30 MIN`, `LAST HOUR`, the answer's
+  range) and on its right the picker (`RangePicker`: `10M · 30M · 1H`, the chosen one in ink;
+  `use-host-range.ts`, `useHostRange`: localStorage `vltra.host.range`, memory where storage is
+  refused, the hour by default and on the server; `useHostUsage` asks again at once on a change,
+  keeping the last answer meanwhile), then 60 bars (64px tall) of 10 s, 30 s or a minute of cores
+  in use on a 1.3 × cores scale, dashed line at the cores, a bar red when
+  that bucket's load reached the cores (tasks queued), up to two spikes labelled (`13:10 models:check, 21 cores`; under a
+  minute to the second, `13:10:30`), a thin
   memory row (RAM + swap in use, red where OpenCode or Vltra stalled), times (start, now);
-  always the hour's axis: with less than an hour sampled (no saved hour) the bars sit right
-  with `since 13:40`; last, only with leftovers, one
+  always the range's axis: with less of it sampled (no saved hour) the bars sit right
+  with `since 13:40` by the label; last, only with leftovers, one
   narrow line (`CleanupLine`): `~5 GB to clean up` (rough: `<1 GB`, else whole GB),
   a muted cell per GB (20 at most), `8 leftovers`, the list in its `title`. Formatting in `host-view.ts`. Phone:
   a fourth column in `UsageMeters`, `CPU`, its % and ten cells; while OpenCode or Vltra stall

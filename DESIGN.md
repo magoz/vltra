@@ -199,16 +199,18 @@ events; on any disconnect, repeat. Pin OpenCode 2.0.20 and test against a real
   in use and swap (`/proc/meminfo`), CPU and memory stall (`/proc/pressure/*`, the last minute),
   the launcher roots' disk and uptime; `memoryWaits`, OpenCode's service's (its server and the
   agents' shells; the cgroup of the pid in OpenCode's `service.json`) and Vltra's own memory stall
-  over the last minute (cgroup v2 `memory.pressure`); `history`, the last hour by minute from the
-  sampler (cores and RAM + swap in use, whether OpenCode or Vltra stalled, up to two spikes named by
-  the command using the most CPU in that minute); `503` off Linux (the header shows nothing).
-  `GET /api/vltra/host/usage` → `HostUsage`: who uses the machine, from the sampler's latest sample
+  over the last minute (cgroup v2 `memory.pressure`); `503` off Linux (the header shows nothing).
+  `GET /api/vltra/host/usage?range=10m|30m|1h` → `HostUsage`: who uses the machine, from the sampler's latest sample
   (no reading on request; `503` until the first two samples): cores in use, each kind's share
   (model check, test, browser, dev server, build, database, service, other), the root sessions'
   tracks and places without a session (each command: kind, command line, the subagent that ran
   it, cores, memory, age, its cgroup's memory stall, repo · branch), the services (OpenCode, Vltra,
   idle test databases, the rest) and the leftovers (over an hour old, no session at work where
-  they run), heaviest first.
+  they run), heaviest first; and `history`, the panel graph's range (`range` absent: `1h`; another
+  value: `400`) in 60 buckets of 10 s, 30 s or a minute from the sampler (cores and RAM + swap in
+  use, whether OpenCode or Vltra stalled, up to two spikes, a sixth of the range apart, named by the
+  command using the most CPU in that bucket). Only the open panel reads it, so the header's summary
+  stays small.
 - The sampler: every pnpm command an agent runs is its own systemd scope (the dotfiles pnpm
   shim), so a leaf cgroup is one command; commands run in OpenCode's shell tool without pnpm live in
   OpenCode's own cgroup, so it is split into its agents' process trees (each a command, by its
@@ -249,9 +251,10 @@ disk; then who uses the machine, heaviest first (five, then `N more`): each root
 its totals, `o-o · 3 sessions working · 4 commands (1 small)` and a line per command (kind, `pnpm models:check ·
 String-width agent`, the branch muted, cores, a small red `10%` when it waits on memory, memory, age); the groups
 using next to no CPU on one muted line (`Idle: invest pnpm dev 2.0 GB · …`); the services, muted (OpenCode, Vltra,
-the test databases, warm on purpose); then the last hour: CPU as 60 one-minute bars of cores in use (a dashed line at the cores, a bar red when the load reached them,
-up to two spikes named: `13:10 models:check, 21 cores`), a thin memory row (red where OpenCode waited on memory),
-`since 13:40` while less than an hour was sampled (the axis stays the hour, the bars right-aligned; the hour survives restarts, so rare); last, one narrow line for the leftovers (commands over an hour
+the test databases, warm on purpose); then the last 10 minutes, 30 minutes or hour (`10M · 30M · 1H` on the label row's right, the chosen one in ink,
+kept in the browser; the hour by default): CPU as 60 bars of 10 s, 30 s or a minute of cores in use (a dashed line at the cores, a bar red when the load reached them,
+up to two spikes named: `13:10 models:check, 21 cores`, to the second under a minute), a thin memory row (red where OpenCode waited on memory),
+`since 13:40` while less than the range was sampled (the axis stays the range, the bars right-aligned; the hour survives restarts, so rare); last, one narrow line for the leftovers (commands over an hour
 old with no session at work there): `~5 GB to clean up`, a cell per GB, `8 leftovers`, the list on hover. The panel is at most 70% of the window tall: the bars stay on top, the hour and the cleanup line
 at the foot, and only who uses the machine scrolls between them (the pointer can move into it). No connection word while live: `reconnecting…` (muted) once a reconnect lasts 3s,
 `OpenCode unreachable` (red) once attempts to reach it fail. No New or `?` buttons: the launcher is `c` / `⌘K` and

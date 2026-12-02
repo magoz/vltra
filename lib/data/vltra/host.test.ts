@@ -121,31 +121,57 @@ describe('loading', () => {
     return { host, fakeRepos, context }
   })
 
-  it.effect('the summary: none off Linux; the last hour once sampled', () =>
+  it.effect('the summary: none off Linux; no history (the panel reads it with who)', () =>
     Effect.scoped(
       Effect.gen(function* () {
         const { host, context } = yield* services
 
         yield* TestClock.adjust('10 millis')
-
-        const first = Option.getOrUndefined(yield* Effect.provide(loadHostSummary, context))
-
-        expect(first?.cores).toBe(32)
-        expect(first?.history).toBeUndefined()
-
         yield* host.setScopes(Option.some(scopes(1000, 19_000_000)))
         yield* TestClock.adjust('1 second')
 
-        const sampled = Option.getOrUndefined(yield* Effect.provide(loadHostSummary, context))
+        const summary = Option.getOrUndefined(yield* Effect.provide(loadHostSummary, context))
 
-        expect(sampled?.history?.minutes).toEqual([
-          { at: 0, cores: 38, load: 4, memory: 16 * gib, stalled: false }
-        ])
-        expect(sampled?.history?.spikes).toEqual([{ at: 0, command: 'models:check', cores: 19 }])
+        expect(summary?.cores).toBe(32)
+        expect(summary !== undefined && 'history' in summary).toBe(false)
 
         yield* host.setReading(Option.none())
 
         expect(Option.isNone(yield* Effect.provide(loadHostSummary, context))).toBe(true)
+      })
+    )
+  )
+
+  it.effect("who carries the range asked for, in that range's buckets", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { host, context } = yield* services
+
+        yield* TestClock.adjust('10 millis')
+        yield* host.setScopes(Option.some(scopes(1000, 19_000_000)))
+        yield* TestClock.adjust('1 second')
+
+        const bucket = { at: 0, cores: 38, load: 4, memory: 16 * gib, stalled: false }
+        const spike = { at: 0, command: 'models:check', cores: 19 }
+
+        const hour = Option.getOrUndefined(yield* Effect.provide(loadHostUsage('1h'), context))
+
+        const tenMinutes = Option.getOrUndefined(
+          yield* Effect.provide(loadHostUsage('10m'), context)
+        )
+
+        expect(hour?.history).toMatchObject({
+          range: '1h',
+          bucket: 60_000,
+          buckets: [bucket],
+          spikes: [spike]
+        })
+        expect(tenMinutes?.history).toMatchObject({
+          range: '10m',
+          bucket: 10_000,
+          buckets: [bucket],
+          spikes: [spike]
+        })
       })
     )
   )
@@ -159,12 +185,12 @@ describe('loading', () => {
 
           yield* TestClock.adjust('10 millis')
 
-          expect(Option.isNone(yield* Effect.provide(loadHostUsage, context))).toBe(true)
+          expect(Option.isNone(yield* Effect.provide(loadHostUsage('1h'), context))).toBe(true)
 
           yield* host.setScopes(Option.some(scopes(1000, 19_000_000)))
           yield* TestClock.adjust('1 second')
 
-          const usage = Option.getOrUndefined(yield* Effect.provide(loadHostUsage, context))
+          const usage = Option.getOrUndefined(yield* Effect.provide(loadHostUsage('1h'), context))
 
           expect(yield* fakeRepos.listed).toEqual([[oo]])
           expect(usage?.groups).toEqual([
@@ -204,14 +230,14 @@ describe('loading', () => {
 
         yield* host.setScopes(Option.some(scopes(1000, 0)))
         yield* TestClock.adjust('1 second')
-        yield* Effect.provide(loadHostUsage, context)
+        yield* Effect.provide(loadHostUsage('1h'), context)
         yield* TestClock.adjust('30 seconds')
-        yield* Effect.provide(loadHostUsage, context)
+        yield* Effect.provide(loadHostUsage('1h'), context)
 
         expect(yield* fakeRepos.listed).toHaveLength(1)
 
         yield* TestClock.adjust('31 seconds')
-        yield* Effect.provide(loadHostUsage, context)
+        yield* Effect.provide(loadHostUsage('1h'), context)
         yield* TestClock.adjust('10 millis')
 
         expect(yield* fakeRepos.listed).toHaveLength(2)

@@ -2,6 +2,7 @@
 
 import { Option, Schema } from 'effect'
 import { createContext, useContext, useEffect, useState } from 'react'
+import { useHostRange } from '@/app/use-host-range'
 import { HostSummary, HostUsage } from '@/lib/data/vltra/types'
 
 const decodeSummary = Schema.decodeUnknownOption(Schema.fromJsonString(HostSummary))
@@ -59,13 +60,22 @@ export function useHost(): HostSummary | undefined {
 export type HostUsageState = HostUsage | 'unavailable' | undefined
 
 /**
- * Who uses the host (`GET /api/vltra/host/usage`, the sampler's latest sample) while `open` (the
- * header's panel, the phone's sheet): read when it opens and every 10 s after; the last answer
- * stays meanwhile (a failed refresh keeps it), and is dropped when it closes, so a later open never
- * shows minutes-old commands.
+ * Who uses the host and the graph's range (`GET /api/vltra/host/usage?range=`, the sampler's latest
+ * sample; the range from `useHostRange`) while `open` (the header's panel, the phone's sheet): read
+ * when it opens, when the range changes and every 10 s after; the last answer stays meanwhile (a
+ * failed refresh keeps it), and is dropped when it closes, so a later open never shows minutes-old
+ * commands.
  */
 export function useHostUsage(open: boolean): HostUsageState {
   const [usage, setUsage] = useState<HostUsageState>()
+  const [range] = useHostRange()
+
+  // Dropped on close only: a new range keeps the last answer until its own arrives.
+  useEffect(() => {
+    if (!open) return
+
+    return () => setUsage(undefined)
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -73,7 +83,7 @@ export function useHostUsage(open: boolean): HostUsageState {
     let disposed = false
 
     const refresh = () => {
-      void load('/api/vltra/host/usage', decodeUsage).then(next => {
+      void load(`/api/vltra/host/usage?range=${range}`, decodeUsage).then(next => {
         if (disposed) return
 
         setUsage(current =>
@@ -89,9 +99,8 @@ export function useHostUsage(open: boolean): HostUsageState {
     return () => {
       disposed = true
       clearInterval(timer)
-      setUsage(undefined)
     }
-  }, [open])
+  }, [open, range])
 
   return usage
 }

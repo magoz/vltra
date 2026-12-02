@@ -24,6 +24,7 @@ import type { HostSummary, HostUsage } from '@/lib/data/vltra/types'
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  window.localStorage.clear()
 })
 
 /** 13:22:30 on the design's day. */
@@ -89,9 +90,12 @@ describe('host load (desktop header)', () => {
   })
 
   it('opens panel B on focus: bars by kind, who, services, leftovers, the last hour', async () => {
-    const fetched = phoneFetch({ hostUsage: busyUsage })
+    const fetched = phoneFetch({
+      hostUsage: busyUsage,
+      hostHistory: range => hostHistoryUntil(clock, 60, range)
+    })
 
-    renderLoad({ ...busyHost, history: hostHistoryUntil(clock) })
+    renderLoad(busyHost)
 
     fireEvent.focus(within(line()).getByRole('button'))
 
@@ -186,7 +190,7 @@ describe('host load (desktop header)', () => {
     ).toHaveLength(1)
     expect(within(hour).queryByText(/^since/)).toBeNull()
     expect(within(hour).getByText(clockText(clock))).toBeTruthy()
-    expect(fetched.requests).toContain('/api/vltra/host/usage')
+    expect(fetched.requests).toContain('/api/vltra/host/usage?range=1h')
   })
 
   it('shows five groups on hover, then how many more', async () => {
@@ -202,8 +206,11 @@ describe('host load (desktop header)', () => {
   })
 
   it('pins the bars on top and the hour at the foot; only the middle scrolls, at 70% of the window', async () => {
-    phoneFetch({ hostUsage: crowdedUsage(5) })
-    renderLoad({ ...busyHost, history: hostHistoryUntil(clock) })
+    phoneFetch({
+      hostUsage: crowdedUsage(5),
+      hostHistory: range => hostHistoryUntil(clock, 60, range)
+    })
+    renderLoad(busyHost)
 
     fireEvent.focus(within(line()).getByRole('button'))
 
@@ -308,9 +315,9 @@ describe('host load (desktop header)', () => {
     expect(cleanup.querySelectorAll('i')).toHaveLength(2)
   })
 
-  it('draws a short hour right-aligned, since when; says while who is read or unavailable', async () => {
-    phoneFetch()
-    renderLoad({ ...busyHost, history: hostHistoryUntil(clock, 20) })
+  it('draws a short hour right-aligned, since when, by the label', async () => {
+    phoneFetch({ hostUsage: busyUsage, hostHistory: range => hostHistoryUntil(clock, 20, range) })
+    renderLoad(busyHost)
 
     fireEvent.focus(within(line()).getByRole('button'))
 
@@ -322,7 +329,103 @@ describe('host load (desktop header)', () => {
     expect(
       within(hour).getByText(`since ${clockText(hostHistoryUntil(clock, 20).since)}`)
     ).toBeTruthy()
+  })
+
+  it('says while who is read or unavailable, with no graph', async () => {
+    phoneFetch()
+    renderLoad(busyHost)
+
+    fireEvent.focus(within(line()).getByRole('button'))
+
+    expect(await screen.findByText('Reading…')).toBeTruthy()
     await screen.findByText('Unavailable')
+    expect(screen.queryByRole('group', { name: 'Range' })).toBeNull()
+  })
+})
+
+describe('the graph range', () => {
+  /** The panel opened on a host answering each range with 60 buckets of it. */
+  const openPanel = () => {
+    const fetched = phoneFetch({
+      hostUsage: busyUsage,
+      hostHistory: range => hostHistoryUntil(clock, 60, range)
+    })
+
+    renderLoad(busyHost)
+    fireEvent.focus(within(line()).getByRole('button'))
+
+    return fetched
+  }
+
+  const choices = () =>
+    within(screen.getByRole('group', { name: 'Range' }))
+      .getAllByRole('button')
+      .map(
+        button =>
+          `${button.textContent ?? ''}${button.getAttribute('aria-pressed') === 'true' ? '*' : ''}`
+      )
+
+  it('shows the hour first; the picker on its label row, the chosen one in ink', async () => {
+    const fetched = openPanel()
+    const hour = await screen.findByRole('region', { name: 'Last hour' })
+    const picker = within(hour).getByRole('group', { name: 'Range' })
+
+    expect(choices()).toEqual(['10m', '30m', '1h*'])
+    expect(picker.textContent).toBe('10m·30m·1h')
+    expect(picker.className).toContain('uppercase')
+    expect(picker.parentElement?.firstElementChild?.textContent).toBe('Last hour')
+    expect(within(picker).getByRole('button', { name: '1h' }).className).toContain(
+      'text-foreground'
+    )
+    expect(within(picker).getByRole('button', { name: '10m' }).className).not.toContain(
+      'text-foreground '
+    )
+    expect(fetched.requests).toContain('/api/vltra/host/usage?range=1h')
+  })
+
+  it('switches to 10 minutes of 10 s bars, spikes to the second, and remembers it', async () => {
+    const fetched = openPanel()
+
+    fireEvent.click(await screen.findByRole('button', { name: '10m' }))
+
+    const range = await screen.findByRole('region', { name: 'Last 10 min' })
+    const bars = within(range).getByRole('img', { name: 'CPU by 10 s' })
+
+    expect(bars.querySelectorAll('i')).toHaveLength(60)
+    expect(bars.querySelectorAll('i[data-over="true"]')).toHaveLength(13)
+    expect(within(range).getByRole('img', { name: 'Memory by 10 s' })).toBeTruthy()
+    expect(
+      within(range).getByText(`${clockText(clock - 100_000)}:50 models:check, 21 cores`)
+    ).toBeTruthy()
+    expect(within(range).getByText(clockText(clock - 59 * 10_000))).toBeTruthy()
+    expect(choices()).toEqual(['10m*', '30m', '1h'])
+    expect(fetched.requests).toContain('/api/vltra/host/usage?range=10m')
+    expect(window.localStorage.getItem('vltra.host.range')).toBe('10m')
+
+    // Opened again (a new page): the choice holds, and is what is asked for.
+    cleanup()
+
+    const again = openPanel()
+
+    expect(await screen.findByRole('region', { name: 'Last 10 min' })).toBeTruthy()
+    expect(again.requests).toContain('/api/vltra/host/usage?range=10m')
+    expect(again.requests).not.toContain('/api/vltra/host/usage?range=1h')
+  })
+
+  it('keeps the choice in memory where storage is refused', async () => {
+    const refused = () => {
+      throw new Error('SecurityError')
+    }
+
+    vi.stubGlobal('localStorage', { getItem: refused, setItem: refused, removeItem: refused })
+    openPanel()
+
+    fireEvent.click(await screen.findByRole('button', { name: '30m' }))
+
+    const range = await screen.findByRole('region', { name: 'Last 30 min' })
+
+    expect(within(range).getByRole('img', { name: 'CPU by 30 s' })).toBeTruthy()
+    expect(choices()).toEqual(['10m', '30m*', '1h'])
   })
 })
 

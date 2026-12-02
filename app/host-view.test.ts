@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ageText,
   barParts,
+  clockText,
   commandName,
   coresFigure,
   cpuCaption,
@@ -14,10 +15,13 @@ import {
   idleTitle,
   isIdleGroup,
   isNoticeableCommand,
+  isPartial,
   graphEnd,
+  graphStart,
   groupTitle,
   historySlots,
   hostFacts,
+  hostRanges,
   kindTag,
   leftoverText,
   loadText,
@@ -28,8 +32,10 @@ import {
   memoryStalled,
   memoryText,
   memoryWaitNote,
+  rangeText,
   servicesText,
   slotOf,
+  spikeText,
   spaceText,
   stallNote,
   uptimeText
@@ -321,7 +327,7 @@ describe('the last hour', () => {
     expect(slots).toHaveLength(60)
     expect(slots.slice(0, 40).every(slot => slot === undefined)).toBe(true)
     expect(slots[59]?.at).toBe(Date.UTC(2026, 11, 2, 13, 22))
-    expect(slotOf(Date.UTC(2026, 11, 2, 13, 12), now)).toBe(49)
+    expect(slotOf(Date.UTC(2026, 11, 2, 13, 12), now, 60_000)).toBe(49)
   })
 
   it("ends at the latest minute when the page's clock lags behind it", () => {
@@ -329,5 +335,51 @@ describe('the last hour', () => {
 
     expect(graphEnd(history, now)).toBe(Date.UTC(2026, 11, 2, 13, 23))
     expect(graphEnd(hostHistoryUntil(now, 5), now)).toBe(now)
+  })
+
+  it('says since when only once the first slot is empty, whatever the clock within a bucket', () => {
+    const full = hostHistoryUntil(now, 60, '10m')
+
+    // The first bucket's sample (5 s in) comes after `end` less 59 buckets when `end` is early in its own.
+    expect(isPartial(full, now + 1000)).toBe(false)
+    expect(isPartial(full, now + 9000)).toBe(false)
+    expect(graphStart(full, now + 9000)).toBe(now - 590_000)
+    expect(isPartial(hostHistoryUntil(now, 59, '10m'), now)).toBe(true)
+    expect(isPartial(hostHistoryUntil(now, 20), now)).toBe(true)
+    expect(isPartial(hostHistoryUntil(now), now)).toBe(false)
+  })
+
+  it('lays 10 s and 30 s buckets in 60 slots of their own size', () => {
+    const tenSeconds = historySlots(hostHistoryUntil(now, 6, '10m'), now)
+    const thirtySeconds = historySlots(hostHistoryUntil(now, 60, '30m'), now)
+
+    expect(tenSeconds).toHaveLength(60)
+    expect(tenSeconds.slice(0, 54).every(slot => slot === undefined)).toBe(true)
+    expect(tenSeconds[59]?.at).toBe(now)
+    expect(tenSeconds[54]?.at).toBe(now - 50_000)
+    expect(slotOf(now - 100_000, now, 10_000)).toBe(49)
+    expect(thirtySeconds.every(slot => slot !== undefined)).toBe(true)
+    expect(thirtySeconds[0]?.at).toBe(now - 59 * 30_000)
+    expect(slotOf(now - 10 * 30_000, now, 30_000)).toBe(49)
+  })
+
+  it('labels spikes to the minute by the minute, to the second below it', () => {
+    const spike = { at: Date.UTC(2026, 11, 2, 13, 10, 30), command: 'models:check', cores: 21 }
+
+    expect(spikeText(spike, 60_000)).toBe(`${clockText(spike.at)} models:check, 21 cores`)
+    expect(spikeText(spike, 30_000)).toBe(`${clockText(spike.at)}:30 models:check, 21 cores`)
+    expect(spikeText({ ...spike, cores: 1 }, 10_000)).toBe(
+      `${clockText(spike.at)}:30 models:check, 1.0 core`
+    )
+  })
+
+  it("names each range and its bars, in the picker's order", () => {
+    expect(hostRanges).toEqual(['10m', '30m', '1h'])
+    expect(hostRanges.map(range => rangeText[range].label)).toEqual([
+      'Last 10 min',
+      'Last 30 min',
+      'Last hour'
+    ])
+    expect(hostRanges.map(range => rangeText[range].bar)).toEqual(['10 s', '30 s', 'minute'])
   })
 })

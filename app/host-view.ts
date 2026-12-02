@@ -1,14 +1,16 @@
 import { memoryStallLimit } from '@/lib/data/vltra/host-limits'
 import { homePath } from '@/lib/data/vltra/projects-view'
+import { HostRange } from '@/lib/data/vltra/types'
 import type {
+  HostBucket,
   HostCommand,
   HostGroup,
   HostHistory,
   HostKind,
-  HostMinute,
   HostServices,
   HostShare,
   HostSpace,
+  HostSpike,
   HostSummary
 } from '@/lib/data/vltra/types'
 
@@ -472,44 +474,79 @@ export const leftoverText = (command: HostCommand): string =>
 
 const minute = 60_000
 
-/** Minutes the graph draws, the current one last. */
-export const graphMinutes = 60
+/** Bars the graph draws, whatever the range, the current bucket last. */
+export const graphBars = 60
+
+/** Each range's label over the graph (`LAST 10 MIN`) and its choice in the picker (`10M`). */
+export const rangeText: Readonly<
+  Record<HostRange, { readonly label: string; readonly choice: string; readonly bar: string }>
+> = {
+  '10m': { label: 'Last 10 min', choice: '10m', bar: '10 s' },
+  '30m': { label: 'Last 30 min', choice: '30m', bar: '30 s' },
+  '1h': { label: 'Last hour', choice: '1h', bar: 'minute' }
+}
+
+/** The picker's order. */
+export const hostRanges: ReadonlyArray<HostRange> = HostRange.literals
 
 /**
- * The graph's 60 slots, oldest first, the last the current minute: each the minute's reading, or
+ * The graph's 60 slots, oldest first, the last the current bucket: each the bucket's reading, or
  * none (no sample then: before the sampler started, or a gap).
  */
 export const historySlots = (
   history: HostHistory,
   now: number
-): ReadonlyArray<HostMinute | undefined> => {
-  const last = Math.floor(now / minute) * minute
-  const byStart = new Map(history.minutes.map(item => [item.at, item]))
+): ReadonlyArray<HostBucket | undefined> => {
+  const last = Math.floor(now / history.bucket) * history.bucket
+  const byStart = new Map(history.buckets.map(item => [item.at, item]))
 
-  return Array.from({ length: graphMinutes }, (_, index) =>
-    byStart.get(last - (graphMinutes - 1 - index) * minute)
+  return Array.from({ length: graphBars }, (_, index) =>
+    byStart.get(last - (graphBars - 1 - index) * history.bucket)
   )
 }
 
 /**
- * The graph's last moment: now, or the latest minute when the page's clock (it ticks slower than
+ * The graph's last moment: now, or the latest bucket when the page's clock (it ticks slower than
  * the sampler) has not reached it yet.
  */
 export const graphEnd = (history: HostHistory, now: number): number =>
-  Math.max(now, history.minutes.at(-1)?.at ?? now)
+  Math.max(now, history.buckets.at(-1)?.at ?? now)
+
+/** The start of the graph's first slot, its axis' first time. */
+export const graphStart = (history: HostHistory, end: number): number =>
+  Math.floor(end / history.bucket) * history.bucket - (graphBars - 1) * history.bucket
+
+/**
+ * Less than the range sampled (`since 13:40`): the oldest sample is past the first slot. Not
+ * `since` past the axis' start alone: a full range's first sample sits inside its first bucket.
+ */
+export const isPartial = (history: HostHistory, end: number): boolean =>
+  history.since >= graphStart(history, end) + history.bucket
 
 /** The CPU graph's top, cores: a third over the cores (the dashed line), or the peak past that. */
 export const graphScale = (history: HostHistory, cores: number): number =>
-  Math.max(cores * 1.3, ...history.minutes.map(item => item.cores))
+  Math.max(cores * 1.3, ...history.buckets.map(item => item.cores))
 
-/** The slot of a minute in `historySlots`, 0 the oldest. */
-export const slotOf = (at: number, now: number): number =>
-  graphMinutes - 1 - Math.round((Math.floor(now / minute) * minute - at) / minute)
+/** The slot of a bucket in `historySlots`, 0 the oldest. */
+export const slotOf = (at: number, now: number, bucket: number): number =>
+  graphBars - 1 - Math.round((Math.floor(now / bucket) * bucket - at) / bucket)
 
 /** `13:10`, in the browser's zone. */
 export const clockText = (at: number): string =>
   new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
 
-/** A spike's label: `13:10 models:check, 21 cores`. */
-export const spikeText = (spike: HostHistory['spikes'][number]): string =>
-  `${clockText(spike.at)} ${spike.command}, ${coresFigure(spike.cores)} ${spike.cores === 1 ? 'core' : 'cores'}`
+/** `13:10:30`, in the browser's zone. */
+const secondsText = (at: number): string =>
+  new Date(at).toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  })
+
+/**
+ * A spike's label: `13:10 models:check, 21 cores`; to the second when a bucket is under a minute
+ * (`13:10:30`), as two buckets share the minute.
+ */
+export const spikeText = (spike: HostSpike, bucket: number): string =>
+  `${bucket < minute ? secondsText(spike.at) : clockText(spike.at)} ${spike.command}, ${coresFigure(spike.cores)} ${spike.cores === 1 ? 'core' : 'cores'}`

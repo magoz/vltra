@@ -2,7 +2,15 @@ import { fireEvent } from '@testing-library/react'
 import { vi } from 'vitest'
 import { launcherList, now } from '@/app/testing/vltra-scenario'
 import { phoneQuery } from '@/app/use-phone-layout'
-import type { HostUsage, HostSummary, LauncherList, UsageSummary } from '@/lib/data/vltra/types'
+import { hostRangeParam } from '@/lib/data/vltra/host-history'
+import type {
+  HostHistory,
+  HostRange,
+  HostSummary,
+  HostUsage,
+  LauncherList,
+  UsageSummary
+} from '@/lib/data/vltra/types'
 
 // The phone for component tests: jsdom applies no media queries, so `usePhoneLayout` reads a
 // stubbed `matchMedia`, and the phone's reads (usage, run summaries) a stubbed `fetch`.
@@ -71,7 +79,7 @@ export type Answers = ReadonlyMap<string, string>
 
 /**
  * Answers `fetch` like Vltra for the phone: the launcher list, the usage summary, the host's load
- * and who uses it when given, and the run summaries in `answers` (others 404). `requests` records every URL asked for.
+ * and who uses it (with the graph's range) when given, and the run summaries in `answers` (others 404). `requests` records every URL asked for.
  */
 export const phoneFetch = (
   options: {
@@ -82,6 +90,8 @@ export const phoneFetch = (
     readonly host?: HostSummary | undefined
     /** Who uses the host (`/api/vltra/host/usage`); none: 404. */
     readonly hostUsage?: HostUsage | undefined
+    /** The graph's range in `hostUsage`'s answer, by its `?range=` (a bad one: 400). */
+    readonly hostHistory?: (range: HostRange) => HostHistory
   } = {}
 ) => {
   const requests: Array<string> = []
@@ -104,7 +114,13 @@ export const phoneFetch = (
     }
 
     if (url.pathname === '/api/vltra/host/usage' && options.hostUsage !== undefined) {
-      return Promise.resolve(Response.json(options.hostUsage))
+      const range = hostRangeParam(url.searchParams.get('range'))
+
+      if (range === undefined) return Promise.resolve(new Response('{}', { status: 400 }))
+
+      return Promise.resolve(
+        Response.json({ ...options.hostUsage, history: options.hostHistory?.(range) })
+      )
     }
 
     const summary = /^\/api\/vltra\/sessions\/([^/]+)\/summary$/.exec(url.pathname)
