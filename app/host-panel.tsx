@@ -1,6 +1,5 @@
 'use client'
 
-import { BrushCleaningIcon } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
 import {
   ageText,
@@ -353,7 +352,6 @@ function CleanupLine({ leftovers }: { readonly leftovers: ReadonlyArray<HostComm
       title={leftovers.map(command => `${commandName(command)}${leftoverText(command)}`).join('\n')}
       className="border-hairline text-muted-foreground mt-2.5 flex items-center gap-2 border-t pt-2 text-[11px]"
     >
-      <BrushCleaningIcon aria-hidden className="size-3.5 shrink-0" />
       <span className="whitespace-nowrap">
         <b className="text-foreground font-medium">{roughGigabytes(memory)}</b> to clean up
       </span>

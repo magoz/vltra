@@ -224,7 +224,7 @@ services 1.0` with `load 163%` (red at the cores) and the top memory kinds with 
   that minute's load reached the cores (tasks queued), up to two spikes labelled (`13:10 models:check, 21 cores`), a thin
   memory row (RAM + swap in use, red where OpenCode or Vltra stalled), times (start, now);
   fewer minutes after a restart sit right with `since 13:40`; last, only with leftovers, one
-  narrow line (`CleanupLine`): a brush icon, `~5 GB to clean up` (rough: `<1 GB`, else whole GB),
+  narrow line (`CleanupLine`): `~5 GB to clean up` (rough: `<1 GB`, else whole GB),
   a muted cell per GB (20 at most), `8 leftovers`, the list in its `title`. Formatting in `host-view.ts`. Phone:
   a fourth column in `UsageMeters`, `CPU`, its % and ten cells; while OpenCode or Vltra stall
   (`memoryStalled`) the figure is the swap one in red (`79% swap`; the cells stay the CPU's); a tap
