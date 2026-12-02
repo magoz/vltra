@@ -6,15 +6,46 @@ import type { LauncherEntry, LauncherWorktree } from '@/lib/data/vltra/types'
 const isBoundary = (character: string | undefined) =>
   character === undefined || /[\s/._-]/.test(character)
 
+/** Where `run` starts in `haystack`, each place. */
+const runStarts = (run: string, haystack: string): ReadonlyArray<number> => {
+  const starts: Array<number> = []
+
+  for (let at = haystack.indexOf(run); at >= 0; at = haystack.indexOf(run, at + 1)) {
+    starts.push(at)
+  }
+
+  return starts
+}
+
+/**
+ * The score of `needle` spelled in one run in `haystack` (more at a word start), above any
+ * scattered match of it; undefined when it is not there in one run. The greedy walk in
+ * `fuzzyScore` takes each character's first place, so without it `fig` ranks `fix/gmail` (two
+ * word starts) above `fix/figma`.
+ */
+const runScore = (needle: string, haystack: string): number | undefined => {
+  const run = needle.replaceAll(' ', '')
+  const starts = runStarts(run, haystack)
+
+  if (run === '' || starts.length === 0) return undefined
+
+  const wordStart = starts.some(at => isBoundary(haystack[at - 1]))
+
+  return 4 * run.length - 2 + (wordStart ? 2 : 0)
+}
+
 /**
  * How well `query` matches `text` as a case-insensitive subsequence; undefined when it does not.
- * Consecutive characters and word starts score higher, so `fl` ranks `vltra` above `afloat`.
+ * Consecutive characters and word starts score higher, and the query spelled in one run highest,
+ * so `fl` ranks `vltra` above `afloat` and `fig` ranks `fix/figma` above `fix/gmail`.
  */
 export const fuzzyScore = (query: string, text: string): number | undefined => {
   const needle = query.trim().toLowerCase().replace(/\s+/g, ' ')
   const haystack = text.toLowerCase()
 
   if (needle === '') return 0
+
+  const run = runScore(needle, haystack)
 
   let score = 0
   let from = 0
@@ -38,7 +69,7 @@ export const fuzzyScore = (query: string, text: string): number | undefined => {
   }
 
   // Among equal matches, the shorter text is the closer one.
-  return score - haystack.length / 100
+  return Math.max(score, run ?? 0) - haystack.length / 100
 }
 
 export type PaletteItem =
@@ -139,12 +170,7 @@ export const matchedCharacters = (
 
   if (needle === '') return []
 
-  const starts: Array<number> = []
-
-  for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + 1)) {
-    starts.push(at)
-  }
-
+  const starts = runStarts(needle, haystack)
   const start = starts.find(at => isBoundary(haystack[at - 1])) ?? starts[0]
 
   if (start !== undefined) return Array.from(needle, (_, offset) => start + offset)

@@ -46,6 +46,13 @@ describe('fuzzyScore', () => {
     expect(fuzzyScore('fl', 'float')).toBeGreaterThan(fuzzyScore('fl', 'afloat') ?? 0)
     expect(fuzzyScore('fx', 'float feat/x')).toBeGreaterThan(fuzzyScore('fx', 'floatfix') ?? 0)
   })
+
+  it('ranks the query spelled in one run above a scattered match', () => {
+    expect(fuzzyScore('fig', 'o-o fix/figma-mcp-call-approvals')).toBeGreaterThan(
+      fuzzyScore('fig', 'o-o fix/gmail-calendar-robustness') ?? 0
+    )
+    expect(fuzzyScore('fig', 'config')).toBeGreaterThan(fuzzyScore('fig', 'f i g') ?? 0)
+  })
 })
 
 describe('paletteItems', () => {
