@@ -145,8 +145,8 @@ describe('host load (desktop header)', () => {
         .getAllByRole('listitem')
         .map(item => item.textContent)
     ).toEqual([
-      'model checkpnpm models:check · String-width agenttooling/string-width-final2110%6.1 GB · 12m',
-      'e2epnpm test:e2e + 4 Chromes · Test-speed agentfeat/native-session-runtime-effect-ui5.35.6 GB · 3m'
+      'model checkpnpm models:check · String-width agenttooling/string-width-final21 cores10%6.1 GB · 12m',
+      'e2epnpm test:e2e + 4 Chromes · Test-speed agentfeat/native-session-runtime-effect-ui5.3 cores5.6 GB · 3m'
     ])
 
     // The memory wait is a small red figure among the numbers, said in full on hover.
@@ -166,10 +166,10 @@ describe('host load (desktop header)', () => {
     expect(services.className).toContain('text-muted-foreground')
     // One row per service, its CPU and memory in their own columns.
     expect(Array.from(services.querySelectorAll('li'), row => row.textContent)).toEqual([
-      'OpenCode0.81.9 GB',
-      'Vltra0.21.1 GB',
-      'Test databases ×7 · idle, kept warm0.36.7 GB',
-      'System services ×30 · Caddy, Tailscale, Docker…0.10.4 GB'
+      'OpenCode0.8 cores1.9 GB',
+      'Vltra0.2 cores1.1 GB',
+      'Test databases ×7 · idle, kept warm0.3 cores6.7 GB',
+      'System services ×30 · Caddy, Tailscale, Docker…0.1 cores0.4 GB'
     ])
 
     // Leftovers are one narrow line after the graph: a rough figure, a cell per GB, the list on hover.

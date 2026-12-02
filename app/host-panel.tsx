@@ -270,8 +270,9 @@ function CommandRow({ command }: { readonly command: HostCommand }) {
           <span className="text-muted-foreground min-w-0 flex-1 truncate text-[11px]">{place}</span>
         )}
       </span>
-      <span className="shrink-0 text-right font-medium tabular-nums">
+      <span className="shrink-0 text-right font-medium whitespace-nowrap tabular-nums">
         {coresFigure(command.cores)}
+        <span className="text-muted-foreground font-normal"> cores</span>
       </span>
       <span className="text-muted-foreground shrink-0 text-right whitespace-nowrap tabular-nums">
         {wait === undefined ? null : <WaitFigure wait={wait} />}
@@ -421,7 +422,9 @@ function ServicesBlock({ services }: { readonly services: HostServices }) {
               <span className="text-foreground">{row.name}</span>
               {row.note === undefined ? '' : ` · ${row.note}`}
             </span>
-            <span className="text-right tabular-nums">{coresFigure(row.cores)}</span>
+            <span className="text-right whitespace-nowrap tabular-nums">
+              {coresFigure(row.cores)} cores
+            </span>
             <span className="text-right tabular-nums">{gigabytes(row.memory)} GB</span>
           </li>
         ))}
