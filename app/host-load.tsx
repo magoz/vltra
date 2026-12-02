@@ -254,7 +254,7 @@ export function HostLoad({ host }: { readonly host: HostSummary }) {
       <Tooltip open={open} onOpenChange={setOpen}>
         <TooltipTrigger
           delay={100}
-          className="hover:border-foreground hover:text-foreground focus-visible:outline-ring data-[popup-open]:border-foreground -ml-2 cursor-default rounded-sm border border-transparent px-2 py-1 focus-visible:outline-1"
+          className="hover:text-foreground focus-visible:outline-ring cursor-default focus-visible:outline-1"
         >
           <CpuFigure host={host} />
           {memory === undefined ? null : (
