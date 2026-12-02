@@ -28,9 +28,10 @@ export const busyReason = (count: number) =>
   `${count} ${count === 1 ? 'session there is' : 'sessions there are'} working or blocked`
 
 /**
- * Retire for a Vltra/OpenCode (dotfiles-owned) worktree: disabled with the reason while any
- * session there is working or blocked; otherwise a confirmation that says what happens, then
- * OpenCode `worktree.remove` (never forced) with a toast.
+ * Retire for a worktree on a branch, Vltra/OpenCode (dotfiles-owned) or Pi-made: disabled with the
+ * reason while any session there is working or blocked; otherwise a confirmation that says what
+ * happens, then `retireWorktree` (OpenCode `worktree.remove`, or worktree-manage for Pi's; never
+ * forced) with a toast.
  */
 export function RetireWorktree({
   projectID,
@@ -93,10 +94,21 @@ export function RetireWorktree({
           <AlertDialogDescription render={<div />}>
             <ul className="list-disc space-y-1 pl-4 text-left">
               <li>
-                OpenCode removes the worktree at{' '}
-                <span className="break-all">{worktree.directory}</span> through the dotfiles plugin
-                (worktree-manage): database leases are released and the checkout is removed, never
-                forced.
+                {worktree.owner === 'dotfiles' ? (
+                  <>
+                    OpenCode removes the worktree at{' '}
+                    <span className="break-all">{worktree.directory}</span> through the dotfiles
+                    plugin (worktree-manage): database leases are released and the checkout is
+                    removed, never forced.
+                  </>
+                ) : (
+                  <>
+                    Vltra retires the Pi worktree at{' '}
+                    <span className="break-all">{worktree.directory}</span> with worktree-manage:
+                    database leases are released and the checkout is removed, never forced; refused
+                    while a Herdr workspace, pane or agent is there.
+                  </>
+                )}
               </li>
               <li>
                 {worktree.branch === undefined

@@ -8,8 +8,9 @@ import { retireWorktree, RetireWorktreeInput } from '@/lib/data/vltra/launcher'
 import { runVltra } from '@/lib/runtime/vltra-runtime'
 
 /**
- * Retire a dotfiles-owned worktree whose sessions are idle (OpenCode `worktree.remove`, never
- * forced). Refusals, Vltra's and OpenCode's, come back as the error message.
+ * Retire a worktree on a branch whose sessions are idle (dotfiles-owned: OpenCode
+ * `worktree.remove`; Pi-made: worktree-manage; never forced). Refusals, Vltra's, OpenCode's and
+ * worktree-manage's, come back as the error message.
  */
 export const retireWorktreeAction = async (
   input: RetireWorktreeInput

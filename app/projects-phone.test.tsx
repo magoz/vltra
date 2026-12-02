@@ -4,7 +4,7 @@ import { stubCloseWatcher } from '@/app/testing/close-watcher'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
 import type { NavCall } from '@/app/testing/dashboard-fixtures'
 import { phoneFetch, stubPhone } from '@/app/testing/phone'
-import { launcherList, now, vltraDone, vltraLive } from '@/app/testing/vltra-scenario'
+import { launcherList, now, vltraDone, vltraLive, vltraPi } from '@/app/testing/vltra-scenario'
 
 // Projects on the phone: the list is a screen, a project's page the next one, back between them.
 
@@ -47,7 +47,7 @@ describe('Projects on the phone', () => {
 
     await waitFor(() =>
       expect(rowsText()).toEqual([
-        'vltranow4 need you · 3 working · 1 PR · 1 to retire',
+        'vltranow4 need you · 3 working · 1 PR · 2 to retire',
         'box5h1 done',
         'Other10m1 done'
       ])
@@ -126,29 +126,28 @@ describe('Projects on the phone', () => {
 
     const box = await within(page('vltra')).findByRole('region', { name: 'Clean up' })
 
-    expect(box.textContent).toBe(
-      '2 merged or closed. Vltra can retire 1; 1 was made by Pi.Clean up…'
-    )
+    expect(box.textContent).toBe('2 merged or closed.Clean up…')
 
     fireEvent.click(within(box).getByRole('button', { name: 'Clean up…' }))
 
-    const sheet = await screen.findByRole('dialog', { name: 'Retire 1 worktree' })
+    const sheet = await screen.findByRole('dialog', { name: 'Retire 2 worktrees' })
 
-    expect(within(sheet).getByRole('checkbox', { name: 'feat/done' })).toHaveProperty(
-      'checked',
-      true
-    )
+    for (const name of ['feat/done', 'pi/thing']) {
+      expect(within(sheet).getByRole('checkbox', { name })).toHaveProperty('checked', true)
+    }
+
     expect(back.back()).toBe(true)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
     fireEvent.click(within(box).getByRole('button', { name: 'Clean up…' }))
     fireEvent.click(
-      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Retire 1' })
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Retire 2' })
     )
 
     await waitFor(() =>
       expect(calls()).toEqual([
-        { action: 'retireWorktree', input: { projectID: 'prj_vltra', directory: vltraDone } }
+        { action: 'retireWorktree', input: { projectID: 'prj_vltra', directory: vltraDone } },
+        { action: 'retireWorktree', input: { projectID: 'prj_vltra', directory: vltraPi } }
       ])
     )
   })

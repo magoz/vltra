@@ -5,6 +5,7 @@ import { fromSnapshot as modelFromSnapshot } from '@/lib/data/vltra/model'
 import {
   buildProjectList,
   cleanupCandidates,
+  keptText,
   defaultStage,
   doneRows,
   findProjects,
@@ -216,7 +217,7 @@ describe('the project list', () => {
   })
 
   it('says what needs you, works, is in review and can go; else what there is', () => {
-    expect(metaText(vltraPage)).toBe('[2 need you] · 2 working · 2 PRs · 2 to retire')
+    expect(metaText(vltraPage)).toBe('[2 need you] · 2 working · 2 PRs · 3 to retire')
     expect(metaText(named(projects, 'Other'))).toBe('[1 needs you]')
     expect(metaText(named(projects, 'anvil'))).toBe('1 idle worktree')
     expect(metaText(named(projects, 'box'))).toBe('1 done')
@@ -297,12 +298,17 @@ describe('a project page', () => {
     ).toBe('progress')
   })
 
-  it("cleans up Vltra's merged or closed worktrees and counts Pi's", () => {
+  it("cleans up every merged or closed worktree on a branch, Vltra's and Pi's", () => {
     expect(cleanupCandidates(vltraPage).map(line => line.name)).toEqual([
       'feat/merged',
-      'feat/closed'
+      'feat/closed',
+      'pi/thing'
     ])
-    expect(vltraPage.counts).toMatchObject({ toRetire: 2, byPi: 1 })
+    expect(vltraPage.counts).toMatchObject({
+      toRetire: 3,
+      kept: { busy: 0, detached: 0, 'no-project': 0, unlisted: 0 }
+    })
+    expect(keptText(vltraPage.counts)).toBe('')
     // Busy is never a candidate: a working session keeps its worktree in progress.
     expect(stageLines(vltraPage, 'progress').find(line => line.name === 'feat/x')).toMatchObject({
       retirable: false
@@ -314,6 +320,22 @@ describe('a project page', () => {
     expect(stageLines(vltraPage, 'idle').find(line => line.name === 'feat/idle')).toMatchObject({
       retirable: true
     })
+  })
+
+  it('keeps detached worktrees and those of a project OpenCode never opened, and says why', () => {
+    expect(
+      stageLines(vltraPage, 'idle').find(line => line.name === 'vltra-detached')
+    ).toMatchObject({ retirable: false, kept: 'detached' })
+    expect(named(projects, 'anvil').worktrees[0]).toMatchObject({
+      retirable: false,
+      kept: 'no-project'
+    })
+    expect(
+      keptText({
+        ...vltraPage.counts,
+        kept: { busy: 1, detached: 2, 'no-project': 0, unlisted: 0 }
+      })
+    ).toBe(' 3 stay: 1 busy, 2 detached.')
   })
 
   it("names a row's place by its worktree's branch, Other's by the directory", () => {

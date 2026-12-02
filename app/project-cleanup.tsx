@@ -24,13 +24,15 @@ import {
   SheetTitle,
   sheetRow
 } from '@/components/ui/sheet'
-import { cleanupCandidates } from '@/lib/data/vltra/projects-view'
+import { cleanupCandidates, keptText } from '@/lib/data/vltra/projects-view'
 import type { ProjectSummary, WorktreeLine } from '@/lib/data/vltra/projects-view'
 import { cn } from '@/lib/utils'
 
 // Clean up (DESIGN.md "Launcher and worktrees" → Retire): one place to retire a project's merged
-// and closed worktrees instead of a Retire per line. It counts what Pi made (retired in Herdr), and
-// its confirmation lists what Vltra can retire, every one ticked; busy worktrees never show.
+// and closed worktrees instead of a Retire per line, Vltra's and Pi's alike. It says how many stay
+// and why, and its confirmation lists what Vltra can retire, every one ticked; busy worktrees
+// never show. What only worktree-manage knows (uncommitted changes, a Herdr pane there) comes back
+// per worktree in the toast.
 
 /** Candidates the confirmation shows before `N more`. */
 export const cleanupFold = 5
@@ -41,10 +43,11 @@ const filledButton =
 const outlineButton =
   'focus-visible:ring-ring/50 hover:bg-accent active:bg-accent/60 flex items-center justify-center rounded-md border font-medium outline-none focus-visible:ring-[3px] disabled:opacity-50'
 
-/** `#612 merged` or `#540 closed` (red). */
+/** `merged #612` or `closed #540` (red), then `· pi` for a Pi-made one. */
 function MergedLine({ line }: { readonly line: WorktreeLine }) {
   const pr = line.worktree?.pr
   const state = pr?.state === 'closed' ? 'closed' : 'merged'
+  const byPi = line.worktree?.owner === 'other'
 
   return (
     <span
@@ -55,6 +58,7 @@ function MergedLine({ line }: { readonly line: WorktreeLine }) {
     >
       {state}
       {pr?.number === undefined ? null : ` #${pr.number}`}
+      {byPi ? <span className="text-muted-foreground"> · pi</span> : null}
     </span>
   )
 }
@@ -162,7 +166,6 @@ function CleanupBody({
   const more = candidates.slice(shown.length)
   const moreTicked = more.filter(line => !unticked.has(line.directory)).length
   const { projectID } = project
-  const { byPi } = project.counts
 
   const retire = () =>
     startTransition(async () => {
@@ -228,8 +231,8 @@ function CleanupBody({
           phone ? 'mx-4 my-3' : 'mt-1'
         )}
       >
-        Branches stay; sessions there become “folder deleted”.
-        {byPi === 0 ? null : ` ${byPi} made by Pi: retire those in Herdr.`}
+        Branches stay; a checkout with uncommitted changes is kept; sessions there become “folder
+        deleted”.
         <div className={cn('mt-2.5 grid gap-2', phone ? 'grid-cols-1' : 'grid-cols-2')}>
           {phone ? null : cancel}
           <button
@@ -247,30 +250,10 @@ function CleanupBody({
   )
 }
 
-/** `50 merged or closed.` then who can retire them, as parts that apply. */
-const cleanupText = (project: ProjectSummary, phone: boolean) => {
-  const { toRetire, byPi } = project.counts
-
-  const parts = [
-    ...(toRetire === 0
-      ? []
-      : [phone ? `Vltra can retire ${toRetire}` : `Vltra can retire ${toRetire} of them`]),
-    ...(byPi === 0
-      ? []
-      : [
-          phone
-            ? `${byPi} ${byPi === 1 ? 'was' : 'were'} made by Pi`
-            : `${byPi} ${byPi === 1 ? 'was' : 'were'} made by Pi (retire those in Herdr)`
-        ])
-  ]
-
-  return parts.length === 0 ? '' : ` ${parts.join('; ')}.`
-}
-
 /**
- * The Clean up box, only while the project has merged or closed worktrees: how many, how many
- * Vltra can retire and how many Pi made; then `Retire N…` (desktop, a dialog) or a full-width
- * `Clean up…` (phone, a bottom sheet), only when Vltra can retire any.
+ * The Clean up box, only while the project has merged or closed worktrees: how many, and how many
+ * of them stay and why (`keptText`), when any; then `Retire N…` (desktop, a dialog) or a
+ * full-width `Clean up…` (phone, a bottom sheet), only when Vltra can retire any.
  */
 export function CleanupBox({
   project,
@@ -288,7 +271,7 @@ export function CleanupBox({
   const summary = (
     <>
       <b className="text-foreground font-semibold">{stages.merged} merged or closed.</b>
-      {cleanupText(project, phone)}
+      {keptText(project.counts)}
     </>
   )
 
@@ -354,7 +337,7 @@ export function CleanupBox({
         <AlertDialogContent className="font-mono sm:max-w-md">
           <AlertDialogTitle className="text-base font-semibold">{title}</AlertDialogTitle>
           <AlertDialogDescription className="text-xs">
-            Merged or closed, made by Vltra, nothing running there. Untick any to keep.
+            Merged or closed, nothing running there. Untick any to keep.
           </AlertDialogDescription>
           {open ? (
             <div className="flex min-h-0 flex-col">

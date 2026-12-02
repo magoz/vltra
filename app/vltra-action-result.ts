@@ -23,6 +23,7 @@ import type {
 } from '@/lib/services/push/service'
 import type { SettingsStoreError } from '@/lib/services/settings/service'
 import type { WatcherRefusedError, WatcherUnavailableError } from '@/lib/services/watcher/service'
+import type { WorktreeRetireError } from '@/lib/services/worktrees/service'
 
 // Not a validation boundary. Construct the owner case, then project to a plain, tag-first object
 // for the action wire.
@@ -78,6 +79,7 @@ export type VltraActionError =
   | OpenCodeRejectedError
   | NotACheckoutError
   | RetireRefusedError
+  | WorktreeRetireError
   | ProjectBusyError
   | LaunchNotFoundError
   | LaunchInProgressError
@@ -118,6 +120,8 @@ export const failureMessage = (error: VltraActionError): string =>
       OpenCodeRejectedError: rejected => rejected.message,
       NotACheckoutError: () => 'Not a git checkout',
       RetireRefusedError: refused => refused.reason,
+      // worktree-manage's own sanitized reason, e.g. a dirty checkout or a Herdr pane there.
+      WorktreeRetireError: failed => failed.message,
       ProjectBusyError: ({ busy }) =>
         `${busy} ${busy === 1 ? 'session there is' : 'sessions there are'} working or blocked`,
       LaunchNotFoundError: () => 'That launch is gone',

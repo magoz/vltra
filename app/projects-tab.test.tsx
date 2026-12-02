@@ -9,8 +9,11 @@ import {
   now,
   rowIDs,
   vltraDone,
-  vltraLive
+  vltraLive,
+  vltraPi
 } from '@/app/testing/vltra-scenario'
+import { VltraActionResult } from '@/app/vltra-action-result'
+import type { VltraActions } from '@/app/vltra-actions'
 import type { LauncherList } from '@/lib/data/vltra/types'
 
 const vltra = '/home/me/dev/repos/vltra'
@@ -47,17 +50,30 @@ const twoToRetire = (): LauncherList => {
 }
 
 const renderProjects = (
-  options: { readonly project?: string; readonly list?: LauncherList } = {}
+  options: {
+    readonly project?: string
+    readonly list?: LauncherList
+    /** What `retireWorktree` answers for a directory (else success). */
+    readonly refuse?: ReadonlyMap<string, string>
+  } = {}
 ) => {
   const actions = fakeActions()
   const navigations: Array<NavCall> = []
+  const refuse = options.refuse ?? new Map<string, string>()
+
+  const retireWorktree: VltraActions['retireWorktree'] = input =>
+    actions.actions.retireWorktree(input).then(result => {
+      const message = refuse.get(input.directory)
+
+      return message === undefined ? result : VltraActionResult.Error({ message })
+    })
 
   vi.stubGlobal('fetch', vi.fn(launcherFetch(options.list)))
   render(
     <TestDashboard
       live={vltraLive()}
       now={now}
-      actions={actions.actions}
+      actions={{ ...actions.actions, retireWorktree }}
       screen="projects"
       project={options.project}
       navigations={navigations}
@@ -105,7 +121,7 @@ describe('the project list', () => {
     await loaded()
 
     expect(listed()).toEqual([
-      'vltranow4 need you · 3 working · 1 PR · 1 to retire',
+      'vltranow4 need you · 3 working · 1 PR · 2 to retire',
       'box5h1 done',
       'Other10m1 done'
     ])
@@ -311,11 +327,11 @@ describe('worktrees', () => {
     expect(document.querySelector(`main [data-worktree="${featX}"]`)).toBeNull()
     expect(within(worktreeRow(vltraDone)).getByText('#5 merged')).toBeTruthy()
 
-    const pi = within(worktreeRow('/home/me/dev/repos/vltra-pi-thing'))
+    const pi = within(worktreeRow(vltraPi))
 
     expect(pi.getByText('pi')).toBeTruthy()
     expect(pi.getByText('#3 closed').className).toContain('text-destructive')
-    expect(pi.queryByRole('button', { name: 'Retire' })).toBeNull()
+    expect(pi.getByRole('button', { name: 'Retire' })).toBeTruthy()
   })
 
   it('remembers the chip per project while the page lives', async () => {
@@ -348,35 +364,113 @@ describe('worktrees', () => {
     )
     expect(await screen.findByText('Retired feat/done')).toBeTruthy()
   })
+
+  it('retires a Pi worktree from its row, saying worktree-manage does it', async () => {
+    const { calls } = renderProjects()
+
+    await waitFor(() => chip(/^Merged/))
+    fireEvent.click(chip(/^Merged/))
+    fireEvent.click(within(worktreeRow(vltraPi)).getByRole('button', { name: 'Retire' }))
+
+    const confirm = await screen.findByRole('alertdialog', { name: 'Retire pi/thing?' })
+
+    expect(confirm.textContent).toContain('Vltra retires the Pi worktree')
+    expect(confirm.textContent).not.toContain('Herdr).')
+
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Retire' }))
+
+    await waitFor(() =>
+      expect(calls()).toEqual([
+        { action: 'retireWorktree', input: { projectID: 'prj_vltra', directory: vltraPi } }
+      ])
+    )
+    expect(await screen.findByText('Retired pi/thing')).toBeTruthy()
+  })
 })
 
 describe('clean up', () => {
-  it("says what can go, then retires the ticked ones Vltra can, never Pi's", async () => {
+  it("counts every merged or closed worktree, then retires the ticked ones, Pi's too", async () => {
     const { calls } = renderProjects({ list: twoToRetire() })
 
     const box = await within(page('vltra')).findByRole('region', { name: 'Clean up' })
 
-    expect(box.textContent).toBe(
-      '3 merged or closed. Vltra can retire 2 of them; 1 was made by Pi (retire those in Herdr).Retire 2…'
-    )
+    expect(box.textContent).toBe('3 merged or closed.Retire 3…')
 
-    fireEvent.click(within(box).getByRole('button', { name: 'Retire 2…' }))
+    fireEvent.click(within(box).getByRole('button', { name: 'Retire 3…' }))
 
-    const dialog = await screen.findByRole('alertdialog', { name: 'Retire 2 worktrees' })
+    const dialog = await screen.findByRole('alertdialog', { name: 'Retire 3 worktrees' })
     const boxes = within(dialog).getAllByRole('checkbox')
 
-    expect(boxes.map(item => item.getAttribute('aria-label'))).toEqual(['feat/old', 'feat/done'])
+    expect(boxes.map(item => item.getAttribute('aria-label'))).toEqual([
+      'feat/old',
+      'feat/done',
+      'pi/thing'
+    ])
     expect(boxes.every(item => item instanceof HTMLInputElement && item.checked)).toBe(true)
+    expect(dialog.textContent).toContain('closed #3 · pi')
+    expect(dialog.textContent).not.toContain('Herdr')
 
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'feat/old' }))
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Retire 1' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retire 2' }))
 
     await waitFor(() =>
       expect(calls()).toEqual([
-        { action: 'retireWorktree', input: { projectID: 'prj_vltra', directory: vltraDone } }
+        { action: 'retireWorktree', input: { projectID: 'prj_vltra', directory: vltraDone } },
+        { action: 'retireWorktree', input: { projectID: 'prj_vltra', directory: vltraPi } }
       ])
     )
-    expect(await screen.findByText('Retired 1 worktree')).toBeTruthy()
+    expect(await screen.findByText('Retired 2 worktrees')).toBeTruthy()
+  })
+
+  it('says per worktree what worktree-manage refused', async () => {
+    renderProjects({
+      list: twoToRetire(),
+      refuse: new Map([[vltraPi, 'Checkout dirty or unavailable; checkout kept']])
+    })
+
+    const box = await within(page('vltra')).findByRole('region', { name: 'Clean up' })
+
+    fireEvent.click(within(box).getByRole('button', { name: 'Retire 3…' }))
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Retire 3' })
+    )
+
+    expect(
+      await screen.findByText(
+        'Retired 2 of 3; could not retire pi/thing (Checkout dirty or unavailable; checkout kept)'
+      )
+    ).toBeTruthy()
+  })
+
+  it('says how many stay and why: a detached checkout', async () => {
+    const list = twoToRetire()
+
+    renderProjects({
+      list: {
+        ...list,
+        entries: list.entries.map(entry =>
+          entry.kind === 'repo' && entry.name === 'vltra'
+            ? {
+                ...entry,
+                worktrees: entry.worktrees.map(item =>
+                  item.directory === vltraPi
+                    ? {
+                        directory: item.directory,
+                        owner: item.owner,
+                        pr: item.pr,
+                        sessions: item.sessions
+                      }
+                    : item
+                )
+              }
+            : entry
+        )
+      }
+    })
+
+    const box = await within(page('vltra')).findByRole('region', { name: 'Clean up' })
+
+    expect(box.textContent).toBe('3 merged or closed. 1 stays: 1 detached.Retire 2…')
   })
 
   it('has no box without merged or closed worktrees', async () => {

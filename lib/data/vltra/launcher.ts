@@ -21,6 +21,7 @@ import type {
 } from '@/lib/data/vltra/types'
 import { Repos } from '@/lib/services/repos/service'
 import type { CheckoutInfo } from '@/lib/services/repos/service'
+import { Worktrees } from '@/lib/services/worktrees/service'
 
 // The launcher (DESIGN.md "Launcher and worktrees"): the repositories on the host merged with
 // OpenCode's projects and the live rows, branch suggestions, opening a checkout, and retiring a
@@ -308,8 +309,9 @@ export const openCheckout = (input: OpenCheckoutInput) =>
   }).pipe(Effect.withSpan('launcher.open'))
 
 /**
- * Why a worktree cannot be retired from Vltra, if it cannot: only a linked worktree carrying the
- * dotfiles marker (OpenCode/Vltra-created) whose sessions are all idle (none working or blocked).
+ * Why a worktree cannot be retired from Vltra, if it cannot: only a linked worktree on a branch
+ * (dotfiles-marked or Pi-made) whose sessions are all idle (none working or blocked). Detached
+ * checkouts stay: `worktree-manage` refuses them too.
  */
 export const retireRefusal = (
   info: Option.Option<CheckoutInfo>,
@@ -319,9 +321,9 @@ export const retireRefusal = (
 
   if (!info.value.linked) return Option.some('The primary checkout cannot be retired')
 
-  if (info.value.owner !== 'dotfiles') {
+  if (info.value.branch === undefined) {
     return Option.some(
-      'Not a Vltra/OpenCode worktree (no dotfiles marker); retire it through Herdr'
+      'No branch checked out there (detached); Vltra retires worktrees on a branch'
     )
   }
 
@@ -337,10 +339,13 @@ export const retireRefusal = (
 }
 
 /**
- * Retire a dotfiles-owned worktree: OpenCode `worktree.remove({ force: false })`, which the plugin
- * turns into `worktree-manage` retirement (leases released, never forced, branch kept). Refused
- * unless `retireRefusal` allows it; OpenCode's own refusals (dirty checkout, ...) come back as
- * `OpenCodeRejectedError`. Its sessions then count as "folder deleted" (handled) at once.
+ * Retire a worktree `retireRefusal` allows, by who made it. Dotfiles-owned: OpenCode
+ * `worktree.remove({ force: false })`, which its plugin turns into `worktree-manage` retirement
+ * (OpenCode owns those, so it forgets them too); its refusals (dirty checkout, ...) come back as
+ * `OpenCodeRejectedError`. Pi-made (no marker; OpenCode's plugin refuses them): `worktree-manage
+ * --unmarked` directly (`Worktrees`), whose refusals come back as `WorktreeRetireError`. Either way
+ * leases are released, nothing is forced, the branch stays, and its sessions count as "folder
+ * deleted" (handled) at once.
  */
 export const retireWorktree = (input: RetireWorktreeInput) =>
   Effect.gen(function* () {
@@ -348,18 +353,24 @@ export const retireWorktree = (input: RetireWorktreeInput) =>
     const view = yield* Effect.flatMap(VltraStore, store => store.view)
     const refusal = retireRefusal(info, snapshotRows(view.snapshot))
 
-    if (Option.isSome(refusal)) {
-      return yield* new RetireRefusedError({ directory: input.directory, reason: refusal.value })
+    if (Option.isSome(refusal) || Option.isNone(info)) {
+      return yield* new RetireRefusedError({
+        directory: input.directory,
+        reason: Option.getOrElse(refusal, () => 'Not a git checkout')
+      })
     }
 
-    const directory = Option.match(info, {
-      onNone: () => input.directory,
-      onSome: value => value.directory
-    })
+    const { directory, primary, owner } = info.value
 
-    yield* withConnection(connection =>
-      connection.removeWorktree({ projectID: input.projectID, directory })
-    )
+    if (owner === 'dotfiles') {
+      yield* withConnection(connection =>
+        connection.removeWorktree({ projectID: input.projectID, directory })
+      )
+    } else {
+      yield* Effect.flatMap(Worktrees, worktrees =>
+        worktrees.retireUnmarked({ primary, directory })
+      )
+    }
 
     yield* folderGone(input.directory)
 

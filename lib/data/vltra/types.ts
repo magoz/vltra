@@ -510,8 +510,9 @@ export type SessionSummary = typeof SessionSummary.Type
 
 /**
  * Who manages a linked worktree: `dotfiles` when it carries the dotfiles `worktrees` plugin's
- * ownership marker for its current branch (created by OpenCode/Vltra, retirable from Vltra),
- * `other` for Pi/Herdr and plain `git worktree add` checkouts.
+ * ownership marker for its current branch (created by OpenCode/Vltra, retired through OpenCode),
+ * `other` for Pi/Herdr and plain `git worktree add` checkouts (on a branch, retired through
+ * `worktree-manage --unmarked`).
  */
 export const WorktreeOwner = Schema.Literals(['dotfiles', 'other'])
 

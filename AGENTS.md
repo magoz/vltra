@@ -63,6 +63,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Launches (worktree + session)    | `lib/data/vltra/launches.ts`, `lib/services/watcher/`             | Registry in store; Watcher runs them (backend), see below  |
 | Branch names / palette rows      | `lib/data/vltra/branch.ts`, `palette.ts`                          | `--` encoding, suggestion check, fallback, fuzzy           |
 | Repos on the host (git, gh)      | `lib/services/repos/`                                             | Roots scan, worktrees + marker owner, cached PR status     |
+| Retiring Pi worktrees            | `lib/services/worktrees/`                                         | `worktree-manage --unmarked` plan + retire; fake in tests  |
 | Subscription usage (header)      | `lib/services/usage/`, `lib/data/vltra/usage.ts`                  | Reads `usage`'s `/api/usage`; one pool per provider        |
 | Test doubles                     | `lib/**/testing/`                                                 | Fake OpenCode / Repos layers, throwaway `opencode serve`   |
 | Conventions                      | `patterns/`                                                       | Effect, TypeScript, testing, long-lived watcher, OpenCode  |
@@ -239,13 +240,15 @@ done` (`homePath`), `+ New session` (filled green: `useNewSession` in the primar
   Merged (merged or closed); the first with any opens (`defaultStage`), the chosen one kept per
   project for the page's life. Rows: branch, `pi` / `detached`, sessions (`1 needs you` green, `1
 working`, `1 snoozed`, else `N done`), the PR (`PrBadge plain`: `#7 open` linked, `#5 merged`,
-  `#3 closed` red, `no PR`, `· closes #98`), age, Retire for `retirable` ones (dotfiles-owned, not
-  in progress, nothing busy). **Clean up** (`project-cleanup.tsx`, only with merged or closed
-  worktrees): `50 merged or closed. Vltra can retire 14 of them; 36 were made by Pi (retire those
-in Herdr).`, `Retire 14…` (a dialog; the phone's full-width `Clean up…`, a sheet): the
-  candidates (`cleanupCandidates`: merged stage and retirable) as checkboxes, all ticked, five then
-  `N more`; `Retire N` retires the ticked ones one after another (`retireWorktree`), one toast for
-  all, then reloads the launcher's list. **Done**: `63 done · last 1h · show ›`, the handled
+  `#3 closed` red, `no PR`, `· closes #98`), age, Retire for `retirable` ones (on a branch,
+  dotfiles-owned or `pi`, not in progress, nothing busy; else `kept`: busy, detached, no OpenCode
+  project, not listed). **Clean up** (`project-cleanup.tsx`, only with merged or closed
+  worktrees): `51 merged or closed.`, then only when some cannot go `2 stay: 1 busy, 1 detached.`
+  (`keptText`), `Retire 49…` (a dialog; the phone's full-width `Clean up…`, a sheet): the
+  candidates (`cleanupCandidates`: merged stage and retirable, Vltra's and Pi's; Pi's marked
+  `· pi`) as checkboxes, all ticked, five then `N more`; `Retire N` retires the ticked ones one
+  after another (`retireWorktree`), one toast for all (each failure with its reason, e.g.
+  worktree-manage refusing a dirty checkout), then reloads the launcher's list. **Done**: `63 done · last 1h · show ›`, the handled
   sessions newest first with a title search (`matchesTitle`), 20 at a time, Reopen.
 - **Stats** (`?view=stats`, `stats-page.tsx`): charts of OpenCode's own data, no Vltra state.
   Range: presets `24h · 7d · 30d · 90d · All` (default 7d, no param; `[` / `]` step) or Custom
@@ -358,7 +361,16 @@ is:merged merged:A..B`, 100 a page, halves past the search's 1000 cap), is the u
   on the web.
 - **Retire** (`retire-worktree.tsx`, a project page's worktree rows): disabled with "N sessions
   there are working or blocked" while busy; a confirmation listing what happens; `retireWorktree`,
-  toast. PR states come from `gh pr list` with GitHub's closing references (`· closes #98`).
+  toast. `retireWorktree` (`launcher.ts`, guarded by `retireRefusal`: linked, on a branch, nothing
+  busy) goes by owner: dotfiles-owned through OpenCode `worktree.remove` (its plugin runs
+  `worktree-manage retire-checkout`); `pi` (no marker) through `Worktrees`
+  (`lib/services/worktrees/`): `worktree-manage plan-checkout --unmarked` then `retire-checkout
+--unmarked --expect-plan <token>` in the primary, argv only, `HERDR_*` dropped, 5 + 15 minute
+  bounds, its sanitized last stderr line as the reason (`WorktreeRetireError`, 409). That path
+  refuses dirty checkouts and anything Herdr still uses (workspace, pane, agent) and fails closed
+  when Herdr cannot answer; it never checks OpenCode sessions, which is `retireRefusal`'s job.
+  Detached checkouts are not retired (worktree-manage refuses them). Tests use
+  `makeFakeWorktrees`; the service's own tests a fake `worktree-manage` on `PATH`. PR states come from `gh pr list` with GitHub's closing references (`· closes #98`).
 - Rows order by `activeAt` (run times), never OpenCode's `time.updated`, which handled-marker
   writes bump.
 - The web says **Done** for handled: the outlined `✔ Done` button (`handled-button.tsx`, "Mark done

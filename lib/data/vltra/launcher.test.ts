@@ -25,6 +25,8 @@ import { Repos } from '@/lib/services/repos/service'
 import type { CheckoutInfo } from '@/lib/services/repos/service'
 import { makeFakeRepos } from '@/lib/services/repos/testing/fake-repos'
 import type { FakeRepos } from '@/lib/services/repos/testing/fake-repos'
+import { makeFakeWorktrees } from '@/lib/services/worktrees/testing/fake-worktrees'
+import type { FakeWorktrees } from '@/lib/services/worktrees/testing/fake-worktrees'
 
 const minute = 60_000
 
@@ -218,13 +220,21 @@ const worktreeInfo = (overrides: Partial<CheckoutInfo> = {}): Option.Option<Chec
   })
 
 describe('retireRefusal', () => {
-  it('allows only idle dotfiles-owned linked worktrees', () => {
+  it('allows idle linked worktrees on a branch, dotfiles-owned or Pi-made', () => {
     expect(retireRefusal(worktreeInfo({ directory: vltraPi }), rows)).toEqual(Option.none())
+    expect(retireRefusal(worktreeInfo({ directory: vltraPi, owner: 'other' }), rows)).toEqual(
+      Option.none()
+    )
     expect(retireRefusal(worktreeInfo(), rows)).toEqual(
       Option.some('2 sessions there are working or blocked')
     )
-    expect(retireRefusal(worktreeInfo({ directory: vltraPi, owner: 'other' }), rows)).toEqual(
-      Option.some('Not a Vltra/OpenCode worktree (no dotfiles marker); retire it through Herdr')
+    expect(retireRefusal(worktreeInfo({ owner: 'other' }), rows)).toEqual(
+      Option.some('2 sessions there are working or blocked')
+    )
+    expect(
+      retireRefusal(worktreeInfo({ directory: vltraPi, owner: 'other', branch: undefined }), rows)
+    ).toEqual(
+      Option.some('No branch checked out there (detached); Vltra retires worktrees on a branch')
     )
     expect(retireRefusal(worktreeInfo({ directory: vltra, linked: false }), rows)).toEqual(
       Option.some('The primary checkout cannot be retired')
@@ -233,12 +243,13 @@ describe('retireRefusal', () => {
   })
 })
 
-/** Fake OpenCode and repositories, and a store holding the watcher's view of `snapshot`. */
-const services = (fake: FakeOpenCode, fakeRepos: FakeRepos) =>
+/** Fake OpenCode, repositories and worktree retirement, and a store holding the watcher's view. */
+const services = (fake: FakeOpenCode, fakeRepos: FakeRepos, fakeWorktrees: FakeWorktrees) =>
   Effect.map(makeFakeDirectories(), directories =>
     Layer.mergeAll(
       fake.layer,
       fakeRepos.layer,
+      fakeWorktrees.layer,
       directories.layer,
       Layer.effect(
         VltraStore,
@@ -256,8 +267,9 @@ const services = (fake: FakeOpenCode, fakeRepos: FakeRepos) =>
 const setUp = Effect.gen(function* () {
   const fake = yield* makeFakeOpenCode(snapshot)
   const fakeRepos = yield* makeFakeRepos(checkouts, [subs])
+  const fakeWorktrees = yield* makeFakeWorktrees()
 
-  return { fake, fakeRepos, layer: yield* services(fake, fakeRepos) }
+  return { fake, fakeRepos, fakeWorktrees, layer: yield* services(fake, fakeRepos, fakeWorktrees) }
 })
 
 describe('loadLauncher', () => {
@@ -292,7 +304,7 @@ describe('loadLauncher', () => {
 
       const fake = yield* makeFakeOpenCode(snapshot)
       const fakeRepos = yield* makeFakeRepos([many])
-      const layer = yield* services(fake, fakeRepos)
+      const layer = yield* services(fake, fakeRepos, yield* makeFakeWorktrees())
 
       const known = yield* Effect.provide(
         Effect.gen(function* () {
@@ -404,9 +416,9 @@ describe('newSession', () => {
 })
 
 describe('retireWorktree', () => {
-  it.effect('removes an idle dotfiles worktree without force; its sessions become gone', () =>
+  it.effect('removes an idle dotfiles worktree through OpenCode, without force', () =>
     Effect.gen(function* () {
-      const { fake, fakeRepos, layer } = yield* setUp
+      const { fake, fakeRepos, fakeWorktrees, layer } = yield* setUp
 
       yield* fakeRepos.setRepos([retirable])
 
@@ -417,27 +429,72 @@ describe('retireWorktree', () => {
       expect((yield* fake.calls).filter(call => call.op === 'removeWorktree')).toEqual([
         { op: 'removeWorktree', projectID: 'prj_vltra', directory: vltraPi }
       ])
+      expect(yield* fakeWorktrees.retired).toEqual([])
     })
   )
 
-  it.effect('refuses busy or foreign worktrees before calling OpenCode', () =>
+  it.effect('retires an idle Pi worktree through worktree-manage, never OpenCode', () =>
     Effect.gen(function* () {
-      const { fake, layer } = yield* setUp
+      const { fake, fakeWorktrees, layer } = yield* setUp
+
+      yield* retireWorktree({ projectID: 'prj_vltra', directory: vltraPi }).pipe(
+        Effect.provide(layer)
+      )
+
+      expect(yield* fakeWorktrees.retired).toEqual([{ primary: vltra, directory: vltraPi }])
+      expect((yield* fake.calls).filter(call => call.op === 'removeWorktree')).toEqual([])
+    })
+  )
+
+  it.effect("passes worktree-manage's refusal through", () =>
+    Effect.gen(function* () {
+      const { fakeWorktrees, layer } = yield* setUp
+
+      yield* fakeWorktrees.setRefusal('Checkout dirty or unavailable; checkout kept')
+
+      const error = yield* retireWorktree({ projectID: 'prj_vltra', directory: vltraPi }).pipe(
+        Effect.provide(layer),
+        Effect.flip
+      )
+
+      expect(error._tag).toBe('WorktreeRetireError')
+      expect(error.message).toBe('Checkout dirty or unavailable; checkout kept')
+    })
+  )
+
+  it.effect('refuses busy, detached or primary checkouts before calling anything', () =>
+    Effect.gen(function* () {
+      const { fake, fakeRepos, fakeWorktrees, layer } = yield* setUp
 
       const busy = yield* retireWorktree({ projectID: 'prj_vltra', directory: vltraX }).pipe(
         Effect.provide(layer),
         Effect.flip
       )
 
-      const foreign = yield* retireWorktree({ projectID: 'prj_vltra', directory: vltraPi }).pipe(
+      const primary = yield* retireWorktree({ projectID: 'prj_vltra', directory: vltra }).pipe(
+        Effect.provide(layer),
+        Effect.flip
+      )
+
+      yield* fakeRepos.setRepos([
+        { ...vltraRepo, worktrees: [{ directory: vltraPi, owner: 'other' }] }
+      ])
+
+      const detached = yield* retireWorktree({ projectID: 'prj_vltra', directory: vltraPi }).pipe(
         Effect.provide(layer),
         Effect.flip
       )
 
       expect(busy._tag).toBe('RetireRefusedError')
       expect(busy).toMatchObject({ reason: '2 sessions there are working or blocked' })
-      expect(foreign._tag).toBe('RetireRefusedError')
+      expect(primary._tag).toBe('RetireRefusedError')
+      expect(primary).toMatchObject({ reason: 'The primary checkout cannot be retired' })
+      expect(detached._tag).toBe('RetireRefusedError')
+      expect(detached).toMatchObject({
+        reason: 'No branch checked out there (detached); Vltra retires worktrees on a branch'
+      })
       expect((yield* fake.calls).filter(call => call.op === 'removeWorktree')).toEqual([])
+      expect(yield* fakeWorktrees.retired).toEqual([])
     })
   )
 

@@ -24,6 +24,8 @@ import { findOpenCode, startOpenCodeServer } from '@/lib/services/opencode/testi
 import type { OpenCodeServer } from '@/lib/services/opencode/testing/opencode-server'
 import { makeRepos } from '@/lib/services/repos/live-layer'
 import { Repos } from '@/lib/services/repos/service'
+import type { Worktrees } from '@/lib/services/worktrees/service'
+import { makeFakeWorktrees } from '@/lib/services/worktrees/testing/fake-worktrees'
 
 // The launcher against a real, isolated, throwaway `opencode serve` (v2.2.6) with OpenCode's
 // DEFAULT git worktree strategy: the dotfiles plugin is not loaded there. Temp repositories only;
@@ -62,7 +64,8 @@ const makeRepo = (server: OpenCodeServer, name: string) => {
   return realpathSync(directory)
 }
 
-const vltraLayer = (server: OpenCodeServer) => {
+/** `worktrees` is always a fake: no test runs the host's `worktree-manage`. */
+const vltraLayer = (server: OpenCodeServer, worktrees: Layer.Layer<Worktrees>) => {
   const config = ConfigProvider.layer(
     ConfigProvider.fromEnv({
       env: { OPENCODE_URL: server.url, OPENCODE_PASSWORD: server.password }
@@ -82,6 +85,7 @@ const vltraLayer = (server: OpenCodeServer) => {
     Layer.provideMerge(OpenCodeLive),
     Layer.provideMerge(DirectoriesLive),
     Layer.provideMerge(repos),
+    Layer.provideMerge(worktrees),
     Layer.provideMerge(config)
   )
 }
@@ -117,6 +121,9 @@ describe.skipIf(!binary.available)('launcher against a real opencode serve', () 
         })
 
         const repo = makeRepo(server, 'alpha')
+        const fakeWorktrees = yield* makeFakeWorktrees()
+
+        yield* fakeWorktrees.setRefusal('Refused by the test')
 
         yield* Effect.gen(function* () {
           yield* eventually(
@@ -214,14 +221,21 @@ describe.skipIf(!binary.available)('launcher against a real opencode serve', () 
 
           expect(opened.sessionID).toBe(sessionID)
 
-          // The git strategy's checkout has no dotfiles marker: Vltra refuses to retire it.
+          // The git strategy's checkout has no dotfiles marker: Vltra never asks OpenCode to remove
+          // it. While its session runs Vltra refuses; once idle it goes to worktree-manage, a fake
+          // that refuses here.
           const refused = yield* retireWorktree({
             projectID: location.projectID,
             directory
           }).pipe(Effect.flip)
 
-          expect(refused._tag).toBe('RetireRefusedError')
+          expect(['RetireRefusedError', 'WorktreeRetireError']).toContain(refused._tag)
           expect(existsSync(directory)).toBe(true)
+          expect(
+            (yield* fakeWorktrees.retired).every(
+              checkout => checkout.directory === directory && checkout.primary === repo
+            )
+          ).toBe(true)
 
           // OpenCode's own refusal (400) comes through with its message.
           const rejected = yield* connection
@@ -243,7 +257,7 @@ describe.skipIf(!binary.available)('launcher against a real opencode serve', () 
 
           // The git strategy suffixes a colliding name instead of refusing; either is fine here.
           expect(['ready', 'failed']).toContain(second.status)
-        }).pipe(Effect.provide(vltraLayer(server)))
+        }).pipe(Effect.provide(vltraLayer(server, fakeWorktrees.layer)))
       }).pipe(Effect.scoped),
     120_000
   )
@@ -282,7 +296,7 @@ describe.skipIf(!binary.available)('launcher against a real opencode serve', () 
             source: 'fallback'
           })
           expect(Date.now() - started).toBeLessThan(6000)
-        }).pipe(Effect.provide(vltraLayer(server)))
+        }).pipe(Effect.provide(vltraLayer(server, (yield* makeFakeWorktrees()).layer)))
       }).pipe(Effect.scoped),
     120_000
   )

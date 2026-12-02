@@ -44,11 +44,24 @@ export type WorktreeLine = {
   /** Latest agent activity there, if any. */
   readonly activeAt: number | undefined
   /**
-   * Vltra can retire it: marker-owned (`retireRefusal`) and nothing going on there (not in
-   * progress, nothing busy), so a snoozed session's worktree stays until it is handled.
+   * Vltra can retire it: on a branch (dotfiles-owned or Pi-made, `retireRefusal`) and nothing going
+   * on there (not in progress, nothing busy), so a snoozed session's worktree stays until it is
+   * handled.
    */
   readonly retirable: boolean
+  /** Why Vltra cannot retire it, beyond being in progress; none when it can. */
+  readonly kept: KeptReason | undefined
 }
+
+/**
+ * Why Vltra keeps a worktree: a subagent still busy there, no branch (detached; `worktree-manage`
+ * refuses those), no OpenCode project to name (Retire needs one), or the launcher does not list it.
+ * What only `worktree-manage` can tell (uncommitted changes, a Herdr pane there) shows when
+ * retiring, per worktree.
+ */
+export const keptReasons = ['busy', 'detached', 'no-project', 'unlisted'] as const
+
+export type KeptReason = (typeof keptReasons)[number]
 
 /** What a project holds, for its list row and page. */
 export type ProjectCounts = {
@@ -61,10 +74,10 @@ export type ProjectCounts = {
   readonly openPrs: number
   /** Worktrees by stage (the chips' counts). */
   readonly stages: Readonly<Record<WorktreeStage, number>>
-  /** Merged or closed worktrees Vltra can retire. */
+  /** Merged or closed worktrees Vltra can retire (dotfiles-owned and Pi-made alike). */
   readonly toRetire: number
-  /** Merged or closed worktrees Pi/Herdr made (retired there). */
-  readonly byPi: number
+  /** Merged or closed worktrees Vltra cannot retire, by why. */
+  readonly kept: Readonly<Record<KeptReason, number>>
 }
 
 export type ProjectSummary = {
@@ -146,6 +159,7 @@ const line = (
   const there = rows.filter(item => isWithin(item.row.directory, directory))
   const sessions = tally(there, now)
   const stage = stageOf(sessions, worktree)
+  const kept = keptBy(directory, worktree, there, retirer)
 
   return {
     directory,
@@ -154,15 +168,29 @@ const line = (
     stage,
     ...sessions,
     activeAt: maxOf([worktree?.activeAt, ...there.map(item => item.row.activeAt)]),
-    retirable:
-      retirer !== undefined &&
-      worktree?.owner === 'dotfiles' &&
-      stage !== 'progress' &&
-      busySessions(
-        there.map(item => item.row),
-        directory
-      ).length === 0
+    retirable: stage !== 'progress' && kept === undefined,
+    kept
   }
+}
+
+const keptBy = (
+  directory: string,
+  worktree: LauncherWorktree | undefined,
+  there: ReadonlyArray<BoardRow>,
+  retirer: string | undefined
+): KeptReason | undefined => {
+  if (retirer === undefined) return 'no-project'
+
+  if (worktree === undefined) return 'unlisted'
+
+  if (worktree.branch === undefined) return 'detached'
+
+  const busy = busySessions(
+    there.map(item => item.row),
+    directory
+  )
+
+  return busy.length > 0 ? 'busy' : undefined
 }
 
 /**
@@ -221,9 +249,12 @@ const countsOf = (
       merged: merged.length
     },
     toRetire: merged.filter(worktree => worktree.retirable).length,
-    byPi: merged.filter(
-      worktree => worktree.worktree?.owner === 'other' && worktree.worktree.branch !== undefined
-    ).length
+    kept: {
+      busy: merged.filter(worktree => worktree.kept === 'busy').length,
+      detached: merged.filter(worktree => worktree.kept === 'detached').length,
+      'no-project': merged.filter(worktree => worktree.kept === 'no-project').length,
+      unlisted: merged.filter(worktree => worktree.kept === 'unlisted').length
+    }
   }
 }
 
@@ -402,9 +433,33 @@ export const stageLines = (
   stage: WorktreeStage
 ): ReadonlyArray<WorktreeLine> => summary.worktrees.filter(worktree => worktree.stage === stage)
 
-/** What Clean up retires: merged or closed worktrees Vltra can retire (never busy ones). */
+/**
+ * What Clean up retires: merged or closed worktrees Vltra can retire, dotfiles-owned and Pi-made
+ * alike (never busy ones).
+ */
 export const cleanupCandidates = (summary: ProjectSummary): ReadonlyArray<WorktreeLine> =>
   stageLines(summary, 'merged').filter(worktree => worktree.retirable)
+
+const keptWords: Readonly<Record<KeptReason, string>> = {
+  busy: 'busy',
+  detached: 'detached',
+  'no-project': 'not in OpenCode',
+  unlisted: 'not listed'
+}
+
+/**
+ * Clean up's note on the merged or closed worktrees Vltra cannot retire, only when any:
+ * ` 3 stay: 1 busy, 2 detached.`
+ */
+export const keptText = (counts: ProjectCounts): string => {
+  const parts = keptReasons.flatMap(reason =>
+    counts.kept[reason] === 0 ? [] : [`${counts.kept[reason]} ${keptWords[reason]}`]
+  )
+
+  const total = keptReasons.reduce((sum, reason) => sum + counts.kept[reason], 0)
+
+  return total === 0 ? '' : ` ${total} ${total === 1 ? 'stays' : 'stay'}: ${parts.join(', ')}.`
+}
 
 /**
  * Where a session runs, as the page's rows say it: its worktree's branch (else its label), the

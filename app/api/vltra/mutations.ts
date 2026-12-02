@@ -52,6 +52,7 @@ export const failureStatus = (error: VltraActionError): number =>
       SessionNotFinishedError: () => 409,
       LaunchInProgressError: () => 409,
       RetireRefusedError: () => 409,
+      WorktreeRetireError: () => 409,
       ProjectBusyError: () => 409,
       OpenCodeRejectedError: () => 409,
       OpenCodeRequestError: () => 502,

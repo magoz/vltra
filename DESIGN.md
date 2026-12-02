@@ -253,11 +253,14 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
     compact rows (marker, title, age, `worktree · state`); a click opens the chat beside the page
     (phone: full screen). **Worktrees** behind four chips with counts: In progress (a session there
     not done), In review (open PR), Idle, Merged (merged or closed); the first with any opens, so
-    o-o shows 4 lines, not 88. Rows: branch, `pi`, sessions, PR, age, Retire where Vltra can.
-    **Clean up** (only with merged or closed worktrees): `50 merged or closed. Vltra can retire 14
-    of them; 36 were made by Pi (retire those in Herdr).` and one button: a confirmation (a
-    dialog; on the phone a bottom sheet) listing what Vltra can retire, all ticked, busy ones
-    never listed; `Retire N` retires the ticked ones and one toast says how it went. **Done**:
+    o-o shows 4 lines, not 88. Rows: branch, `pi`, sessions, PR, age, Retire where Vltra can
+    (Vltra's and Pi's worktrees alike).
+    **Clean up** (only with merged or closed worktrees): `51 merged or closed.` (then, only when
+    some cannot go, how many and why: `2 stay: 1 busy, 1 detached.`) and one button, `Retire
+    49…`: a confirmation (a dialog; on the phone a bottom sheet) listing what Vltra can retire,
+    Pi's marked `pi`, all ticked, busy ones never listed; `Retire N` retires the ticked ones and
+    one toast says how it went, with each failure's reason (a checkout with uncommitted changes is
+    refused and kept). **Done**:
     `63 done · last 1h · show ›`, the done sessions newest first with a search, Reopen on each.
   - **Delete** (the `⋯`) removes all of a project's sessions in OpenCode for good (OpenCode has no
     project delete), to clear out old projects: disabled while any session there is working or
@@ -395,12 +398,16 @@ OpenCode.
   `pi`, made by other tools), sessions and states. A root that is a plain folder (no git, no repos
   in it, e.g. a scratch folder) is listed too, marked `folder`: New session only
   (its sessions land in OpenCode's global project, "Other").
-- **Retire**: on a project page's worktree rows, only for marker-owned worktrees with nothing
-  going on there (the server refuses while any session there is working or blocked); confirms,
-  then OpenCode `worktree.remove({ force: false })` → `worktree-manage` retirement (database
-  leases released, never forced, branch kept). Sessions there become "folder deleted" (handled).
-  **Clean up** retires a project's merged and closed ones in one go, one after another, from a
-  list of checkboxes (all ticked); Pi's are counted, to retire in Herdr.
+- **Retire**: on a project page's worktree rows, for worktrees on a branch with nothing going on
+  there (the server refuses while any session there is working or blocked; detached checkouts
+  stay); confirms, then by who made it: marker-owned ones through OpenCode
+  `worktree.remove({ force: false })` → `worktree-manage` retirement; Pi's (no marker, their Herdr
+  workspace long closed) through `worktree-manage --unmarked`, which Vltra runs itself (plan, then
+  retire with the plan's token) and which also refuses while Herdr has a workspace, pane or agent
+  there, or cannot be asked. Either way database leases are released, nothing is forced (a
+  checkout with uncommitted changes is refused), the branch is kept. Sessions there become
+  "folder deleted" (handled). **Clean up** retires a project's merged and closed ones, Vltra's
+  and Pi's, in one go, one after another, from a list of checkboxes (all ticked).
 - **PR status**: Vltra looks up each worktree branch's PR with `gh` on the host (cached); the
   launcher marks `merged · retire` / `closed · retire`, Projects files them under Merged. Automatic cleanup on merge/close is a later switch.
 

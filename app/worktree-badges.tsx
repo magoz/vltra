@@ -23,7 +23,7 @@ export function OwnerBadge({
       detached
     </span>
   ) : (
-    <span className="text-muted-foreground" title="Pi/Herdr worktree (retire it through Herdr)">
+    <span className="text-muted-foreground" title="Pi/Herdr worktree (no dotfiles marker)">
       pi
     </span>
   )
