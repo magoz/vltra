@@ -543,7 +543,7 @@ branch kept: 3 commits only on this machine`). Then its test databases go
   whose `Labels` joins values with commas; then `docker rm --force --volumes <ids>`, `docker
 volume rm <names>`, volumes untried when containers stay; argv only, 15 s / 60 s bounds, ids
   and names checked). Best effort, never failing the retirement: `TestDatabases` is `removed`
-  (`test database and volume removed`), `kept` (rm failed; counts what stayed) or `unchecked`
+  (`test database and volume removed`), `kept` (an rm failed or timed out; counts its batch) or `unchecked`
   (`test databases not checked: Docker unreachable`), `count` the containers and `volumes` the
   volumes (absent with none); absent with none, or without a `docker` binary. Clean
   up adds them up (`removed 4 test databases and 1 volume`, each reason once). Box's `test-containers-gc` timer (box

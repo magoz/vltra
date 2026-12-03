@@ -37,7 +37,11 @@ export const checkoutLabelledExactly = <A extends { readonly value: string }>(
   labelled: ReadonlyArray<A>,
   places: ReadonlyArray<string>
 ): ReadonlyArray<A> =>
-  labelled.filter(item => path.isAbsolute(item.value) && places.includes(path.resolve(item.value)))
+  labelled.filter(
+    item =>
+      path.isAbsolute(item.value) &&
+      places.some(place => path.resolve(place) === path.resolve(item.value))
+  )
 
 /** What a removal was about: containers, and named volumes only when there were any. */
 type Counts = { readonly count: number; readonly volumes?: number }
@@ -48,18 +52,19 @@ const countsOf = (containers: number, volumes: number): Counts =>
 const unchecked = (reason: string): Option.Option<TestDatabases> =>
   Option.some({ outcome: 'unchecked', reason })
 
-/** Why a removal failed, if Docker could not remove it. */
+/** Why a removal failed (Docker refused it, or stopped answering while removing), if it did. */
 const removeFailure = (removal: Effect.Effect<void, DockerRemoveError | DockerUnavailableError>) =>
   removal.pipe(
     Effect.as(Option.none<string>()),
-    Effect.catchTag('DockerRemoveError', error => Effect.succeed(Option.some(error.message)))
+    Effect.catch(error => Effect.succeed(Option.some(error.message)))
   )
 
 /**
  * Removes the test databases of the checkout at `places` (its canonical path and the one it was
  * asked by): its containers, then its named volumes (a volume goes once no container uses it;
- * when the containers stay, the volumes are not tried). What happened (`kept` counts what stayed),
- * or none when there were none (or no Docker on this host). Never fails.
+ * when the containers stay, the volumes are not tried). What happened (`kept` counts the batch
+ * that failed: Docker may have removed some of it), or none when there were none (or no Docker on
+ * this host). Never fails.
  */
 export const removeTestDatabases = (
   places: ReadonlyArray<string>

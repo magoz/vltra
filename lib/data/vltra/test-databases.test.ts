@@ -38,4 +38,12 @@ describe('checkoutLabelledExactly', () => {
       '/r/o-o-x/'
     ])
   })
+
+  it('takes the checkout as asked too, however it was spelled', () => {
+    const labelled = ['/alias/o-o-x', '/real/o-o-x'].map(container)
+
+    expect(
+      checkoutLabelledExactly(labelled, ['/real/o-o-x', '/alias/o-o-x/']).map(item => item.name)
+    ).toEqual(['/alias/o-o-x', '/real/o-o-x'])
+  })
 })

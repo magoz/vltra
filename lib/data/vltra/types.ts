@@ -676,7 +676,7 @@ export type BranchOutcome = typeof BranchOutcome.Type
 /**
  * What happened to a retired checkout's test databases (Docker containers labelled with its path:
  * `dev.checkout`, o-o / yolk-sdk `test:pg`'s own labels) and named volumes (`dev.checkout`):
- * `removed`, `kept` when Docker could not remove some (counting what stayed), `unchecked` when
+ * `removed`, `kept` when Docker could not remove some (counting the batch that failed), `unchecked` when
  * Docker could not be asked (so there may be none). `count` is the containers; `volumes` the named
  * volumes, absent with none.
  */
