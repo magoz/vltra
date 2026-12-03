@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkoutLabelled } from '@/lib/data/vltra/test-databases'
+import { checkoutLabelled, checkoutLabelledExactly } from '@/lib/data/vltra/test-databases'
 
 const container = (value: string) => ({ id: 'a'.repeat(64), name: value, value })
 
@@ -23,6 +23,19 @@ describe('checkoutLabelled', () => {
     ])
     expect(checkoutLabelled(containers, ['/elsewhere', '/r/o-o']).map(item => item.name)).toEqual([
       '/r/o-o'
+    ])
+  })
+})
+
+describe('checkoutLabelledExactly', () => {
+  it('takes only the checkout itself, never a checkout nested in it', () => {
+    const labelled = ['/r/o-o-x', '/r/o-o-x/', '/r/o-o-x/nested', '/r/o-o-x-2', 'o-o-x'].map(
+      container
+    )
+
+    expect(checkoutLabelledExactly(labelled, ['/r/o-o-x']).map(item => item.name)).toEqual([
+      '/r/o-o-x',
+      '/r/o-o-x/'
     ])
   })
 })

@@ -154,8 +154,8 @@ export function RetireWorktree({
                   : `The branch ${worktree.branch} is deleted if GitHub has its commits (an origin branch or a PR), checked again now; otherwise it is kept.`}
               </li>
               <li>
-                Its test databases (Docker containers and named volumes labelled for this checkout:
-                dev.checkout, o-o and yolk-sdk test:pg) are removed.
+                Its Docker containers and named volumes are removed: those labelled dev.checkout for
+                this checkout (its dev and test databases), and o-o and yolk-sdk test:pg containers.
               </li>
               <li>Refused if the checkout has uncommitted or untracked changes.</li>
               <li>

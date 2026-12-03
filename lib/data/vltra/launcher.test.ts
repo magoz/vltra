@@ -706,18 +706,23 @@ describe('retireWorktree', () => {
     })
   )
 
-  it.effect('removes what is labelled dev.checkout for it: containers, then named volumes', () =>
+  it.effect('removes what is labelled dev.checkout exactly for it: containers, then volumes', () =>
     Effect.gen(function* () {
       const { fakeDocker, layer } = yield* setUp
 
+      // Its own (dev.checkout, test:pg, both), the primary's, and a nested checkout's, which a
+      // dev.checkout label names as another checkout.
       yield* fakeDocker.setContainers([
         container('a', { 'dev.checkout': vltraPi, 'dev.role': 'dev-db' }),
         container('b', { 'dev.checkout': vltra }),
-        container('c', { 'o-o.test-pg': vltraPi })
+        container('c', { 'o-o.test-pg': vltraPi }),
+        container('d', { 'dev.checkout': `${vltraPi}/nested` }),
+        container('e', { 'o-o.test-pg': vltraPi, 'dev.checkout': vltraPi })
       ])
       yield* fakeDocker.setVolumes([
         { name: 'neo-dev-pg-a', labels: { 'dev.checkout': vltraPi } },
         { name: 'neo-dev-pg-b', labels: { 'dev.checkout': vltra } },
+        { name: 'neo-dev-pg-d', labels: { 'dev.checkout': `${vltraPi}/nested` } },
         { name: 'unlabelled', labels: {} }
       ])
 
@@ -727,20 +732,24 @@ describe('retireWorktree', () => {
         keepBranch: true
       }).pipe(Effect.provide(layer))
 
-      expect(retired).toEqual({ testDatabases: { outcome: 'removed', count: 2, volumes: 1 } })
+      expect(retired).toEqual({ testDatabases: { outcome: 'removed', count: 3, volumes: 1 } })
       expect(yield* fakeDocker.removals).toEqual([
-        ['c'.repeat(64), 'a'.repeat(64)],
+        ['c'.repeat(64), 'e'.repeat(64), 'a'.repeat(64)],
         ['volume neo-dev-pg-a']
       ])
-      expect((yield* fakeDocker.containers).map(item => item.name)).toEqual(['test-pg-b'])
+      expect((yield* fakeDocker.containers).map(item => item.name)).toEqual([
+        'test-pg-b',
+        'test-pg-d'
+      ])
       expect((yield* fakeDocker.volumes).map(item => item.name)).toEqual([
         'neo-dev-pg-b',
+        'neo-dev-pg-d',
         'unlabelled'
       ])
     })
   )
 
-  it.effect('removes a volume left without its container, and says when it could not', () =>
+  it.effect('says only what stayed: volumes untried after its containers stay', () =>
     Effect.gen(function* () {
       const { fakeDocker, layer } = yield* setUp
 
@@ -750,8 +759,22 @@ describe('retireWorktree', () => {
         keepBranch: true
       }).pipe(Effect.provide(layer))
 
+      yield* fakeDocker.setContainers([container('a', { 'dev.checkout': vltraPi })])
       yield* fakeDocker.setVolumes([{ name: 'neo-dev-pg-a', labels: { 'dev.checkout': vltraPi } }])
       yield* fakeDocker.setRemoveFailure(true)
+
+      expect(yield* retire).toEqual({
+        testDatabases: {
+          outcome: 'kept',
+          count: 1,
+          volumes: 1,
+          reason: 'Docker could not remove it'
+        }
+      })
+      expect(yield* fakeDocker.removals).toEqual([['a'.repeat(64)]])
+
+      yield* fakeDocker.setRemoveFailure(false)
+      yield* fakeDocker.setVolumeRemoveFailure(true)
 
       expect(yield* retire).toEqual({
         testDatabases: {
@@ -761,11 +784,12 @@ describe('retireWorktree', () => {
           reason: 'Docker could not remove it'
         }
       })
+      expect(yield* fakeDocker.containers).toEqual([])
 
-      yield* fakeDocker.setRemoveFailure(false)
+      yield* fakeDocker.setVolumeRemoveFailure(false)
 
       expect(yield* retire).toEqual({ testDatabases: { outcome: 'removed', count: 0, volumes: 1 } })
-      expect(yield* fakeDocker.removals).toEqual([['volume neo-dev-pg-a'], ['volume neo-dev-pg-a']])
+      expect(yield* fakeDocker.volumes).toEqual([])
     })
   )
 

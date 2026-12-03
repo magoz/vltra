@@ -479,10 +479,10 @@ OpenCode.
   checkout with uncommitted changes is refused). Then its branch is deleted when GitHub has its
   commits, else kept and the toast says why ("branch kept: 3 commits only on this machine").
   Then its test databases are removed: the Docker containers and named volumes projects keep per
-  checkout, labelled with the checkout's path (or a folder in it): the generic `dev.checkout`
-  (containers and volumes; what `provision retire` removes, so this is its backstop) and o-o's and
-  yolk-sdk's `pnpm test:pg` containers (`o-o.test-pg` / `yolk.test-pg`, until they move to
-  `dev.checkout`), which nothing removed once the worktree was gone. Best effort: Docker
+  checkout, labelled with the checkout's path: the generic `dev.checkout` (containers and volumes,
+  exactly the checkout, as `provision retire` removes them, so this is its backstop) and o-o's and
+  yolk-sdk's `pnpm test:pg` containers (`o-o.test-pg` / `yolk.test-pg`, the checkout or a folder
+  in it, until they move to `dev.checkout`), which nothing removed once the worktree was gone. Best effort: Docker
   unreachable or a removal failing never fails the retirement, the toast says so ("test database
   and volume removed", "test databases not checked: Docker unreachable"); Clean up's toast adds
   them up.

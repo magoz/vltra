@@ -531,18 +531,21 @@ branch kept: 3 commits only on this machine`). Then its test databases go
   (`removeTestDatabases` in `test-databases.ts`): projects keep Docker containers (and named
   volumes) per checkout, labelled with its path: the generic `dev.checkout` (`checkoutLabel`;
   Geoplan Neo, containers and volumes) or o-o's and yolk-sdk's `pnpm test:pg` labels
-  `o-o.test-pg` / `yolk.test-pg` (`testDatabaseLabels`, containers, until `test:pg down`; drop them
-  once both label `dev.checkout`), so retired worktrees leaked them. `worktree-manage` will run
-  `provision retire` (which removes `dev.checkout`'s, exact path) on both retire paths; this stays
-  the backstop. Containers whose label is the checkout's path (canonical or as asked, or a folder
-  inside it) are removed, then `dev.checkout` named volumes the same way (`Docker`,
-  `lib/services/docker/`: `docker ps --all --filter label=<key>` / `docker volume ls --filter
-label=<key>` with a JSON-per-line template, not `--format json`, whose `Labels` joins values
-  with commas; then `docker rm --force --volumes <ids>`, `docker volume rm <names>`; argv only,
-  15 s / 60 s bounds, ids and names checked). Best effort, never failing the retirement:
-  `TestDatabases` is `removed` (`test database and volume removed`), `kept` (rm failed) or
-  `unchecked` (`test databases not checked: Docker unreachable`), `count` the containers and
-  `volumes` the volumes (absent with none); absent with none, or without a `docker` binary. Clean
+  `o-o.test-pg` / `yolk.test-pg` (`testDatabaseLabels`, containers, until `test:pg down`), so
+  retired worktrees leaked them. Both retire paths go through `worktree-manage`; once it runs
+  `provision retire` (which removes `dev.checkout`'s, exact path), this is only a backstop: drop
+  the `test:pg` labels once o-o and yolk-sdk label `dev.checkout`, and `removeTestDatabases`
+  itself once both have happened. `test:pg` containers whose label is the checkout's path
+  (canonical or as asked) or a folder inside it are removed, and `dev.checkout` containers then
+  named volumes whose label is exactly the checkout's path (a folder inside it is a nested
+  checkout's) (`Docker`, `lib/services/docker/`: `docker ps --all --filter label=<key>` /
+  `docker volume ls --filter label=<key>` with a JSON-per-line template, not `--format json`,
+  whose `Labels` joins values with commas; then `docker rm --force --volumes <ids>`, `docker
+volume rm <names>`, volumes untried when containers stay; argv only, 15 s / 60 s bounds, ids
+  and names checked). Best effort, never failing the retirement: `TestDatabases` is `removed`
+  (`test database and volume removed`), `kept` (rm failed; counts what stayed) or `unchecked`
+  (`test databases not checked: Docker unreachable`), `count` the containers and `volumes` the
+  volumes (absent with none); absent with none, or without a `docker` binary. Clean
   up adds them up (`removed 4 test databases and 1 volume`, each reason once). Box's `test-containers-gc` timer (box
   repo) collects what is left. Tests: `makeFakeDocker`; the service's own a fake `docker` on
   `PATH`. The result is `RetiredWorktree`.

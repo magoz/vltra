@@ -26,6 +26,8 @@ export type FakeDocker = {
   ) => Effect.Effect<void>
   /** Every removal fails from now on, removing nothing (false: they succeed again). */
   readonly setRemoveFailure: (failing: boolean) => Effect.Effect<void>
+  /** Only volume removals fail from now on (a volume still in use; false: they succeed again). */
+  readonly setVolumeRemoveFailure: (failing: boolean) => Effect.Effect<void>
   /** The containers still there. */
   readonly containers: Effect.Effect<ReadonlyArray<FakeContainer>>
   /** The named volumes still there. */
@@ -42,6 +44,7 @@ export const makeFakeDocker = (initial: ReadonlyArray<FakeContainer> = []) =>
     const removals = yield* Ref.make<ReadonlyArray<ReadonlyArray<string>>>([])
     const unavailable = yield* Ref.make(Option.none<DockerUnavailableError['reason']>())
     const removeFailure = yield* Ref.make(false)
+    const volumeRemoveFailure = yield* Ref.make(false)
 
     const reachable = Effect.flatMap(Ref.get(unavailable), reason =>
       Option.isSome(reason)
@@ -49,13 +52,13 @@ export const makeFakeDocker = (initial: ReadonlyArray<FakeContainer> = []) =>
         : Effect.void
     )
 
-    /** Records the removal; fails when Docker is unreachable or removals fail. */
-    const removal = (asked: ReadonlyArray<string>) =>
+    /** Records the removal; fails when Docker is unreachable or such removals fail. */
+    const removal = (asked: ReadonlyArray<string>, failing: Ref.Ref<boolean>) =>
       Effect.gen(function* () {
         yield* Ref.update(removals, list => [...list, asked])
         yield* reachable
 
-        if (yield* Ref.get(removeFailure)) {
+        if ((yield* Ref.get(removeFailure)) || (yield* Ref.get(failing))) {
           return yield* new DockerRemoveError({ message: 'Docker could not remove it' })
         }
       })
@@ -73,7 +76,7 @@ export const makeFakeDocker = (initial: ReadonlyArray<FakeContainer> = []) =>
         }),
       remove: ids =>
         Effect.gen(function* () {
-          yield* removal(ids)
+          yield* removal(ids, removeFailure)
           yield* Ref.update(containers, list => list.filter(item => !ids.includes(item.id)))
         }),
       labelledVolumes: label =>
@@ -88,7 +91,10 @@ export const makeFakeDocker = (initial: ReadonlyArray<FakeContainer> = []) =>
         }),
       removeVolumes: names =>
         Effect.gen(function* () {
-          yield* removal(names.map(name => `volume ${name}`))
+          yield* removal(
+            names.map(name => `volume ${name}`),
+            volumeRemoveFailure
+          )
           yield* Ref.update(volumes, list => list.filter(item => !names.includes(item.name)))
         })
     })
@@ -99,6 +105,7 @@ export const makeFakeDocker = (initial: ReadonlyArray<FakeContainer> = []) =>
       setVolumes: list => Ref.set(volumes, list),
       setUnavailable: reason => Ref.set(unavailable, Option.fromNullishOr(reason)),
       setRemoveFailure: failing => Ref.set(removeFailure, failing),
+      setVolumeRemoveFailure: failing => Ref.set(volumeRemoveFailure, failing),
       containers: Ref.get(containers),
       volumes: Ref.get(volumes),
       removals: Ref.get(removals)

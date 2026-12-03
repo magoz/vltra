@@ -457,7 +457,7 @@ describe('worktrees', () => {
 
       const confirm = await screen.findByRole('alertdialog')
 
-      expect(confirm.textContent).toContain('Its test databases')
+      expect(confirm.textContent).toContain('Its Docker containers and named volumes are removed')
       fireEvent.click(within(confirm).getByRole('button', { name: 'Retire' }))
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     }
