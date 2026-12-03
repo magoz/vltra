@@ -7,7 +7,7 @@ import { DeleteProjectDialog, deleteBlocker } from '@/app/delete-project'
 import { useNewSession } from '@/app/launcher-actions'
 import { useLauncher } from '@/app/launcher-context'
 import { LocalBranchesBox } from '@/app/local-branches'
-import { CleanupBox } from '@/app/project-cleanup'
+import { CleanupBox, RetireAll } from '@/app/project-cleanup'
 import { RetireWorktree } from '@/app/retire-worktree'
 import { ProjectRow } from '@/app/session-row'
 import { labelClass } from '@/app/meter-cells'
@@ -513,13 +513,14 @@ function WorktreesSection({
           ))}
         </ul>
       )}
+      <RetireAll project={project} stage={stage} phone={phone} />
     </section>
   )
 }
 
 /**
- * Done: `63 done · last 1h · show ›`; open, a search over the titles and the sessions newest
- * first, `donePage` at a time, each with Reopen.
+ * Done: `63 done · last 1h`, open at first (`hide` folds it): a search over the titles and the
+ * sessions newest first, `donePage` at a time, each with Reopen.
  */
 function DoneSection({
   project,
@@ -529,7 +530,8 @@ function DoneSection({
   readonly phone: boolean
 }) {
   const { now } = useVltra()
-  const [open, setOpen] = useState(false)
+  // Open from the start: the done sessions are what this page is often opened for.
+  const [open, setOpen] = useState(true)
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(donePage)
   const all = useMemo(() => doneRows(project), [project])

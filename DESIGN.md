@@ -325,7 +325,9 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
     branch), subject and age, all ticked, the warning "Their commits exist nowhere else; Git drops
     them for good after about two weeks." and `Delete N` in red. Deleted outright, never pushed.
     **Done**:
-    `63 done · last 1h · show ›`, the done sessions newest first with a search, Reopen on each.
+    `63 done · last 1h`, open at first, the done sessions newest first with a search, Reopen on each.
+    Under the Idle or In review rows, with two or more Vltra can retire there, `Retire all N…`: the same
+    ticked confirmation as Clean up (branches go only if GitHub has their commits).
   - **Delete** (the `⋯`) removes all of a project's sessions in OpenCode for good (OpenCode has no
     project delete), to clear out old projects: disabled while any session there is working or
     blocked, behind a confirmation with the count; files and branches stay.

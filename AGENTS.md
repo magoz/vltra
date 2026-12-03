@@ -387,7 +387,11 @@ branches.`, `Clean up 89…` (`Retire N…` with worktrees only), a second check
   `localBranches`): `25 branches only on this machine.` and `Delete 25…` (phone: `Delete…`, a
   sheet): each branch ticked with its unique commit count, subject and age, the warning
   `lossWarning`, `Delete N` filled red (`destructiveButton`); it sends each tip
-  (`deleteBranches` kind `local`). Both lists use `check-list.tsx` (`CheckList`). **Done**: `63 done · last 1h · show ›`, the handled
+  (`deleteBranches` kind `local`). Both lists use `check-list.tsx` (`CheckList`). **Retire all**
+  (`RetireAll` in `project-cleanup.tsx`, under the Idle or In review rows when two or more there
+  are retirable; merged ones are Clean up's): `Retire all 5…`, the same confirmation
+  (`CleanupBody` with that stage's worktrees, no old branches; `Retire 5 idle worktrees`, each
+  `no PR` / `open #7`, `· pi`), branches deleted after only when GitHub has them. **Done**: `63 done · last 1h`, open at first (`hide` folds it), the handled
   sessions newest first with a title search (`matchesTitle`), 20 at a time, Reopen.
 - **Stats** (`?view=stats`, `stats-page.tsx`): charts of OpenCode's own data, no Vltra state.
   Range: presets `24h · 7d · 30d · 90d · All` (default 7d, no param; `[` / `]` step) or Custom

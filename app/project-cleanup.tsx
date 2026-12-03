@@ -30,9 +30,10 @@ import {
   cleanupHeadline,
   cleanupVerb,
   keptText,
-  oldBranches
+  oldBranches,
+  stageLines
 } from '@/lib/data/vltra/projects-view'
-import type { ProjectSummary, WorktreeLine } from '@/lib/data/vltra/projects-view'
+import type { ProjectSummary, WorktreeLine, WorktreeStage } from '@/lib/data/vltra/projects-view'
 import type { BranchOutcome, LeftoverBranch, TestDatabases } from '@/lib/data/vltra/types'
 import { cn } from '@/lib/utils'
 
@@ -43,16 +44,20 @@ import { cn } from '@/lib/utils'
 // show. What only worktree-manage knows (uncommitted changes, a Herdr pane there) and what the
 // server finds on GitHub now come back per worktree and branch in the toast.
 
-/** `merged #612` or `closed #540` (red), then `· pi` for a Pi-made one. */
+/** `merged #612`, `closed #540` (red), `open #7` or `no PR`, then `· pi` for a Pi-made one. */
 function MergedLine({ line }: { readonly line: WorktreeLine }) {
   const pr = line.worktree?.pr
-  const state = pr?.state === 'closed' ? 'closed' : 'merged'
   const byPi = line.worktree?.owner === 'other'
+
+  const state =
+    pr?.state === 'closed' || pr?.state === 'merged' || pr?.state === 'open' ? pr.state : 'no PR'
+
+  const number = pr !== undefined && 'number' in pr ? pr.number : undefined
 
   return (
     <span className={state === 'closed' ? 'text-destructive' : 'text-muted-foreground'}>
       {state}
-      {pr?.number === undefined ? null : ` #${pr.number}`}
+      {number === undefined ? null : ` #${number}`}
       {byPi ? <span className="text-muted-foreground"> · pi</span> : null}
     </span>
   )
@@ -178,11 +183,15 @@ const branchItem = (branch: LeftoverBranch, now: number): CheckItem => ({
  */
 function CleanupBody({
   project,
+  worktrees,
+  branches,
   phone,
   onDone,
   cancel
 }: {
   readonly project: ProjectSummary
+  readonly worktrees: ReadonlyArray<WorktreeLine>
+  readonly branches: ReadonlyArray<LeftoverBranch>
   readonly phone: boolean
   readonly onDone: () => void
   readonly cancel: ReactNode
@@ -190,8 +199,6 @@ function CleanupBody({
   const actions = useVltraActions()
   const launcher = useLauncher()
   const { now } = useVltra()
-  const worktrees = cleanupCandidates(project)
-  const branches = oldBranches(project)
   const [untickedWorktrees, setUntickedWorktrees] = useState<ReadonlySet<string>>(() => new Set())
   const [untickedBranches, setUntickedBranches] = useState<ReadonlySet<string>>(() => new Set())
   const [pending, startTransition] = useTransition()
@@ -377,6 +384,8 @@ export function CleanupBox({
             {open ? (
               <CleanupBody
                 project={project}
+                worktrees={cleanupCandidates(project)}
+                branches={oldBranches(project)}
                 phone
                 onDone={() => setOpen(false)}
                 cancel={
@@ -420,6 +429,8 @@ export function CleanupBox({
             <div className="flex min-h-0 flex-col">
               <CleanupBody
                 project={project}
+                worktrees={cleanupCandidates(project)}
+                branches={oldBranches(project)}
                 phone={false}
                 onDone={() => setOpen(false)}
                 cancel={
@@ -433,5 +444,107 @@ export function CleanupBox({
         </AlertDialogContent>
       </AlertDialog>
     </section>
+  )
+}
+
+const retireAllNote: Readonly<Record<'idle' | 'review', string>> = {
+  idle: 'No PR, nothing running there.',
+  review: 'An open PR; the PR stays open on GitHub.'
+}
+
+/**
+ * `Retire all N…` under a stage's rows (idle, in review: what Clean up leaves alone) when it holds
+ * two or more worktrees Vltra can retire: the same confirmation as Clean up, those worktrees ticked,
+ * no branches of its own. A branch goes after its worktree only if GitHub has its commits, so a
+ * branch with work only here stays; a checkout with uncommitted changes is refused.
+ */
+export function RetireAll({
+  project,
+  stage,
+  phone
+}: {
+  readonly project: ProjectSummary
+  readonly stage: WorktreeStage
+  readonly phone: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const worktrees = stageLines(project, stage).filter(line => line.retirable)
+
+  // Merged ones are Clean up's; in progress ones are busy.
+  if ((stage !== 'idle' && stage !== 'review') || worktrees.length < 2) return null
+
+  const kind = stage === 'idle' ? 'idle' : 'in-review'
+  const title = `Retire ${plural(worktrees.length, `${kind} worktree`, `${kind} worktrees`)}`
+
+  const body = (cancel: ReactNode) => (
+    <CleanupBody
+      project={project}
+      worktrees={worktrees}
+      branches={[]}
+      phone={phone}
+      onDone={() => setOpen(false)}
+      cancel={cancel}
+    />
+  )
+
+  const trigger = (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      onClick={() => setOpen(true)}
+      className={cn(
+        outlineButton,
+        phone ? 'mt-2 h-11 w-full text-[13px]' : 'mt-2 ml-auto h-[30px] px-3 text-xs'
+      )}
+    >
+      Retire all {worktrees.length}…
+    </button>
+  )
+
+  if (phone) {
+    return (
+      <>
+        {trigger}
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetContent>
+            <SheetHeader>
+              <SheetTitle>{title}</SheetTitle>
+            </SheetHeader>
+            {open
+              ? body(
+                  <SheetClose
+                    className={cn(sheetRow, 'text-muted-foreground justify-center border-b-0')}
+                  >
+                    Cancel
+                  </SheetClose>
+                )
+              : null}
+          </SheetContent>
+        </Sheet>
+      </>
+    )
+  }
+
+  return (
+    <div className="flex">
+      {trigger}
+      <AlertDialog open={open} onOpenChange={setOpen}>
+        <AlertDialogContent className="font-mono sm:max-w-md">
+          <AlertDialogTitle className="text-base font-semibold">{title}</AlertDialogTitle>
+          <AlertDialogDescription className="text-xs">
+            {`${retireAllNote[stage]} Untick any to keep.`}
+          </AlertDialogDescription>
+          {open ? (
+            <div className="flex min-h-0 flex-col">
+              {body(
+                <AlertDialogCancel className="h-[34px] text-[12.5px] md:h-[34px] md:text-[12.5px]">
+                  Cancel
+                </AlertDialogCancel>
+              )}
+            </div>
+          ) : null}
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
   )
 }

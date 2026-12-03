@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pressKey } from '@/app/testing/keys'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
@@ -43,6 +44,40 @@ const twoToRetire = (): LauncherList => {
                 sessions: { blocked: 0, working: 0, finished: 0, handled: 0 },
                 activeAt: now - 3 * 24 * 60 * 60 * 1000
               }
+            ]
+          }
+        : entry
+    )
+  }
+}
+
+const idleA = '/home/me/dev/repos/vltra-mock-a'
+
+const idleB = '/home/me/dev/repos/vltra-mock-b'
+
+/** The scenario's list with two idle worktrees (no PR, nothing running), one of them Pi's. */
+const twoIdle = (): LauncherList => {
+  const list = launcherList()
+
+  const idle = (directory: string, branch: string, owner: 'dotfiles' | 'other') => ({
+    directory,
+    branch,
+    owner,
+    pr: { state: 'none' as const },
+    sessions: { blocked: 0, working: 0, finished: 0, handled: 0 },
+    activeAt: now - 5 * 24 * 60 * 60 * 1000
+  })
+
+  return {
+    ...list,
+    entries: list.entries.map(entry =>
+      entry.kind === 'repo' && entry.name === 'vltra'
+        ? {
+            ...entry,
+            worktrees: [
+              ...entry.worktrees,
+              idle(idleA, 'mock/a', 'dotfiles'),
+              idle(idleB, 'mock/b', 'other')
             ]
           }
         : entry
@@ -458,6 +493,50 @@ describe('worktrees', () => {
   })
 })
 
+describe('retire all', () => {
+  it("offers the idle stage's worktrees in one go, ticked, keeping branches GitHub lacks", async () => {
+    const { calls } = renderProjects({ list: twoIdle() })
+
+    await loaded()
+    fireEvent.click(chip(/^Idle/))
+
+    fireEvent.click(await within(page('vltra')).findByRole('button', { name: 'Retire all 2…' }))
+
+    const dialog = await screen.findByRole('alertdialog', { name: 'Retire 2 idle worktrees' })
+    const boxes = within(dialog).getAllByRole('checkbox')
+
+    expect(boxes.map(item => item.getAttribute('aria-label'))).toEqual(['mock/a', 'mock/b'])
+    expect(boxes.every(item => item instanceof HTMLInputElement && item.checked)).toBe(true)
+    expect(dialog.textContent).toContain('no PR · pi')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retire 2' }))
+
+    await waitFor(() =>
+      expect(calls().slice(0, 2)).toEqual([
+        {
+          action: 'retireWorktree',
+          input: { projectID: 'prj_vltra', directory: idleA, keepBranch: true }
+        },
+        {
+          action: 'retireWorktree',
+          input: { projectID: 'prj_vltra', directory: idleB, keepBranch: true }
+        }
+      ])
+    )
+    // Its toast would outlive the test (sonner's store is global) and match the next one's.
+    await screen.findByText(/^Retired 2 worktrees/)
+    toast.dismiss()
+  })
+
+  it('has no Retire all for a single worktree, in progress or merged', async () => {
+    renderProjects()
+
+    await loaded()
+
+    expect(within(page('vltra')).queryByRole('button', { name: /^Retire all/ })).toBeNull()
+  })
+})
+
 describe('clean up', () => {
   it("counts every merged or closed worktree, then retires the ticked ones, Pi's too", async () => {
     const { calls } = renderProjects({ list: twoToRetire() })
@@ -788,7 +867,7 @@ describe('branches only on this machine', () => {
 })
 
 describe('done', () => {
-  it('folds the done sessions, which a search narrows, each with Reopen', async () => {
+  it('shows the done sessions open, which a search narrows, each with Reopen; hide folds them', async () => {
     const { calls } = renderProjects()
 
     await loaded()
@@ -796,9 +875,7 @@ describe('done', () => {
     const done = within(page('vltra')).getByRole('region', { name: 'Done' })
     const fold = within(done).getByRole('button', { name: /^2 done · last 2h/ })
 
-    expect(fold.getAttribute('aria-expanded')).toBe('false')
-
-    fireEvent.click(fold)
+    expect(fold.getAttribute('aria-expanded')).toBe('true')
 
     const rows = () => within(done).getByRole('list', { name: 'vltra done' })
 
@@ -816,6 +893,11 @@ describe('done', () => {
     await waitFor(() =>
       expect(calls()).toEqual([{ action: 'reopen', input: { sessionID: 'ses_ancient' } }])
     )
+
+    fireEvent.click(fold)
+
+    expect(fold.getAttribute('aria-expanded')).toBe('false')
+    expect(within(done).queryByRole('list', { name: 'vltra done' })).toBeNull()
   })
 })
 
