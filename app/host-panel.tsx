@@ -628,8 +628,17 @@ export function HistoryGraph({
         <span className={cn(labelClass, 'text-[10px] leading-none tracking-[0.14em]')}>
           Memory · RAM + swap in use
         </span>
-        <span className="text-foreground text-[11px] tabular-nums">
-          {latest === undefined ? '' : `${gigabytes(latest.memory)} GB`}
+        <span
+          className={cn(
+            'text-foreground text-[11px] tabular-nums',
+            ram !== undefined && latest !== undefined && latest.memory > ram && 'text-destructive'
+          )}
+        >
+          {latest === undefined
+            ? ''
+            : ram === undefined
+              ? `${gigabytes(latest.memory)} GB`
+              : `${gigabytes(latest.memory)} of ${gigabytes(ram)} GB`}
         </span>
       </p>
       <div
