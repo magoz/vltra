@@ -259,7 +259,7 @@ describe('host load (desktop header)', () => {
     expect(lines).toHaveLength(1)
     expect(Number.parseFloat(lines[0]?.style.top ?? '0')).toBeLessThan(0)
     expect(spike.style.right).toBe(
-      `calc(${100 - Number.parseFloat(lines[0]?.style.left ?? '0')}% + 5px)`
+      `calc(${100 - Number.parseFloat(lines[0]?.style.left ?? '0')}% + 2px)`
     )
     expect(
       within(range)

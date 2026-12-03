@@ -647,10 +647,12 @@ export function HistoryGraph({
                     style={{
                       top: index * spikeRow,
                       ...(right
-                        ? { right: `calc(${100 - center}% + 5px)` }
-                        : { left: `calc(${center}% + 5px)` })
+                        ? { right: `calc(${100 - center}% + 2px)` }
+                        : { left: `calc(${center}% + 2px)` })
                     }}
-                    className="text-foreground absolute text-[10.5px] leading-3 whitespace-nowrap"
+                    // Over the other spike's hairline, on the panel's ground: no line runs
+                    // through a label.
+                    className="text-foreground bg-popover absolute z-[2] px-[3px] text-[10.5px] leading-3 whitespace-nowrap"
                   >
                     {spikeText(spike, history.bucket)}
                   </span>
@@ -677,7 +679,7 @@ export function HistoryGraph({
                   slot === undefined ? 0 : `${Math.max(1, (slot.cores / scale) * graphHeight)}px`
               }}
               className={cn(
-                'block flex-1',
+                'relative z-[1] block flex-1',
                 slot?.overloaded === true ? 'bg-destructive' : 'bg-foreground'
               )}
             />
@@ -698,7 +700,7 @@ export function HistoryGraph({
                 // under the band).
                 top: -((history.spikes.length - index) * spikeRow - spikeRow / 2 + 4)
               }}
-              className="bg-muted-foreground absolute bottom-0 w-px -translate-x-1/2 opacity-80"
+              className="bg-muted-foreground absolute bottom-0 z-0 w-px -translate-x-1/2 opacity-80"
             />
           ))}
         </div>
