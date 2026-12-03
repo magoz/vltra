@@ -706,6 +706,69 @@ describe('retireWorktree', () => {
     })
   )
 
+  it.effect('removes what is labelled dev.checkout for it: containers, then named volumes', () =>
+    Effect.gen(function* () {
+      const { fakeDocker, layer } = yield* setUp
+
+      yield* fakeDocker.setContainers([
+        container('a', { 'dev.checkout': vltraPi, 'dev.role': 'dev-db' }),
+        container('b', { 'dev.checkout': vltra }),
+        container('c', { 'o-o.test-pg': vltraPi })
+      ])
+      yield* fakeDocker.setVolumes([
+        { name: 'neo-dev-pg-a', labels: { 'dev.checkout': vltraPi } },
+        { name: 'neo-dev-pg-b', labels: { 'dev.checkout': vltra } },
+        { name: 'unlabelled', labels: {} }
+      ])
+
+      const retired = yield* retireWorktree({
+        projectID: 'prj_vltra',
+        directory: vltraPi,
+        keepBranch: true
+      }).pipe(Effect.provide(layer))
+
+      expect(retired).toEqual({ testDatabases: { outcome: 'removed', count: 2, volumes: 1 } })
+      expect(yield* fakeDocker.removals).toEqual([
+        ['c'.repeat(64), 'a'.repeat(64)],
+        ['volume neo-dev-pg-a']
+      ])
+      expect((yield* fakeDocker.containers).map(item => item.name)).toEqual(['test-pg-b'])
+      expect((yield* fakeDocker.volumes).map(item => item.name)).toEqual([
+        'neo-dev-pg-b',
+        'unlabelled'
+      ])
+    })
+  )
+
+  it.effect('removes a volume left without its container, and says when it could not', () =>
+    Effect.gen(function* () {
+      const { fakeDocker, layer } = yield* setUp
+
+      const retire = retireWorktree({
+        projectID: 'prj_vltra',
+        directory: vltraPi,
+        keepBranch: true
+      }).pipe(Effect.provide(layer))
+
+      yield* fakeDocker.setVolumes([{ name: 'neo-dev-pg-a', labels: { 'dev.checkout': vltraPi } }])
+      yield* fakeDocker.setRemoveFailure(true)
+
+      expect(yield* retire).toEqual({
+        testDatabases: {
+          outcome: 'kept',
+          count: 0,
+          volumes: 1,
+          reason: 'Docker could not remove it'
+        }
+      })
+
+      yield* fakeDocker.setRemoveFailure(false)
+
+      expect(yield* retire).toEqual({ testDatabases: { outcome: 'removed', count: 0, volumes: 1 } })
+      expect(yield* fakeDocker.removals).toEqual([['volume neo-dev-pg-a'], ['volume neo-dev-pg-a']])
+    })
+  )
+
   it.effect('never fails the retirement over Docker, saying what was left', () =>
     Effect.gen(function* () {
       const { fakeDocker, fakeWorktrees, layer } = yield* setUp

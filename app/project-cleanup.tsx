@@ -70,34 +70,53 @@ type Retired = {
   readonly testDatabases: TestDatabases | undefined
 }
 
+/** Containers and named volumes, added up. */
+type DockerCounts = { readonly count: number; readonly volumes: number }
+
+const addCounts = (
+  a: DockerCounts,
+  b: { readonly count: number; readonly volumes?: number | undefined }
+): DockerCounts => ({ count: a.count + b.count, volumes: a.volumes + (b.volumes ?? 0) })
+
+/** `4 test databases`, `2 test databases and 1 volume`, `1 volume`. */
+const countsText = ({ count, volumes }: DockerCounts) =>
+  [
+    ...(count === 0 ? [] : [plural(count, 'test database', 'test databases')]),
+    ...(volumes === 0 ? [] : [plural(volumes, 'volume', 'volumes')])
+  ].join(' and ')
+
 /**
- * The test databases the run removed, and what it left with why (`kept 2 test databases (Docker
- * could not remove it)`, `test databases not checked (Docker unreachable)`), each reason once.
+ * The test databases (and volumes) the run removed, and what it left with why (`kept 2 test
+ * databases (Docker could not remove it)`, `test databases not checked (Docker unreachable)`),
+ * each reason once.
  */
 const testDatabaseParts = (retired: ReadonlyArray<Retired>) => {
   const outcomes = retired.flatMap(outcome =>
     outcome.testDatabases === undefined ? [] : [outcome.testDatabases]
   )
 
-  const sum = (counts: ReadonlyArray<number>) => counts.reduce((total, count) => total + count, 0)
-  const removed = sum(outcomes.map(outcome => (outcome.outcome === 'removed' ? outcome.count : 0)))
-  const kept = new Map<string, number>()
+  const none: DockerCounts = { count: 0, volumes: 0 }
+
+  const removed = outcomes.reduce<DockerCounts>(
+    (total, outcome) => (outcome.outcome === 'removed' ? addCounts(total, outcome) : total),
+    none
+  )
+
+  const kept = new Map<string, DockerCounts>()
   const unchecked = new Set<string>()
 
   for (const outcome of outcomes) {
     if (outcome.outcome === 'kept') {
-      kept.set(outcome.reason, (kept.get(outcome.reason) ?? 0) + outcome.count)
+      kept.set(outcome.reason, addCounts(kept.get(outcome.reason) ?? none, outcome))
     }
 
     if (outcome.outcome === 'unchecked') unchecked.add(outcome.reason)
   }
 
   return {
-    done: removed === 0 ? [] : [`removed ${plural(removed, 'test database', 'test databases')}`],
+    done: removed.count + removed.volumes === 0 ? [] : [`removed ${countsText(removed)}`],
     problems: [
-      ...[...kept].map(
-        ([reason, count]) => `kept ${plural(count, 'test database', 'test databases')} (${reason})`
-      ),
+      ...[...kept].map(([reason, counts]) => `kept ${countsText(counts)} (${reason})`),
       ...[...unchecked].map(reason => `test databases not checked (${reason})`)
     ]
   }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { checkoutContainers } from '@/lib/data/vltra/test-databases'
+import { checkoutLabelled } from '@/lib/data/vltra/test-databases'
 
 const container = (value: string) => ({ id: 'a'.repeat(64), name: value, value })
 
-describe('checkoutContainers', () => {
+describe('checkoutLabelled', () => {
   it('takes the checkout and folders inside it, never a sibling, a parent or a relative path', () => {
     const containers = [
       '/r/o-o-x',
@@ -16,13 +16,13 @@ describe('checkoutContainers', () => {
       ''
     ].map(container)
 
-    expect(checkoutContainers(containers, ['/r/o-o-x']).map(item => item.name)).toEqual([
+    expect(checkoutLabelled(containers, ['/r/o-o-x']).map(item => item.name)).toEqual([
       '/r/o-o-x',
       '/r/o-o-x/',
       '/r/o-o-x/packages/../db'
     ])
-    expect(checkoutContainers(containers, ['/elsewhere', '/r/o-o']).map(item => item.name)).toEqual(
-      ['/r/o-o']
-    )
+    expect(checkoutLabelled(containers, ['/elsewhere', '/r/o-o']).map(item => item.name)).toEqual([
+      '/r/o-o'
+    ])
   })
 })

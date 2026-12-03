@@ -27,20 +27,25 @@ import type { LauncherWorktree, RetiredWorktree, TestDatabases } from '@/lib/dat
 export const busyReason = (count: number) =>
   `${count} ${count === 1 ? 'session there is' : 'sessions there are'} working or blocked`
 
-/** `test database removed`, `2 test databases kept: Docker could not remove it`, ... */
+/**
+ * `test database removed`, `2 test databases and volume kept: Docker could not remove it`, ...
+ */
 export const testDatabasesText = (testDatabases: TestDatabases): string => {
   switch (testDatabases.outcome) {
     case 'removed':
-      return `${testDatabasesCount(testDatabases.count)} removed`
+      return `${testDatabasesCount(testDatabases.count, testDatabases.volumes)} removed`
     case 'kept':
-      return `${testDatabasesCount(testDatabases.count)} kept: ${testDatabases.reason}`
+      return `${testDatabasesCount(testDatabases.count, testDatabases.volumes)} kept: ${testDatabases.reason}`
     case 'unchecked':
       return `test databases not checked: ${testDatabases.reason}`
   }
 }
 
-const testDatabasesCount = (count: number) =>
-  count === 1 ? 'test database' : `${count} test databases`
+const testDatabasesCount = (count: number, volumes = 0) =>
+  [
+    ...(count === 0 ? [] : [count === 1 ? 'test database' : `${count} test databases`]),
+    ...(volumes === 0 ? [] : [volumes === 1 ? 'volume' : `${volumes} volumes`])
+  ].join(' and ')
 
 /**
  * The toast after a retirement: `Retired feat/x`, then what became of its branch (deleted, or kept
@@ -149,8 +154,8 @@ export function RetireWorktree({
                   : `The branch ${worktree.branch} is deleted if GitHub has its commits (an origin branch or a PR), checked again now; otherwise it is kept.`}
               </li>
               <li>
-                Its test databases (o-o and yolk-sdk test:pg Docker containers for this checkout)
-                are removed.
+                Its test databases (Docker containers and named volumes labelled for this checkout:
+                dev.checkout, o-o and yolk-sdk test:pg) are removed.
               </li>
               <li>Refused if the checkout has uncommitted or untracked changes.</li>
               <li>
