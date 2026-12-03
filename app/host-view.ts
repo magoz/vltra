@@ -109,15 +109,25 @@ export const uptimeText = (seconds: number): string => {
   return hours >= 1 ? `up ${hours} h` : `up ${Math.max(1, Math.floor(seconds / 60))} min`
 }
 
-/** `32 cores · 62 GB · up 32 days`: beside the host's name in the panel and the sheet. */
-export const hostFacts = (host: HostSummary): string =>
-  [
-    `${host.cores} cores`,
-    host.memory === undefined ? undefined : `${gigabytes(host.memory.total)} GB`,
-    uptimeText(host.uptime)
-  ]
-    .filter(part => part !== undefined)
-    .join(' · ')
+/**
+ * Beside the host's name in the panel and the sheet: `up 32 days`, then `disk 72%` with its full
+ * figures on hover (`115 / 160 GB used`). Cores and RAM are the bars' (`of 32`, `of 62 GB`).
+ */
+export const hostFacts = (
+  host: HostSummary
+): {
+  readonly uptime: string
+  readonly disk?: { readonly text: string; readonly title: string }
+} =>
+  host.disk === undefined
+    ? { uptime: uptimeText(host.uptime) }
+    : {
+        uptime: uptimeText(host.uptime),
+        disk: {
+          text: `disk ${Math.round(spacePercent(host.disk))}%`,
+          title: `${spaceText(host.disk)} used`
+        }
+      }
 
 /** How long a command has run: `40s`, `12m`, `6h`, `2d`. */
 export const ageText = (seconds: number): string => {
@@ -231,13 +241,16 @@ export const cpuParts = (
     over: Math.min(host.cores * overShown, Math.max(0, host.load.one - host.cores))
   })
 
-/** RAM and swap in use, and both together. */
+/**
+ * Memory in use, RAM + swap (Box's swap is zram, in RAM), over RAM: the one reading the panel's
+ * figure, its bar and the graph's dashed line share.
+ */
 const memorySpace = (host: HostSummary): HostSpace => ({
   used: (host.memory?.used ?? 0) + (host.swap?.used ?? 0),
-  total: (host.memory?.total ?? 0) + (host.swap?.total ?? 0)
+  total: host.memory?.total ?? 0
 })
 
-/** The memory bar: RAM + swap by kind over both. */
+/** The memory bar: RAM + swap in use by kind, over RAM (past it, the kinds fill the bar). */
 export const memoryParts = (
   host: HostSummary,
   kinds: ReadonlyArray<HostShare>
@@ -283,23 +296,58 @@ export const legendEntries = (
         ]
   )
 
-/** Kinds this small leave the captions. */
+/** Kinds this small leave the legends. */
 export const captionCores = 0.05
 
 export const captionMemory = gibibyte / 20
 
-/** `CPU · 29 of 32 cores in use`. */
-export const cpuLabel = (host: HostSummary, used: number): string =>
-  `CPU · ${coresFigure(used)} of ${host.cores} cores in use`
+/** A legend shows this many kinds on its one line, then `+2`; all of them on hover. */
+export const legendShown = 3
 
-/** `Memory · 21 GB RAM + 13 GB swap`. */
-export const memoryLabel = (host: HostSummary): string =>
-  [
-    `Memory · ${gigabytes(host.memory?.used ?? 0)} GB RAM`,
-    host.swap === undefined ? undefined : `${gigabytes(host.swap.used)} GB swap`
-  ]
-    .filter(part => part !== undefined)
-    .join(' + ')
+/** A legend's one line: its first `legendShown` entries and how many more there are. */
+export const legendLine = (entries: ReadonlyArray<LegendEntry>) => ({
+  shown: entries.slice(0, legendShown),
+  more: Math.max(0, entries.length - legendShown)
+})
+
+/** A legend's hover: every entry, `model checks 20 · services 0.5 · other 0.3`. */
+export const legendTitle = (
+  entries: ReadonlyArray<LegendEntry>,
+  figure: (value: number) => string
+): string => entries.map(entry => `${entry.name} ${figure(entry.value)}`).join(' · ')
+
+/**
+ * A block's figure on its title row: the value in ink, the rest muted (`29` ` of 32 cores`), red
+ * when `bad`.
+ */
+export type BlockFigure = { readonly value: string; readonly rest: string; readonly bad: boolean }
+
+/** `29 of 32 cores`: cores in use (by `usage`, else the load) of the machine's. */
+export const cpuFigure = (host: HostSummary, used: number): BlockFigure => ({
+  value: coresFigure(used),
+  rest: ` of ${host.cores} cores`,
+  bad: false
+})
+
+/**
+ * `41 of 62 GB`: RAM + swap in use (`memorySpace`, one reading summed before rounding, as the
+ * graph's) of RAM, red past RAM; `swap` (`20`) while a twentieth of a GB or more is in swap.
+ */
+export const memoryFigure = (
+  host: HostSummary
+): (BlockFigure & { readonly swap: string | undefined }) | undefined => {
+  if (host.memory === undefined) return undefined
+
+  const space = memorySpace(host)
+  const swap = host.swap?.used ?? 0
+
+  return {
+    value: gigabytes(space.used),
+    rest: ` of ${gigabytes(space.total)} GB`,
+    bad: space.used > space.total,
+    swap: swap >= captionMemory ? gigabytes(swap) : undefined
+  }
+}
 
 /** `load 163%`: the 1-minute load over the cores; `bad` from all cores busy. */
 export const loadText = (host: HostSummary) => ({
@@ -307,39 +355,25 @@ export const loadText = (host: HostSummary) => ({
   bad: cpuOverloaded(host)
 })
 
-/** `disk 72% · 115 / 160 GB`. */
-export const diskText = (disk: HostSpace): string =>
-  `disk ${Math.round(spacePercent(disk))}% · ${spaceText(disk)}`
-
-/** The note under the memory bar; `bad` when it is red. */
-export type StallNote = { readonly text: string; readonly bad: boolean }
-
 /**
- * Whether OpenCode (and Vltra) wait on memory: red `OpenCode waits on memory 7%` while one stalls
- * past the limit, else muted `OpenCode unaffected`. Without their cgroups, the machine's stall in
- * red, as the header judges it, else nothing.
+ * Whether OpenCode (and Vltra) wait on memory, in red under the memory legend: `OpenCode waits on
+ * memory 7%` while one stalls past the limit. Without their cgroups, the machine's stall, as the
+ * header judges it. Nothing when fine.
  */
-export const stallNote = (host: HostSummary): StallNote | undefined => {
+export const stallNote = (host: HostSummary): string | undefined => {
   const own = ownWaits(host)
-  const [first] = own
 
-  if (first === undefined) {
+  if (own.length === 0) {
     return machineStalled(host)
-      ? {
-          text: `tasks wait on memory ${Math.round(host.memoryPressure?.some ?? 0)}%`,
-          bad: true
-        }
+      ? `tasks wait on memory ${Math.round(host.memoryPressure?.some ?? 0)}%`
       : undefined
   }
 
   const stalled = own.filter(wait => wait.some >= memoryStallLimit)
 
-  if (stalled.length === 0) return { text: `${first.who} unaffected`, bad: false }
-
-  return {
-    text: stalled.map(wait => `${wait.who} waits on memory ${Math.round(wait.some)}%`).join(' · '),
-    bad: true
-  }
+  return stalled.length === 0
+    ? undefined
+    : stalled.map(wait => `${wait.who} waits on memory ${Math.round(wait.some)}%`).join(' · ')
 }
 
 /** A command worth a row: the rest (a `grep`, a `tail`) only counts in its group's totals. */

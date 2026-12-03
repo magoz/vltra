@@ -68,7 +68,7 @@ describe('host load (desktop header)', () => {
     expect(within(line()).getByText('93%').closest('.text-destructive')).toBeNull()
   })
 
-  it('keeps RAM in ink while another job stalls alone; the panel says OpenCode is unaffected', async () => {
+  it('keeps RAM in ink while another job stalls alone; the panel says nothing of it', async () => {
     phoneFetch({ hostUsage: busyUsage })
     renderLoad(neighbourStallHost)
 
@@ -79,9 +79,8 @@ describe('host load (desktop header)', () => {
 
     const resources = await screen.findByRole('region', { name: 'Resources' })
 
-    expect(within(resources).getByText('OpenCode unaffected').className).not.toContain(
-      'text-destructive'
-    )
+    expect(within(resources).queryByText(/unaffected|waits on memory/)).toBeNull()
+    expect(resources.querySelector('.text-destructive')).toBeNull()
   })
 
   it('turns CPU red once the 1-minute load reaches the cores', () => {
@@ -107,10 +106,25 @@ describe('host load (desktop header)', () => {
 
     if (panel === null) throw new Error('no panel')
 
-    expect(within(panel).getByText('box')).toBeTruthy()
-    expect(within(panel).getByText('32 cores · 62 GB · up 32 days')).toBeTruthy()
+    // The name, then uptime and the disk (its figures on hover); cores and RAM are the bars'.
+    const facts = within(panel).getByText('box').nextElementSibling
 
-    await waitFor(() => within(resources).getByText('CPU · 29 of 32 cores in use'))
+    expect(facts?.textContent).toBe('up 32 days · disk 72%')
+    expect(within(panel).getByText('disk 72%').getAttribute('title')).toBe('115 / 160 GB used')
+    expect(within(panel).queryByText(/cores · \d+ GB|disk 72% ·/)).toBeNull()
+
+    // Each block's title row: its label, then its one figure, the value in ink.
+    const [cpuTitle, memoryTitle] = Array.from(
+      resources.querySelectorAll('p:first-child'),
+      row => row.textContent
+    )
+
+    await waitFor(() =>
+      expect(within(resources).getByText('29').className).toContain('text-foreground')
+    )
+    expect(cpuTitle).toBe('CPU29 of 32 cores · load 163%')
+    expect(within(resources).getByText('load 163%').className).toContain('text-destructive')
+    expect(memoryTitle).toBe('Memory34 of 62 GB · 13 in swap')
 
     const tones = (name: string) =>
       Array.from(within(resources).getByRole('img', { name }).children, part =>
@@ -121,13 +135,17 @@ describe('host load (desktop header)', () => {
     expect(
       within(resources).getByRole('img', { name: 'CPU by kind' }).lastElementChild?.className
     ).toContain('bg-destructive')
-    // Each bar's legend: a swatch in the part's tone, the kind and its figure.
-    expect(within(resources).getAllByText('model checks')).toHaveLength(2)
-    expect(within(resources).getByText('load 163%').className).toContain('text-destructive')
-    expect(within(resources).getByText('Memory · 21 GB RAM + 13 GB swap')).toBeTruthy()
+    // Each bar's legend on one line: three kinds (a swatch in the part's tone, the kind and its
+    // figure), then how many more; every kind on hover.
+    const [cpuLegend, memoryLegend] = Array.from(resources.querySelectorAll('p[title]'))
+
+    expect(cpuLegend?.textContent).toBe('model checks 22tests 5.3services 1.0+2')
+    expect(cpuLegend?.firstElementChild?.className).toContain('truncate')
+    expect(cpuLegend?.getAttribute('title')).toBe(
+      'model checks 22 · tests 5.3 · services 1.0 · databases 0.3 · other 0.4'
+    )
     expect(tones('Memory by kind')).toEqual(['1', '2', '3', '4', '5', 'empty'])
-    expect(within(resources).getByText('6.8 GB')).toBeTruthy()
-    expect(within(resources).getByText('disk 72% · 115 / 160 GB')).toBeTruthy()
+    expect(memoryLegend?.textContent).toBe('model checks 6.8 GBdatabases 6.7 GBtests 5.6 GB+2')
 
     const who = within(panel).getByRole('list', { name: 'Who' })
     const effect = within(who).getByRole('listitem', { name: 'EFFECT UI: feat/effect-ui-port' })
@@ -176,11 +194,12 @@ describe('host load (desktop header)', () => {
       'Age'
     ])
     expect(middle?.firstElementChild?.className).toContain('sticky')
-    expect(within(panel).getAllByText('RAM')).toHaveLength(1)
+    // `RAM` twice: the column head (no unit in the cells) and the graph's gutter.
+    expect(within(panel).getAllByText('RAM')).toHaveLength(2)
 
     // Every row shares one column template, so figures line up across groups and sections.
     const templates = new Set(
-      Array.from(panel.querySelectorAll('.grid'), row =>
+      Array.from(middle?.querySelectorAll('.grid') ?? [], row =>
         row.className.split(' ').find(name => name.startsWith('grid-cols-'))
       )
     )
@@ -229,18 +248,21 @@ describe('host load (desktop header)', () => {
 
     expect(bars.querySelectorAll('i')).toHaveLength(60)
     expect(bars.querySelectorAll('i[data-over="true"]')).toHaveLength(13)
-    expect(
-      within(range).getByText(`${clockText(clock - 100_000)}:50 models:check, 21 cores`)
-    ).toBeTruthy()
+    // Spikes named in a band of their own above the bars, never over them or the core line.
+    const spike = within(range).getByText(`${clockText(clock - 100_000)}:50 models:check, 21 cores`)
+
+    expect(bars.contains(spike)).toBe(false)
+    expect(spike.parentElement?.nextElementSibling?.nextElementSibling).toBe(bars)
     expect(
       within(range)
         .getByRole('img', { name: 'Memory by 10 s' })
         .querySelectorAll('i[data-stalled="true"]')
     ).toHaveLength(1)
     expect(within(range).queryByText(/^since/)).toBeNull()
-    // Each row says what it is, with its latest figure.
-    expect(within(range).getByText('CPU · cores in use')).toBeTruthy()
-    expect(within(range).getByText('Memory · RAM + swap in use')).toBeTruthy()
+    // Each chart is named in the gutter, no figures: the bars' title rows have them.
+    expect(within(range).getByText('CPU')).toBeTruthy()
+    expect(within(range).getByText('RAM')).toBeTruthy()
+    expect(within(range).queryByText(/ of /)).toBeNull()
     expect(within(range).getByText(clockText(clock))).toBeTruthy()
     expect(fetched.requests).toContain('/api/vltra/host/usage?range=10m')
   })

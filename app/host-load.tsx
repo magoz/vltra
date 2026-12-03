@@ -1,8 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { HostPanel, hoverGroups } from '@/app/host-panel'
-import { cpuOverloaded, cpuPercent, hostFacts, memoryHeadline } from '@/app/host-view'
+import { HostFacts, HostPanel, hoverGroups } from '@/app/host-panel'
+import { cpuOverloaded, cpuPercent, memoryHeadline } from '@/app/host-view'
 import { percentText } from '@/app/usage-view'
 import { useHostUsage } from '@/app/use-host'
 import { useVltra } from '@/app/vltra-context'
@@ -56,12 +56,14 @@ export function HostLoad({ host }: { readonly host: HostSummary }) {
             </>
           )}
         </TooltipTrigger>
-        <TooltipContent className="flex max-h-[min(70vh,var(--available-height))] w-[29rem] flex-col overflow-y-auto px-4 pt-3.5 pb-3 leading-[1.4]">
-          <p className="mb-3 flex shrink-0 justify-between gap-4 text-[13px] leading-none font-semibold">
-            <span>{host.hostname}</span>
-            <span className="text-muted-foreground font-normal">{hostFacts(host)}</span>
+        <TooltipContent className="flex max-h-[min(70vh,var(--available-height))] w-[29rem] flex-col overflow-y-auto px-4 pt-3 pb-3 leading-[1.4]">
+          <p className="border-hairline flex shrink-0 items-baseline justify-between gap-4 border-b pb-2 leading-none">
+            <span className="text-[13px] font-semibold">{host.hostname}</span>
+            <span className="text-muted-foreground truncate text-[11px]">
+              <HostFacts host={host} />
+            </span>
           </p>
-          <HostPanel host={host} usage={usage} now={now} limit={hoverGroups} />
+          <HostPanel host={host} usage={usage} now={now} limit={hoverGroups} className="pt-2" />
         </TooltipContent>
       </Tooltip>
     </p>

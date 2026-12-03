@@ -1,8 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { HostPanel } from '@/app/host-panel'
-import { cpuOverloaded, cpuPercent, hostFacts, memoryHeadline } from '@/app/host-view'
+import { HostFacts, HostPanel } from '@/app/host-panel'
+import { cpuOverloaded, cpuPercent, memoryHeadline } from '@/app/host-view'
 import { Cells, labelClass } from '@/app/meter-cells'
 import {
   accountCount,
@@ -245,7 +245,7 @@ function HostMeter({ host, narrow }: { readonly host: HostSummary; readonly narr
 }
 
 /**
- * The host's sheet: its name, cores, RAM and uptime, then the desktop panel's body with every group
+ * The host's sheet: its name, uptime and disk, then the desktop panel's body with every group
  * (read while it is open; a session link closes it and opens the session). The sheet caps the
  * height; the panel's middle scrolls in what is left.
  */
@@ -266,7 +266,9 @@ function HostSheet({
       <SheetContent aria-label={`${host.hostname} load`}>
         <SheetHeader className="justify-start gap-2">
           <SheetTitle>{host.hostname}</SheetTitle>
-          <SheetDescription>{hostFacts(host)}</SheetDescription>
+          <SheetDescription>
+            <HostFacts host={host} />
+          </SheetDescription>
         </SheetHeader>
         <HostPanel
           host={host}

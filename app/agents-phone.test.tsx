@@ -489,7 +489,12 @@ describe('host load', () => {
     fireEvent.click(hostButton())
 
     expect(within(sheet()).getByText('box')).toBeTruthy()
-    expect(within(sheet()).getByText('32 cores · 62 GB · up 32 days')).toBeTruthy()
+    // Uptime and the disk; cores and RAM are the bars'.
+    expect(within(sheet()).getByText('box').nextElementSibling?.textContent).toBe(
+      'up 32 days · disk 72%'
+    )
+    // One memory figure, RAM + swap of RAM, red past it; the stall in red under the legend.
+    expect(within(sheet()).getByText('77').className).toContain('text-destructive')
     expect(within(sheet()).getByText('OpenCode waits on memory 7%').className).toContain(
       'text-destructive'
     )
@@ -503,7 +508,8 @@ describe('host load', () => {
     expect(within(sheet()).getByLabelText('Cleanup')).toBeTruthy()
     expect(within(sheet()).getByRole('region', { name: 'Last 10 min' })).toBeTruthy()
     // The same columns as the desktop's: one header row, figures without units.
-    expect(within(sheet()).getAllByText('RAM')).toHaveLength(1)
+    // `RAM` twice: the column head (no unit in the cells) and the graph's gutter.
+    expect(within(sheet()).getAllByText('RAM')).toHaveLength(2)
     expect(
       Array.from(
         within(who).getByRole('listitem', { name: 'Model checking' }).querySelector('p')

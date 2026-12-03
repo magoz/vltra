@@ -230,14 +230,22 @@ cores, range)` (`count` and `bucket` on the answer). The panel (`host-panel.tsx`
   design "B · By session"), in the header's `Tooltip` on hover or focus (`useHostUsage`: when it
   opens, every 10 s while open, dropped on close; hoverable, Base UI's default, so the pointer can
   scroll it and follow its links), at most `min(70vh, available height)` tall, a column whose
-  middle alone scrolls (thin): pinned on top the hostname
-  and `32 cores · 62 GB · up 32 days`; CPU (`CPU · 29 of 32 cores in use`) and memory (`Memory · 21 GB RAM + 13 GB swap`) as one
-  stacked bar each, kinds largest first in the Stats ink steps (`--chart-1..5`; `barParts`), the
-  empty part `bg-muted`, the load past the cores red; under each a legend (`Legend`,
-  `legendEntries`: the bar's parts in order, a swatch in their tone, the kind and its figure; no
-  dot-joined captions) with `load 163%` (red at the cores) or `stallNote`
-  (`OpenCode unaffected` muted, `OpenCode waits on memory 7%` red); `disk 72% · …`; then, scrolling, one
-  table: every row of the middle shares one column template (`columns`: name `minmax(0,1fr)`, then
+  middle alone scrolls (thin). One figure, one place: each resource figure lives only in the top
+  blocks. Sections (header, CPU, memory, table, graph, cleanup) 16px apart with a hairline halfway
+  (`sectionRule`), none inside a block. Pinned on top the hostname (13px semibold) and, muted on
+  its right, `up 32 days · disk 72%` (`HostFacts`, `hostFacts`; the disk's figures in its `title`,
+  `115 / 160 GB used`; cores and RAM are the blocks' `of 32`, `of 62 GB`); CPU and memory, each a
+  title row (`TitleRow`: the label, `CPU`, `MEMORY`, 10px tracked muted; on its right the figure,
+  the value in ink, the rest muted: `29 of 32 cores · load 163%`, the load red at the cores,
+  `cpuFigure`; `34 of 62 GB · 13 in swap`, RAM + swap in use summed before rounding over RAM, the
+  graph's reading, the value red past RAM, the swap note while any, `memoryFigure`), 6px under it
+  one stacked bar (kinds largest first in the Stats ink steps, `--chart-1..5`, `barParts`; the
+  empty part `bg-muted`; CPU's over the cores, the load past them red; memory's over RAM), 5px
+  under it a legend on one line (`Legend`, `legendEntries`, `legendLine`: the first three kinds, a
+  swatch in their tone, the kind and its figure, then muted `+2`; every kind in its `title`,
+  `legendTitle`; the kinds truncate, never wrap); under memory's, only while OpenCode or Vltra
+  stall, `stallNote` in red (`OpenCode waits on memory 7%`; nothing when fine); then, scrolling,
+  one table: every row of the middle shares one column template (`columns`: name `minmax(0,1fr)`, then
   fixed cores, GB, age; `Figures`: right-aligned, tabular, no units, a cell blank
   without its figure; a command row's indent stays inside the name cell) under one header row
   (`ColumnHeads`: `CORES`, `RAM` (in GB), `AGE`, 10px tracked muted; sticky at
@@ -251,8 +259,10 @@ working · 4 commands (1 small)` across the row (`small`: under a twentieth of a
   branch as a muted suffix that gives way first; cores, GB, age; no per-command memory wait: it
   told nothing the GB did not); a one-command group puts its place and command on its second
   line, its age in the column;
-  `Idle`, muted, a row per idle group (`IdleLine`: `invest pnpm dev`, `idleText`, linked to its
-  session, its GB); `Services`, muted, its totals in the columns, a row per service (`serviceRows`:
+  rows at 1.5 line height, groups 10px apart (no hairlines inside the table);
+  `IDLE` (the same 10px tracked muted label), a muted row per idle group (`IdleLine`: `invest pnpm
+dev`, `idleText`, linked to its session, its GB); `SERVICES`, its totals in the columns on its
+  label row, a muted row per service (`serviceRows`:
   OpenCode, Vltra, `Test databases ×7 · idle, kept warm`, `System services ×30 · Caddy, Tailscale,
 Docker…`, cores and GB); pinned at the foot, once `usage` is read,
   the graph (`HistoryGraph`): its label (`LAST 10 MIN`, `LAST 30 MIN`, `LAST HOUR`, `LAST 24
@@ -264,8 +274,9 @@ HOURS`, the answer's range) and on its right the picker (`RangePicker`: `10M · 
   half-hours) of cores in use on a 1.3 × cores scale, dashed line at the cores, a bar red when
   that bucket's load reached the cores (`overloaded`: tasks queued), up to two spikes labelled
   (`13:10 models:check, 21 cores`; under a minute to the second, `13:10:30`; the day's
-  `14:30 models:check, 21 cores`), each row titled with its latest figure (`CPU · cores in use`
-  `21 of 32`, `Memory · RAM + swap in use` `34 of 62 GB`, red past RAM), the memory row 28px on RAM's scale (a
+  `14:30 models:check, 21 cores`) in a band above the bars, 12px a label (`spikeRow`), never over
+  the bars or the line; no figures (the blocks on top have them): each chart named in a narrow
+  left gutter, `CPU`, `RAM` (9.5px tracked muted); the memory row 28px on RAM's scale (a
   dashed line at RAM, swap in use above it; red where OpenCode or Vltra stalled), times (start,
   now; the day's also its middle, `axisMiddle`);
   always the range's axis: with less of it sampled (no saved history) the bars sit right
@@ -274,7 +285,7 @@ HOURS`, the answer's range) and on its right the picker (`RangePicker`: `10M · 
   a muted cell per GB (20 at most), `8 leftovers`, the list in its `title`. Formatting in `host-view.ts`. Phone:
   a fourth column in `UsageMeters`, `CPU`, its % and ten cells; while OpenCode or Vltra stall
   (`memoryStalled`) the figure is the swap one in red (`79% swap`; the cells stay the CPU's); a tap
-  opens its own sheet (the hostname and facts, `HostPanel` with every group, its middle scrolling within
+  opens its own sheet (the hostname and `HostFacts`, `HostPanel` with every group, its middle scrolling within
   the sheet's 85dvh; a session link closes it).
 - Every move is a history write that Next syncs into `useSearchParams` (no router navigation, no
   fetch, no remount): `nav.show` pushes an entry (Back returns), `setProject` replaces it,

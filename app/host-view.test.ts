@@ -6,7 +6,7 @@ import {
   clockText,
   commandName,
   coresFigure,
-  cpuLabel,
+  cpuFigure,
   cpuOverloaded,
   cpuParts,
   cpuPercent,
@@ -27,13 +27,15 @@ import {
   leftoverText,
   loadText,
   memoryHeadline,
-  memoryLabel,
+  memoryFigure,
   memoryParts,
   memoryStalled,
   memoryText,
   rangeText,
   serviceRows,
   legendEntries,
+  legendLine,
+  legendTitle,
   captionCores,
   captionMemory,
   slotOf,
@@ -120,20 +122,19 @@ describe('thresholds', () => {
 })
 
 describe('the stall note', () => {
-  it('says OpenCode is unaffected, muted, while it does not wait', () => {
-    expect(stallNote(neighbourStallHost)).toEqual({ text: 'OpenCode unaffected', bad: false })
+  it('says nothing while OpenCode does not wait, however the machine stalls', () => {
+    expect(stallNote(neighbourStallHost)).toBeUndefined()
   })
 
-  it('says OpenCode or Vltra waits on memory, red', () => {
-    expect(stallNote(swappingHost)).toEqual({ text: 'OpenCode waits on memory 7%', bad: true })
-    expect(stallNote({ ...swappingHost, memoryWaits: { opencode: 6, vltra: 8 } })).toEqual({
-      text: 'OpenCode waits on memory 6% · Vltra waits on memory 8%',
-      bad: true
-    })
+  it('says OpenCode or Vltra waits on memory', () => {
+    expect(stallNote(swappingHost)).toBe('OpenCode waits on memory 7%')
+    expect(stallNote({ ...swappingHost, memoryWaits: { opencode: 6, vltra: 8 } })).toBe(
+      'OpenCode waits on memory 6% · Vltra waits on memory 8%'
+    )
   })
 
-  it("without their cgroups, the machine's stall in red, else nothing", () => {
-    expect(stallNote(busy)).toEqual({ text: 'tasks wait on memory 10%', bad: true })
+  it("without their cgroups, the machine's stall, else nothing", () => {
+    expect(stallNote(busy)).toBe('tasks wait on memory 10%')
     expect(stallNote(quiet)).toBeUndefined()
   })
 })
@@ -153,7 +154,12 @@ describe('figures', () => {
       '3d'
     ])
     expect(uptimeText(5 * 3600)).toBe('up 5 h')
-    expect(hostFacts(busyHost)).toBe('32 cores · 62 GB · up 32 days')
+    // Cores and RAM are the bars'; the disk's figures on hover.
+    expect(hostFacts(busyHost)).toEqual({
+      uptime: 'up 32 days',
+      disk: { text: 'disk 72%', title: '115 / 160 GB used' }
+    })
+    expect(hostFacts({ ...busyHost, disk: undefined })).toEqual({ uptime: 'up 32 days' })
   })
 
   it('names commands: tags, instances, browsers', () => {
@@ -285,7 +291,7 @@ describe('bars', () => {
     ])
   })
 
-  it('draws CPU over the cores, the load past them red (half the cores at most); memory over RAM and swap', () => {
+  it('draws CPU over the cores, the load past them red (half the cores at most); memory over RAM', () => {
     const cpu = cpuParts(busyHost, busyUsage.kinds, busyUsage.cores)
 
     // 28.6 of the 29 cores in use by kind: the rest, 0.4, in the fifth step.
@@ -303,17 +309,59 @@ describe('bars', () => {
       'rest',
       'empty'
     ])
-    expect(memory.reduce((sum, part) => sum + part.value, 0)).toBe(124 * gib)
+    // RAM + swap in use over RAM, as the figure and the graph's dashed line.
+    expect(memory.reduce((sum, part) => sum + part.value, 0)).toBe(62 * gib)
+    expect(memory.find(part => part.tone === 'empty')?.value).toBe(28 * gib)
+    // Past RAM the kinds fill the bar, nothing empty.
+    expect(memoryParts(swappingHost, []).map(part => part.tone)).toEqual([5])
   })
 
-  it('captions the three largest kinds and the load', () => {
-    expect(cpuLabel(busyHost, 29)).toBe('CPU · 29 of 32 cores in use')
-    expect(
-      legendEntries(cpuParts(busyHost, busyUsage.kinds, 29), captionCores).map(entry => entry.name)
-    ).toEqual(['model checks', 'tests', 'services', 'databases', 'other'])
+  it('titles each bar with its one figure and the load', () => {
+    expect(cpuFigure(busyHost, 29)).toEqual({ value: '29', rest: ' of 32 cores', bad: false })
     expect(loadText(busyHost)).toEqual({ text: 'load 163%', bad: true })
     expect(loadText(swappingHost)).toEqual({ text: 'load 93%', bad: false })
-    expect(memoryLabel(busyHost)).toBe('Memory · 21 GB RAM + 13 GB swap')
+    // RAM + swap summed before rounding (20.6 + 19.7 is 40, not 21 + 20), of RAM.
+    expect(memoryFigure(busyHost)).toEqual({
+      value: '34',
+      rest: ' of 62 GB',
+      bad: false,
+      swap: '13'
+    })
+    expect(
+      memoryFigure({
+        ...busyHost,
+        memory: { used: 20.6 * gib, total: 62 * gib },
+        swap: { used: 19.7 * gib, total: 62 * gib }
+      })?.value
+    ).toBe('40')
+    // Red past RAM; no swap note with next to none in swap.
+    expect(memoryFigure(swappingHost)).toMatchObject({ value: '77', bad: true })
+    expect(memoryFigure({ ...busyHost, swap: { used: 2 ** 20, total: 62 * gib } })?.swap).toBe(
+      undefined
+    )
+    expect(memoryFigure({ ...busyHost, memory: undefined })).toBeUndefined()
+  })
+
+  it('keeps each legend to one line: three kinds, then how many more; all on hover', () => {
+    const cpu = legendEntries(cpuParts(busyHost, busyUsage.kinds, 29), captionCores)
+
+    expect(cpu.map(entry => entry.name)).toEqual([
+      'model checks',
+      'tests',
+      'services',
+      'databases',
+      'other'
+    ])
+    expect(legendLine(cpu).shown.map(entry => entry.name)).toEqual([
+      'model checks',
+      'tests',
+      'services'
+    ])
+    expect(legendLine(cpu).more).toBe(2)
+    expect(legendLine(cpu.slice(0, 2)).more).toBe(0)
+    expect(legendTitle(cpu, coresFigure)).toBe(
+      'model checks 22 · tests 5.3 · services 1.0 · databases 0.3 · other 0.4'
+    )
     expect(
       legendEntries(memoryParts(busyHost, busyUsage.kinds), captionMemory).map(entry => entry.name)
     ).toEqual(['model checks', 'databases', 'tests', 'services', 'other'])
