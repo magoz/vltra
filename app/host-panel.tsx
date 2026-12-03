@@ -540,6 +540,9 @@ const memoryHeight = 28
 /** Each spike's label takes a 12px row of its own above the CPU bars, never over them. */
 const spikeRow = 12
 
+/** A slot's centre across the chart, in %. */
+const slotCenter = (slot: number, count: number) => ((slot + 0.5) / count) * 100
+
 /** A chart's name in the graph's left gutter: `CPU`, `RAM`. */
 const gutterLabel =
   'text-muted-foreground self-start text-[9.5px] leading-none font-medium tracking-[0.14em] uppercase'
@@ -634,17 +637,18 @@ export function HistoryGraph({
             <span />
             <div style={{ height: history.spikes.length * spikeRow }} className="relative">
               {history.spikes.map((spike, index) => {
-                const slot = slotOf(spike.at, end, history)
-                const right = slot > slots.length / 2
+                const center = slotCenter(slotOf(spike.at, end, history), slots.length)
+                const right = center > 50
 
+                // Beside its hairline (5px off it), on the side with room.
                 return (
                   <span
                     key={spike.at}
                     style={{
                       top: index * spikeRow,
                       ...(right
-                        ? { right: `${((slots.length - 1 - slot) / slots.length) * 100}%` }
-                        : { left: `${(slot / slots.length) * 100}%` })
+                        ? { right: `calc(${100 - center}% + 5px)` }
+                        : { left: `calc(${center}% + 5px)` })
                     }}
                     className="text-foreground absolute text-[10.5px] leading-3 whitespace-nowrap"
                   >
@@ -683,6 +687,20 @@ export function HistoryGraph({
             style={{ bottom: (cores / scale) * graphHeight }}
             className="border-muted-foreground absolute inset-x-0 border-t border-dashed opacity-60"
           />
+          {history.spikes.map((spike, index) => (
+            <span
+              key={spike.at}
+              aria-hidden
+              data-spike-line
+              style={{
+                left: `${slotCenter(slotOf(spike.at, end, history), slots.length)}%`,
+                // Up through the band to the middle of its label's line (the chart sits 4px
+                // under the band).
+                top: -((history.spikes.length - index) * spikeRow - spikeRow / 2 + 4)
+              }}
+              className="bg-muted-foreground absolute bottom-0 w-px -translate-x-1/2 opacity-80"
+            />
+          ))}
         </div>
         <span aria-hidden className={cn(gutterLabel, 'mt-2')}>
           RAM

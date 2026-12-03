@@ -275,7 +275,7 @@ HOURS`, the answer's range) and on its right the picker (`RangePicker`: `10M · 
   that bucket's load reached the cores (`overloaded`: tasks queued), up to two spikes labelled
   (`13:10 models:check, 21 cores`; under a minute to the second, `13:10:30`; the day's
   `14:30 models:check, 21 cores`) in a band above the bars, 12px a label (`spikeRow`), never over
-  the bars or the line; no figures (the blocks on top have them): each chart named in a narrow
+  the bars or the line, each 5px beside a muted hairline (`data-spike-line`) that runs from its bar's centre up to the middle of its label's line; no figures (the blocks on top have them): each chart named in a narrow
   left gutter, `CPU`, `RAM` (9.5px tracked muted); the memory row 28px on RAM's scale (a
   dashed line at RAM, swap in use above it; red where OpenCode or Vltra stalled), times (start,
   now; the day's also its middle, `axisMiddle`);

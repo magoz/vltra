@@ -253,6 +253,14 @@ describe('host load (desktop header)', () => {
 
     expect(bars.contains(spike)).toBe(false)
     expect(spike.parentElement?.nextElementSibling?.nextElementSibling).toBe(bars)
+    // A hairline ties it to its bar: from the bar's centre up to the middle of the label's line.
+    const lines = bars.querySelectorAll<HTMLElement>('[data-spike-line]')
+
+    expect(lines).toHaveLength(1)
+    expect(Number.parseFloat(lines[0]?.style.top ?? '0')).toBeLessThan(0)
+    expect(spike.style.right).toBe(
+      `calc(${100 - Number.parseFloat(lines[0]?.style.left ?? '0')}% + 5px)`
+    )
     expect(
       within(range)
         .getByRole('img', { name: 'Memory by 10 s' })
