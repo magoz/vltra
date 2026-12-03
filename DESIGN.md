@@ -478,11 +478,14 @@ OpenCode.
   there, or cannot be asked. Either way database leases are released, nothing is forced (a
   checkout with uncommitted changes is refused). Then its branch is deleted when GitHub has its
   commits, else kept and the toast says why ("branch kept: 3 commits only on this machine").
-  Then its test databases are removed: the Docker containers o-o's and yolk-sdk's `pnpm test:pg`
-  keep warm per checkout (labelled `o-o.test-pg` / `yolk.test-pg` with the checkout's path, or a
-  folder in it), which nothing removed once the worktree was gone. Best effort: Docker
+  Then its test databases are removed: the Docker containers and named volumes projects keep per
+  checkout, labelled with the checkout's path: the generic `dev.checkout` (containers and volumes,
+  exactly the checkout, as `provision retire` removes them, so this is its backstop) and o-o's and
+  yolk-sdk's `pnpm test:pg` containers (`o-o.test-pg` / `yolk.test-pg`, the checkout or a folder
+  in it, until they move to `dev.checkout`), which nothing removed once the worktree was gone. Best effort: Docker
   unreachable or a removal failing never fails the retirement, the toast says so ("test database
-  removed", "test databases not checked: Docker unreachable"); Clean up's toast adds them up.
+  and volume removed", "test databases not checked: Docker unreachable"); Clean up's toast adds
+  them up.
   Sessions there become "folder deleted" (handled). **Clean up** retires a project's merged and
   closed ones, Vltra's and Pi's, in one go, one after another, from a list of checkboxes (all
   ticked), and deletes the old branches with them.

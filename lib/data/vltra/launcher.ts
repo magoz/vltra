@@ -419,8 +419,8 @@ export const retireRefusal = (
  * leases are released, nothing is forced, and its sessions count as "folder deleted" (handled) at
  * once. Then its branch goes when GitHub has its commits, checked now (`branchAfterRetire`), else
  * it stays and the result says why; `keepBranch` leaves it to the caller. Last its test databases
- * (`removeTestDatabases`: o-o / yolk-sdk `test:pg` containers labelled with its path), which never
- * fail the retirement.
+ * (`removeTestDatabases`: containers and named volumes labelled with its path, `dev.checkout` or
+ * o-o / yolk-sdk `test:pg`'s labels), which never fail the retirement.
  */
 export const retireWorktree = (input: RetireWorktreeInput) =>
   Effect.gen(function* () {

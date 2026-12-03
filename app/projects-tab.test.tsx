@@ -443,7 +443,7 @@ describe('worktrees', () => {
           input.directory === vltraDone
             ? {
                 branch: { name: 'feat/done', outcome: 'deleted' },
-                testDatabases: { outcome: 'removed', count: 1 }
+                testDatabases: { outcome: 'removed', count: 1, volumes: 1 }
               }
             : { testDatabases: { outcome: 'unchecked', reason: 'Docker unreachable' } }
       }
@@ -457,13 +457,15 @@ describe('worktrees', () => {
 
       const confirm = await screen.findByRole('alertdialog')
 
-      expect(confirm.textContent).toContain('Its test databases')
+      expect(confirm.textContent).toContain('Its Docker containers and named volumes are removed')
       fireEvent.click(within(confirm).getByRole('button', { name: 'Retire' }))
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     }
 
     expect(
-      await screen.findByText('Retired feat/done and deleted its branch; test database removed')
+      await screen.findByText(
+        'Retired feat/done and deleted its branch; test database and volume removed'
+      )
     ).toBeTruthy()
     expect(
       await screen.findByText('Retired pi/thing; test databases not checked: Docker unreachable')
@@ -595,7 +597,9 @@ describe('clean up', () => {
         retired: input =>
           input.directory === vltraPi
             ? { testDatabases: { outcome: 'unchecked', reason: 'Docker unreachable' } }
-            : { testDatabases: { outcome: 'removed', count: 2 } }
+            : input.directory === vltraOld
+              ? { testDatabases: { outcome: 'removed', count: 2, volumes: 1 } }
+              : { testDatabases: { outcome: 'removed', count: 2 } }
       }
     })
 
@@ -608,7 +612,7 @@ describe('clean up', () => {
 
     expect(
       await screen.findByText(
-        'Retired 3 worktrees, deleted 3 branches, removed 4 test databases; test databases not checked (Docker unreachable)'
+        'Retired 3 worktrees, deleted 3 branches, removed 4 test databases and 1 volume; test databases not checked (Docker unreachable)'
       )
     ).toBeTruthy()
   })

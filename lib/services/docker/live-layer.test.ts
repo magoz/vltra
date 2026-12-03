@@ -6,7 +6,13 @@ import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
 import * as NodePath from '@effect/platform-node/NodePath'
 import { afterAll, describe, expect, it } from '@effect/vitest'
 import { Effect, Layer, Option } from 'effect'
-import { labelledArgs, parseLabelled, removeArgs } from '@/lib/services/docker/cli'
+import {
+  labelledArgs,
+  parseLabelled,
+  parseLabelledVolumes,
+  removeArgs,
+  removeVolumesArgs
+} from '@/lib/services/docker/cli'
 import { makeDocker } from '@/lib/services/docker/live-layer'
 import type { DockerOptions } from '@/lib/services/docker/live-layer'
 import { Docker } from '@/lib/services/docker/service'
@@ -35,6 +41,16 @@ writeFileSync(
 echo "$*" >> ${JSON.stringify(log)}
 case "$1:$DOCKER_FAKE" in
   *:down) echo 'permission denied while trying to connect to the docker API' >&2; exit 1 ;;
+  volume:*)
+    case "$2:$DOCKER_FAKE" in
+      ls:garbage) echo 'DRIVER    VOLUME NAME' ;;
+      ls:*)
+        echo '{"name":"neo-dev-pg-1","value":"/repos/neo-x"}'
+        echo '{"name":"neo_dev.2","value":"/repos/n,y"}' ;;
+      rm:fails) echo 'Error response from daemon: volume is in use - [/secret]' >&2; exit 1 ;;
+      rm:*) shift 2; for name in "$@"; do echo "$name"; done ;;
+      *) exit 2 ;;
+    esac ;;
   ps:garbage) echo 'CONTAINER ID   IMAGE' ;;
   ps:slow) sleep 5 ;;
   ps:*)
@@ -81,6 +97,16 @@ const labelled = (fake: string, options?: DockerOptions, searchPath?: string) =>
 const remove = (fake: string, ids: ReadonlyArray<string>) =>
   Effect.flatMap(Docker, docker => docker.remove(ids)).pipe(Effect.provide(dockerLayer(fake)))
 
+const labelledVolumes = (fake: string) =>
+  Effect.flatMap(Docker, docker => docker.labelledVolumes('dev.checkout')).pipe(
+    Effect.provide(dockerLayer(fake))
+  )
+
+const removeVolumes = (fake: string, names: ReadonlyArray<string>) =>
+  Effect.flatMap(Docker, docker => docker.removeVolumes(names)).pipe(
+    Effect.provide(dockerLayer(fake))
+  )
+
 describe('DockerLive', () => {
   it.live('lists every container carrying the label, with its value, by argv', () =>
     Effect.gen(function* () {
@@ -122,6 +148,39 @@ describe('DockerLive', () => {
       expect(calls()).toEqual([`rm --force --volumes ${a} ${b}`, `rm --force --volumes ${a}`])
     })
   )
+
+  it.live('lists every named volume carrying the label, with its value, by argv', () =>
+    Effect.gen(function* () {
+      writeFileSync(log, '')
+
+      expect(yield* labelledVolumes('ok')).toEqual([
+        { name: 'neo-dev-pg-1', value: '/repos/neo-x' },
+        { name: 'neo_dev.2', value: '/repos/n,y' }
+      ])
+      expect(calls()).toEqual([
+        'volume ls --filter label=dev.checkout --format {"name":{{json .Name}},"value":{{json (.Label "dev.checkout")}}}'
+      ])
+      expect(yield* Effect.flip(labelledVolumes('down'))).toMatchObject({ reason: 'unreachable' })
+      expect(yield* Effect.flip(labelledVolumes('garbage'))).toMatchObject({
+        reason: 'unreadable'
+      })
+    })
+  )
+
+  it.live('removes named volumes by name; a failure never repeats its output', () =>
+    Effect.gen(function* () {
+      writeFileSync(log, '')
+
+      yield* removeVolumes('ok', ['neo-dev-pg-1', 'neo_dev.2'])
+      yield* removeVolumes('ok', [])
+
+      const failed = yield* Effect.flip(removeVolumes('fails', ['neo-dev-pg-1']))
+
+      expect(failed._tag).toBe('DockerRemoveError')
+      expect(failed.message).toBe('Docker could not remove it')
+      expect(calls()).toEqual(['volume rm neo-dev-pg-1 neo_dev.2', 'volume rm neo-dev-pg-1'])
+    })
+  )
 })
 
 describe('the docker CLI readers', () => {
@@ -135,5 +194,17 @@ describe('the docker CLI readers', () => {
   it('never builds an rm for something that is not an id', () => {
     expect(removeArgs([a, '--all'])).toEqual(Option.none())
     expect(labelledArgs('yolk.test-pg')).toContain('label=yolk.test-pg')
+  })
+
+  it('reads volumes all or nothing, and never removes something that is not a volume name', () => {
+    expect(parseLabelledVolumes('{"name":"v1","value":"/x"}\n')).toEqual(
+      Option.some([{ name: 'v1', value: '/x' }])
+    )
+    expect(parseLabelledVolumes('{"name":"v1","value":"/x"}\n{"name":"-f","value":"/x"}')).toEqual(
+      Option.none()
+    )
+    expect(removeVolumesArgs(['v1', '--force'])).toEqual(Option.none())
+    expect(removeVolumesArgs(['v1', 'a/b'])).toEqual(Option.none())
+    expect(removeVolumesArgs(['v1'])).toEqual(Option.some(['volume', 'rm', 'v1']))
   })
 })

@@ -4,7 +4,15 @@ import * as NodePath from '@effect/platform-node/NodePath'
 import { Effect, Layer, Option, Predicate, Stream } from 'effect'
 import type { Duration } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/unstable/process'
-import { isLabelKey, labelledArgs, parseLabelled, removeArgs } from '@/lib/services/docker/cli'
+import {
+  isLabelKey,
+  labelledArgs,
+  labelledVolumesArgs,
+  parseLabelled,
+  parseLabelledVolumes,
+  removeArgs,
+  removeVolumesArgs
+} from '@/lib/services/docker/cli'
 import { Docker, DockerRemoveError, DockerUnavailableError } from '@/lib/services/docker/service'
 import type { DockerOperations } from '@/lib/services/docker/service'
 
@@ -68,39 +76,62 @@ export const makeDocker = (options: DockerOptions = {}) =>
         })
       )
 
-    const labelled: DockerOperations['labelled'] = label =>
+    /** What carries `label`: `args` lists it, `parse` reads the list. */
+    const list = <A>(
+      label: string,
+      args: (label: string) => ReadonlyArray<string>,
+      parse: (stdout: string) => Option.Option<ReadonlyArray<A>>
+    ): Effect.Effect<ReadonlyArray<A>, DockerUnavailableError> =>
       Effect.gen(function* () {
         if (!isLabelKey(label)) return yield* Effect.die(new Error(`Not a label key: ${label}`))
 
-        const { stdout, exitCode } = yield* docker(labelledArgs(label), listTimeout)
+        const { stdout, exitCode } = yield* docker(args(label), listTimeout)
 
         // The CLI exits 1 when it cannot reach the daemon (not running, socket permissions).
         if (exitCode !== 0) {
           return yield* unavailable('unreachable', 'the Docker daemon did not answer')
         }
 
-        return yield* Option.match(parseLabelled(stdout), {
+        return yield* Option.match(parse(stdout), {
           onNone: () => Effect.fail(unavailable('unreadable', 'docker answered an unknown list')),
           onSome: Effect.succeed
         })
-      }).pipe(Effect.withSpan('docker.labelled'))
+      })
 
-    const remove: DockerOperations['remove'] = ids =>
+    /** Removes what `args` names (none: not what it removes, a defect). */
+    const removeAll = (
+      targets: ReadonlyArray<string>,
+      args: (targets: ReadonlyArray<string>) => Option.Option<ReadonlyArray<string>>
+    ): Effect.Effect<void, DockerRemoveError | DockerUnavailableError> =>
       Effect.gen(function* () {
-        if (ids.length === 0) return
+        if (targets.length === 0) return
 
-        const args = removeArgs(ids)
+        const argv = args(targets)
 
-        if (Option.isNone(args)) return yield* Effect.die(new Error('Not container ids'))
+        if (Option.isNone(argv)) return yield* Effect.die(new Error('Not removable by Vltra'))
 
-        const { exitCode } = yield* docker(args.value, removeTimeout)
+        const { exitCode } = yield* docker(argv.value, removeTimeout)
 
         if (exitCode !== 0) {
           return yield* new DockerRemoveError({ message: 'Docker could not remove it' })
         }
-      }).pipe(Effect.withSpan('docker.remove'))
+      })
 
-    const operations: DockerOperations = { labelled, remove }
+    const labelled: DockerOperations['labelled'] = label =>
+      list(label, labelledArgs, parseLabelled).pipe(Effect.withSpan('docker.labelled'))
+
+    const remove: DockerOperations['remove'] = ids =>
+      removeAll(ids, removeArgs).pipe(Effect.withSpan('docker.remove'))
+
+    const labelledVolumes: DockerOperations['labelledVolumes'] = label =>
+      list(label, labelledVolumesArgs, parseLabelledVolumes).pipe(
+        Effect.withSpan('docker.labelledVolumes')
+      )
+
+    const removeVolumes: DockerOperations['removeVolumes'] = names =>
+      removeAll(names, removeVolumesArgs).pipe(Effect.withSpan('docker.removeVolumes'))
+
+    const operations: DockerOperations = { labelled, remove, labelledVolumes, removeVolumes }
 
     return operations
   })
