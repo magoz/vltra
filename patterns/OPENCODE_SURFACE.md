@@ -178,6 +178,7 @@ build, so check each by hand after an upgrade (verified on 2.0.22).
 | Its router follows `replaceState` + `popstate` (session switch)    | `chat-navigation.ts`          |
 | Composer `[data-component="composer-editor"][contenteditable]`     | `chat-composer.ts`            |
 | `opencode:session-tabs-removed` event, `…browser.dat:tabs` storage | `chat-tabs.ts`                |
+| Dead terminal pane's error line; `online` remounts it (2.2.6)      | `chat-terminal.ts`            |
 | Root paths it serves, and its worker at `/sw.js` (kept out)        | `proxy.ts`, `public/sw.js`    |
 
 A broken router move shows as Vltra's header on the new session and the chat on the old one.

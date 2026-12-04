@@ -9,6 +9,7 @@ import { scrollChat, scrollChatToEnd } from '@/app/chat-scroll'
 import { holdFocusFromKeyboard } from '@/app/keyboard-focus'
 import { ChatMove, chatMove, showInChat } from '@/app/chat-navigation'
 import { useCloseDoneTabs } from '@/app/chat-tabs'
+import { useReviveTerminal } from '@/app/chat-terminal'
 import { useVltra } from '@/app/vltra-context'
 import { sessionTitle } from '@/app/vltra-format'
 import { useVltraActions } from '@/app/vltra-actions'
@@ -205,6 +206,7 @@ function OpenCodeChat({
   const shown = useChatSession(frame, sessionID, url)
   useFollowChat(frame, shown, onClose)
   useCloseDoneTabs(frame, loaded, sessionID, url)
+  useReviveTerminal(frame, loaded)
 
   return (
     <div className="relative min-h-0 flex-1">
