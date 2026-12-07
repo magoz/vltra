@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { excerptText } from '@/app/use-run-summary'
+import { excerptText } from './VltraFormat.ts'
 
 describe('excerptText', () => {
   it('reads an answer as one line of words, without markdown marks', () => {

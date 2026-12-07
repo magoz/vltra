@@ -181,3 +181,15 @@ export const endText = (row: Pick<VltraRow, 'outcome' | 'interrupt'>): string =>
 
 export const plural = (count: number, one: string, many: string) =>
   `${count} ${count === 1 ? one : many}`
+
+/**
+ * An answer as one line of plain text: markdown's marks (headings, emphasis, code ticks, list
+ * bullets) and line breaks dropped, so two clamped lines show words, not syntax.
+ */
+export const excerptText = (answer: string): string =>
+  answer
+    .replace(/```[^\n]*\n?/g, ' ')
+    .replace(/^\s{0,3}(?:#{1,6}\s+|[-*+]\s+|>\s?|\d+\.\s+)/gm, '')
+    .replace(/[`*_]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
