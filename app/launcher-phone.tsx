@@ -8,7 +8,7 @@ import { launcherRepos } from '@/app/launcher-context'
 import type { LauncherRequest } from '@/app/launcher-context'
 import { labelClass } from '@/app/meter-cells'
 import { useVltra } from '@/app/vltra-context'
-import { relativeTime } from '@/app/vltra-format'
+import { relativeTime } from '@/domain/VltraFormat'
 import { DialogTitle } from '@/components/ui/dialog'
 import { useCloseOnBack } from '@/components/ui/use-close-on-back'
 import {

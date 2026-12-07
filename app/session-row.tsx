@@ -9,13 +9,13 @@ import {
   sessionTitle,
   stuckText,
   waitText
-} from '@/app/vltra-format'
+} from '@/domain/VltraFormat'
 import { sessionHref, useVltra } from '@/app/vltra-context'
 import { ReopenButton } from '@/app/handled-button'
-import { wakeText } from '@/app/snooze-time'
+import { wakeText } from '@/domain/SnoozeTime'
 import { StateMarker } from '@/app/state-marker'
 import type { BoardRow } from '@/domain/Board'
-import { isSnoozed, isWaiting } from '@/domain/SessionState'
+import { isReopenable, isSnoozed, isWaiting } from '@/domain/SessionState'
 import type { VltraRow } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
@@ -89,13 +89,6 @@ function EndLabel({ row }: { readonly row: VltraRow }) {
 export function GoneLabel() {
   return <span className="text-muted-foreground">folder deleted</span>
 }
-
-/**
- * A handled session can be reopened unless it never ran: by its marker, or (without one) because
- * its folder is gone.
- */
-export const isReopenable = (row: VltraRow) =>
-  row.state === 'handled' && (row.gone ? row.idle !== undefined : row.handled !== undefined)
 
 /** The one-line state label of a Projects row. */
 function StateLabel({ row, now }: { readonly row: VltraRow; readonly now: number }) {

@@ -1,7 +1,7 @@
 'use client'
 
 import { useVltra } from '@/app/vltra-context'
-import { relativeTime } from '@/app/vltra-format'
+import { relativeTime } from '@/domain/VltraFormat'
 import { PushState, usePush } from '@/app/use-push'
 import type { Push } from '@/app/use-push'
 import { ShortcutSettings } from '@/app/shortcut-settings'

@@ -4,7 +4,7 @@ import { Predicate } from 'effect'
 import { useTransition } from 'react'
 import { toast } from 'sonner'
 import { settled, useVltraActions } from '@/app/vltra-actions'
-import { plural } from '@/app/vltra-format'
+import { plural } from '@/domain/VltraFormat'
 import { busyReason } from '@/app/retire-worktree'
 import {
   AlertDialog,

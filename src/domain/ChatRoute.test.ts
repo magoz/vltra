@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ChatMove, chatMove, isChatRoute } from '@/app/chat-navigation'
+import { ChatMove, chatMove, isChatRoute } from './ChatRoute.ts'
 
 const server = 'aHR0cHM6Ly92bHRyYS5sb2NhbGhvc3Q'
 

@@ -12,7 +12,7 @@ import { RetireWorktree } from '@/app/retire-worktree'
 import { ProjectRow } from '@/app/session-row'
 import { labelClass } from '@/app/meter-cells'
 import { useVltra } from '@/app/vltra-context'
-import { relativeTime, sessionTitle } from '@/app/vltra-format'
+import { relativeTime, sessionTitle } from '@/domain/VltraFormat'
 import { OwnerBadge, PrBadge } from '@/app/worktree-badges'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu'
 import {

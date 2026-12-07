@@ -6,8 +6,8 @@ import {
   servicesOf,
   waitingOn,
   watchDueAt
-} from '@/domain/SessionState'
-import type { VltraRow, SessionActivity, SessionWait } from '@/domain/Vltra'
+} from './SessionState.ts'
+import type { VltraRow, SessionActivity, SessionWait } from './Vltra.ts'
 
 // Display formatting for the dashboard. Pure; times are epoch milliseconds.
 

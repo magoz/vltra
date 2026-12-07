@@ -201,3 +201,10 @@ export const countRows = (rows: ReadonlyArray<VltraRow>, now: number): VltraCoun
 
   return counts
 }
+
+/**
+ * A handled session can be reopened unless it never ran: by its marker, or (without one) because
+ * its folder is gone.
+ */
+export const isReopenable = (row: VltraRow) =>
+  row.state === 'handled' && (row.gone ? row.idle !== undefined : row.handled !== undefined)

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { formatWakeTime } from '@/app/snooze-time'
+import { formatWakeTime } from '@/domain/SnoozeTime'
 import { fakeActions } from '@/app/testing/dashboard-fixtures'
 import { SettingsProvider } from '@/app/use-settings'
 import { useWakeTime } from '@/app/use-wake-time'

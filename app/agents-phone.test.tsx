@@ -12,7 +12,7 @@ import {
 import { phoneFetch, stubPhone, swipe } from '@/app/testing/phone'
 import type { Answers } from '@/app/testing/phone'
 import { hour, now, vltraLive } from '@/app/testing/vltra-scenario'
-import { defaultWakeTime, presetText, snoozePresets } from '@/app/snooze-time'
+import { defaultWakeTime, presetText, snoozePresets } from '@/domain/SnoozeTime'
 import { swipeDistance } from '@/app/use-swipe'
 import type { LiveVltra } from '@/domain/Board'
 import type { HostSummary, HostUsage, VltraRow } from '@/domain/Vltra'

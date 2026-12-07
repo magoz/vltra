@@ -5,7 +5,7 @@ import { useId, useMemo, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { settled, useVltraActions } from '@/app/vltra-actions'
 import { useVltra } from '@/app/vltra-context'
-import { plural } from '@/app/vltra-format'
+import { plural } from '@/domain/VltraFormat'
 import { useLauncher } from '@/app/launcher-context'
 import {
   AlertDialog,

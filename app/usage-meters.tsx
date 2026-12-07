@@ -16,7 +16,7 @@ import {
 import { useHostSummary, useHostUsage } from '@/app/use-host'
 import { useUsageSummary } from '@/app/use-usage'
 import { useVltra } from '@/app/vltra-context'
-import { relativeTime } from '@/app/vltra-format'
+import { relativeTime } from '@/domain/VltraFormat'
 import {
   Sheet,
   SheetContent,

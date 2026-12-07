@@ -9,7 +9,7 @@ import type { CheckItem } from '@/app/check-list'
 import { useLauncher } from '@/app/launcher-context'
 import { settled, useVltraActions } from '@/app/vltra-actions'
 import { useVltra } from '@/app/vltra-context'
-import { plural, relativeTime } from '@/app/vltra-format'
+import { plural, relativeTime } from '@/domain/VltraFormat'
 import {
   AlertDialog,
   AlertDialogCancel,

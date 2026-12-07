@@ -10,7 +10,7 @@ import {
   startOfDay,
   wakeAtText,
   wakeText
-} from '@/app/snooze-time'
+} from './SnoozeTime.ts'
 
 // Local dates (`new Date(y, m, d, h, min)`), so these hold in any time zone.
 const local = (month: number, day: number, hours = 0, minutes = 0) =>

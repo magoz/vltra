@@ -4,13 +4,12 @@ import { CheckIcon, ChevronLeftIcon, EllipsisIcon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { useLauncher } from '@/app/launcher-context'
-import { isReopenable } from '@/app/session-row'
 import { useSnoozePicker } from '@/app/snooze-dialog'
 import { StateMarker } from '@/app/state-marker'
 import { useHandled } from '@/app/use-handled'
 import { useKeymap } from '@/app/use-settings'
 import { sessionHref, useVltra } from '@/app/vltra-context'
-import { relativeTime } from '@/app/vltra-format'
+import { relativeTime } from '@/domain/VltraFormat'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -23,7 +22,7 @@ import {
 import type { BoardRow } from '@/domain/Board'
 import { worktreeAt } from '@/domain/Checkouts'
 import { shortcutLabel } from '@/domain/Keymap'
-import { canMarkDone, isWaiting } from '@/domain/SessionState'
+import { canMarkDone, isReopenable, isWaiting } from '@/domain/SessionState'
 import type { VltraRow } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 

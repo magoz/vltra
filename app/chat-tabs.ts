@@ -4,7 +4,7 @@ import { Option, Schema } from 'effect'
 import { useEffect } from 'react'
 import type { RefObject } from 'react'
 import { useVltra } from '@/app/vltra-context'
-import type { VltraRow } from '@/domain/Vltra'
+import { doneTabs } from '@/domain/ChatRoute'
 
 /**
  * OpenCode's own window event for sessions whose tabs are gone (v2.0.22
@@ -119,12 +119,6 @@ export function closeChatTabs(
 
   return () => window.clearTimeout(timer)
 }
-
-/** Done (handled) sessions other than the open one, sorted: the tabs the chat should not keep. */
-export const doneTabs = (rows: ReadonlyMap<string, VltraRow>, open: string): Array<string> =>
-  Array.from(rows.values())
-    .flatMap(row => (row.state === 'handled' && row.id !== open ? [row.id] : []))
-    .sort()
 
 /**
  * Keeps done sessions out of the chat's OpenCode tab strip (Vltra opens every session in it, so
