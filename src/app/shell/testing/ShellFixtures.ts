@@ -80,5 +80,19 @@ export const shellAt = (url: string, fields: Partial<ShellModel> = {}): ShellMod
   snoozing: null,
   listedOpen: null,
   toasts: 0,
+  leaderAt: null,
+  helpOpen: false,
+  appWindow: { standalone: false, overlay: false },
+  linked: true,
+  updateWaiting: false,
+  dismissing: new Set(),
   ...fields
+})
+
+/** The shell's props at `url`: the page's build `build-1`, not a Mac. */
+export const shellProps = (url: string) => ({
+  route: routeAt(url),
+  openSection: null,
+  build: 'build-1',
+  mac: false
 })

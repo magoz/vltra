@@ -1,0 +1,64 @@
+import { Effect, Layer, Predicate, Schema } from 'effect'
+import { KeyValueStore } from 'effect/persistence'
+import { Component, Router } from 'effect/ui'
+import { Html } from 'effect/ui/html'
+import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing'
+import { Toaster } from 'effect/ui/kit'
+import { Locator, TestHost } from 'effect/ui/testing'
+import { Toasts } from '../../kit/Toast.ts'
+import { ToastActions } from '../../kit/ToastAction.ts'
+import type { Launches } from '../../launches/services/Launches.ts'
+import type { Page } from '../../page/Page.ts'
+import type { BrowserPush } from '../../push/services/BrowserPush.ts'
+import type { Sessions } from '../../sessions/services/Sessions.ts'
+import type { Vltra } from '../../vltra/services/Vltra.ts'
+import { AppRoute } from '../../routes.ts'
+import { shellLayer, ShellNoDeps } from '../Shell.ts'
+
+// The shell as the root draws it, for Plays: inside the toasts, with the toasts' actions and their
+// Toaster, every service in memory (the vltra, the writes, the launches, push, the window).
+
+/** The page's build in the harness (`MemoryVltra` serves `build-1` until a test deploys). */
+export const pageBuild = 'build-1'
+
+/** Every service the shell's Commands and queries use. */
+export type ShellServices = Sessions | Vltra | Launches | BrowserPush | Page
+
+export const harnessOf = (services: Layer.Layer<ShellServices>) => {
+  const Shell = ShellNoDeps.pipe(Component.provide(shellLayer(services)))
+
+  return Html.component({
+    name: 'ShellHarness',
+    props: Schema.Struct({ route: AppRoute }),
+    model: Schema.Null,
+    message: Schema.Never
+  })
+    .make({
+      init: () => null,
+      update: $ => $.model,
+      view: h =>
+        Toasts(h, {
+          children: [
+            Predicate.isTagged(h.props.route, 'Dashboard') &&
+              Shell(h, {
+                props: { route: h.props.route, openSection: null, build: pageBuild, mac: false },
+                onEmit: { RequestedLauncher: () => undefined }
+              })
+          ]
+        })
+    })
+    .pipe(Component.provide(Layer.mergeAll(Toaster.layer, ToastActions.layer)))
+}
+
+/** What the entry module provides: the memory router at `url`, storage, the host, document keys. */
+export const shellPlatform = (url = '/') =>
+  Layer.mergeAll(
+    Router.memory({ routes: AppRoute, url }),
+    KeyValueStore.layerMemory,
+    TestGlobalEvents.layer,
+    TestHtmlHost.layer()
+  ).pipe(Layer.provideMerge(TestHost.layer()))
+
+export const currentUrl = Effect.map(Router.Router, router => router.location().url)
+
+export const card = (sessionID: string) => Locator.attr('data-session', sessionID)

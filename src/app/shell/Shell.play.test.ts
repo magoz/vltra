@@ -1,62 +1,27 @@
 import { assert, layer } from '@effect/vitest'
-import { Effect, Layer, Predicate, Queue, Ref, Schema } from 'effect'
-import { KeyValueStore } from 'effect/persistence'
+import type { Launch, VltraRow } from '#domain/Vltra'
+import { Effect, Layer, Option, Queue, Ref } from 'effect'
 import { TestClock } from 'effect/testing'
-import { Component, Router } from 'effect/ui'
-import { Html } from 'effect/ui/html'
-import { HtmlLocator, HtmlPlay, TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing'
-import { Toaster } from 'effect/ui/kit'
-import { Locator, TestHost } from 'effect/ui/testing'
-import { Toasts } from '../kit/Toast.ts'
-import { ToastActions } from '../kit/ToastAction.ts'
-import { AppRoute } from '../routes.ts'
-import type { Sessions } from '../sessions/services/Sessions.ts'
-import { makeMemorySessions } from '../sessions/testing/MemorySessions.ts'
+import { KeyValueStore } from 'effect/persistence'
+import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing'
+import { Locator } from 'effect/ui/testing'
 import type { SessionWrite } from '../sessions/testing/MemorySessions.ts'
-import type { Vltra } from '../vltra/services/Vltra.ts'
 import { changeOf, now, snapshotOf } from '../testing/Fixtures.ts'
+import { drop } from '../vltra/testing/MemoryVltra.ts'
+import { openSectionKey } from './OpenSection.ts'
+import { makeMemoryLaunches } from '../launches/testing/MemoryLaunches.ts'
+import { makeMemoryPage } from '../page/testing/MemoryPage.ts'
+import { ShortcutsDialogLazy, SnoozeDialogLazy } from '../Pages.ts'
+import { makeMemoryPush } from '../push/testing/MemoryPush.ts'
+import { AppRoute } from '../routes.ts'
+import { makeMemorySessions } from '../sessions/testing/MemorySessions.ts'
 import { makeMemoryVltra } from '../vltra/testing/MemoryVltra.ts'
-import { openSectionKey, shellLayer, ShellNoDeps } from './Shell.ts'
 import { rows } from './testing/ShellFixtures.ts'
+import { card, currentUrl, harnessOf, shellPlatform } from './testing/ShellHarness.ts'
 
 // The Agents tab with real Commands over memory services (the Next app's `agents-tab.test.tsx`
 // and `use-handled.test.tsx` flows): the keys, Done with its toast and Undo, the snooze picker,
 // the docked section kept for the browser.
-
-/** The shell as the root draws it: inside the toasts, the toasts' actions and their Toaster. */
-const harness = (services: Layer.Layer<Sessions | Vltra>) => {
-  const Shell = ShellNoDeps.pipe(Component.provide(shellLayer(services)))
-
-  return Html.component({
-    name: 'ShellHarness',
-    props: Schema.Struct({ route: AppRoute }),
-    model: Schema.Null,
-    message: Schema.Never
-  })
-    .make({
-      init: () => null,
-      update: $ => $.model,
-      view: h =>
-        Toasts(h, {
-          children: [
-            Predicate.isTagged(h.props.route, 'Dashboard') &&
-              Shell(h, {
-                props: { route: h.props.route, openSection: null },
-                onEmit: { RequestedLauncher: () => undefined }
-              })
-          ]
-        })
-    })
-    .pipe(Component.provide(Layer.mergeAll(Toaster.layer, ToastActions.layer)))
-}
-
-/** What the entry module provides: the memory router at `/`, storage, the host, document keys. */
-const platform = Layer.mergeAll(
-  Router.memory({ routes: AppRoute, url: '/' }),
-  KeyValueStore.layerMemory,
-  TestGlobalEvents.layer,
-  TestHtmlHost.layer()
-).pipe(Layer.provideMerge(TestHost.layer()))
 
 const storedSection = Effect.gen(function* () {
   const store = yield* KeyValueStore.KeyValueStore
@@ -64,34 +29,52 @@ const storedSection = Effect.gen(function* () {
   return yield* store.get(openSectionKey)
 })
 
-const currentUrl = Effect.map(Router.Router, router => router.location().url)
-
 /** The writes but OpenCode's read markers (`markViewed`, each chat opened unread). */
 const changes = (sessions: { readonly writes: Ref.Ref<ReadonlyArray<SessionWrite>> }) =>
   Effect.map(Ref.get(sessions.writes), writes => writes.filter(write => write.op !== 'markViewed'))
 
-const card = (sessionID: string) => Locator.attr('data-session', sessionID)
+/**
+ * The shell at the router's URL over `shown` (the fixtures' rows), the clock at `now`, the live
+ * stream connected and its first word sent; the dialogs' chunks loaded.
+ */
+const mountShell = (shown: ReadonlyArray<VltraRow> = rows) =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(now)
+    yield* Effect.promise(() =>
+      Promise.all([SnoozeDialogLazy.preload(), ShortcutsDialogLazy.preload()])
+    )
 
-/** The shell at `/` with the fixtures' vltra loaded, the clock at `now`. */
-const mounted = Effect.gen(function* () {
-  yield* TestClock.setTime(now)
+    const vltra = yield* makeMemoryVltra(snapshotOf(shown))
+    const sessions = yield* makeMemorySessions
+    const launches = yield* makeMemoryLaunches
+    const push = yield* makeMemoryPush
+    const page = yield* makeMemoryPage
+    const route = Option.getOrThrow(AppRoute.parse(yield* currentUrl))
 
-  const vltra = yield* makeMemoryVltra(snapshotOf(rows))
-  const sessions = yield* makeMemorySessions
+    const play = yield* HtmlPlay.make(
+      harnessOf(
+        Layer.mergeAll(vltra.layer, sessions.layer, launches.layer, push.layer, page.layer)
+      ),
+      { route }
+    )
 
-  const play = yield* HtmlPlay.make(harness(Layer.mergeAll(vltra.layer, sessions.layer)), {
-    route: AppRoute.Dashboard({ search: {} })
+    const connection = yield* Queue.take(vltra.connections)
+
+    yield* Queue.offer(connection, changeOf({ initial: true }))
+
+    return { play, vltra, sessions, launches, push, page, connection }
   })
 
-  const connection = yield* Queue.take(vltra.connections)
+/** The shell at `/` with the fixtures' vltra loaded and shown. */
+const mounted = Effect.gen(function* () {
+  const shell = yield* mountShell()
 
-  yield* Queue.offer(connection, changeOf({ initial: true }))
-  yield* play.expect(card('ses_a')).toExist()
+  yield* shell.play.expect(card('ses_a')).toExist()
 
-  return { play, sessions }
+  return shell
 })
 
-layer(platform, { buildPerTest: true })('Shell', it => {
+layer(shellPlatform(), { buildPerTest: true })('Shell', it => {
   it.effect('j opens the next session, e marks it done and opens the next, Undo reopens', () =>
     Effect.gen(function* () {
       const { play, sessions } = yield* mounted
@@ -179,6 +162,86 @@ layer(platform, { buildPerTest: true })('Shell', it => {
       yield* play.expect(card('ses_busy')).toBeAbsent()
       yield* play.expect(card('ses_done')).toExist()
       assert.strictEqual(yield* storedSection, 'handled')
+    })
+  )
+})
+
+const failedLaunch: Launch = {
+  id: 'launch_1',
+  repo: '/home/me/dev/repos/vltra',
+  repoName: 'vltra',
+  branch: 'feat/keys',
+  task: 'Port the keys',
+  status: 'failed',
+  error: 'The worktree already exists',
+  startedAt: now - 60_000,
+  updatedAt: now - 30_000
+}
+
+layer(shellPlatform(), { buildPerTest: true })('Shell keys and page', it => {
+  it.effect('the leader then a key works while typing; ? lists the keys', () =>
+    Effect.gen(function* () {
+      const { play } = yield* mounted
+
+      // Typing in a field: `j` is the field's, the leader then `j` Vltra's.
+      yield* play.press('j', { editable: true })
+      yield* play.expectIgnored()
+      assert.strictEqual(yield* currentUrl, '/')
+      yield* play.press('g', { code: 'KeyG', meta: true, editable: true, timeStamp: 1000 })
+      yield* play.press('j', { editable: true, timeStamp: 1200 })
+      assert.strictEqual(yield* currentUrl, '/?session=ses_blocked')
+
+      // ? lists Agents' keys; Escape (the dialog's own) is the dialog's.
+      yield* play.press('?', { shift: true })
+
+      const dialog = HtmlLocator.role('dialog', { name: 'Keys · Agents' })
+
+      yield* play.expect(dialog).toExist()
+      yield* play.expect(Locator.inside(dialog, Locator.text('While typing, ⌘G first'))).toExist()
+      yield* play.expect(Locator.inside(dialog, Locator.text('j k', { exact: true }))).toExist()
+    })
+  )
+
+  it.effect('a deploy while idle reloads; while typing, a toast offers Reload', () =>
+    Effect.gen(function* () {
+      const { play, vltra, page, connection } = yield* mounted
+
+      // Reconnecting to a server that serves another build.
+      yield* Ref.set(vltra.version, 'build-2')
+      yield* Ref.set(page.busy, true)
+      yield* drop(connection)
+      yield* TestClock.adjust('1 minute')
+
+      const next = yield* Queue.take(vltra.connections)
+
+      yield* Queue.offer(next, changeOf({ initial: true }))
+      yield* play.expect(Locator.text('Vltra was updated')).toExist()
+      assert.strictEqual(yield* Ref.get(page.reloads), 0)
+
+      yield* play.click(HtmlLocator.role('button', { name: 'Reload' }))
+      assert.strictEqual(yield* Ref.get(page.reloads), 1)
+    })
+  )
+
+  it.effect('a failed launch’s × dismisses it through Vltra', () =>
+    Effect.gen(function* () {
+      const shell = yield* mountShell()
+      const { play, launches, connection } = shell
+
+      yield* Queue.offer(connection, changeOf({ launches: [failedLaunch] }))
+      yield* play.click(HtmlLocator.role('button', { name: 'Dismiss feat/keys' }))
+      assert.deepStrictEqual(yield* Ref.get(launches.dismissed), ['launch_1'])
+    })
+  )
+
+  it.effect('another tab’s docked section follows here', () =>
+    Effect.gen(function* () {
+      const { play, page } = yield* mounted
+
+      yield* page.store(openSectionKey, 'working')
+      yield* play.expect(card('ses_busy')).toExist()
+      yield* page.store(openSectionKey, null)
+      yield* play.expect(card('ses_busy')).toBeAbsent()
     })
   )
 })

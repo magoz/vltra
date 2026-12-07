@@ -9,7 +9,12 @@ const routeAt = (url: string) => Option.getOrThrow(AppRoute.parse(url))
 describe('App', () => {
   it.effect('says when a page does not exist', () =>
     Effect.gen(function* () {
-      const s = yield* HtmlScene.make(AppNoDeps, { route: routeAt('/nope'), openSection: null })
+      const s = yield* HtmlScene.make(AppNoDeps, {
+        route: routeAt('/nope'),
+        openSection: null,
+        build: null,
+        mac: false
+      })
 
       s.expect(HtmlLocator.role('heading', { name: 'This page could not be found.' }))
         .toExist()

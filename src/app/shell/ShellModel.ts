@@ -68,23 +68,45 @@ export const ShellModel = Schema.Struct({
   /** The open session, once Vltra listed it (closed when it leaves the list). */
   listedOpen: Schema.NullOr(Schema.String),
   /** Counts toasts, so each error toast has an id of its own. */
-  toasts: Schema.Number
+  toasts: Schema.Number,
+  /** When the leader was pressed (its key's `timeStamp`), until a key ends it. */
+  leaderAt: Schema.NullOr(Schema.Number),
+  /** The shortcuts dialog (`?`, `⌘/`). */
+  helpOpen: Schema.Boolean,
+  /** The installed app's window (`display-mode` standalone, window controls overlay). */
+  appWindow: Schema.Struct({ standalone: Schema.Boolean, overlay: Schema.Boolean }),
+  /** The live stream was live at its last word: a new connect checks for a deploy. */
+  linked: Schema.Boolean,
+  /** A deploy is waiting for the page to hide (the user might be typing): its toast shows. */
+  updateWaiting: Schema.Boolean,
+  /** Launches whose dismissal is on its way (their × waits). */
+  dismissing: Schema.ReadonlySet(Schema.String)
 })
 
 export type ShellModel = typeof ShellModel.Type
 
-/** The keys the Agents tab binds (`Shell.ts`'s `keyMessage`). */
-export const AgentsKey = Schema.Literals([
+/** What a key does (`ShellKeys.ts`): Agents' keys, the chat's, the tabs', the shell's. */
+export const ShellKey = Schema.Literals([
   'down',
   'up',
   'enter',
   'done',
   'snooze',
   'filter',
-  'escape'
+  'escape',
+  'insert',
+  'scrollUp',
+  'scrollDown',
+  'scrollEnd',
+  'help',
+  'new',
+  'goAgents',
+  'goProjects',
+  'goStats',
+  'goSettings'
 ])
 
-export type AgentsKey = typeof AgentsKey.Type
+export type ShellKey = typeof ShellKey.Type
 
 export const ShellMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: DashboardRouteSchema },
@@ -101,8 +123,20 @@ export const ShellMessage = UiSchema.TaggedEnum({
   PickedProjectFilter: { project: Schema.NullOr(Schema.String) },
   RequestedOpenProjectFilter: {},
   RequestedCloseProjectFilter: {},
-  PressedKey: { key: AgentsKey },
+  PressedKey: { key: ShellKey },
   PressedSessionKey: { index: Schema.Number },
+  PressedLeader: { at: Schema.Number },
+  EndedLeader: {},
+  RequestedCloseShortcutsDialog: {},
+  ChangedAppWindow: { mode: Schema.Literals(['standalone', 'overlay']), matches: Schema.Boolean },
+  CheckedVersion: { build: Schema.NullOr(Schema.String) },
+  CheckedPageBusy: { busy: Schema.Boolean },
+  HidPage: {},
+  OpenedNotification: { url: Schema.String },
+  ChangedStoredSection: { section: Schema.NullOr(AgentsSectionSchema) },
+  ClickedDismissLaunch: { id: Schema.String },
+  SucceededDismissLaunch: { id: Schema.String },
+  FailedDismissLaunch: { id: Schema.String, message: Schema.String },
   ChoseSnoozeDialog: { until: Schema.Number },
   RequestedCloseSnoozeDialog: {},
   RequestedCloseSessionPanel: {},

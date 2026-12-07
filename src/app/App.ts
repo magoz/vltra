@@ -5,9 +5,11 @@ import { Html } from 'effect/ui/html'
 import { Toaster } from 'effect/ui/kit'
 import { Toasts } from './kit/Toast.ts'
 import { ToastActions } from './kit/ToastAction.ts'
+import { agentsSections } from '#domain/Board'
+import { isMac } from './keys/InstalledApp.ts'
+import { ShellPage } from './Pages.ts'
 import { AppRoute } from './routes.ts'
-import { Shell, openSectionKey, sectionOf } from './shell/Shell.ts'
-import { AgentsSectionSchema } from './shell/ShellModel.ts'
+import { openSectionKey, sectionOf } from './shell/OpenSection.ts'
 
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute }
@@ -16,20 +18,48 @@ export const AppMessage = UiSchema.TaggedEnum({
 export const AppProps = Schema.Struct({
   route: AppRoute,
   /** The docked section this browser left open on Agents (`vltra.agents.section`). */
-  openSection: Schema.NullOr(AgentsSectionSchema)
+  openSection: Schema.NullOr(Schema.Literals(agentsSections)),
+  /** The client build the page runs (`index.html`'s `vltra-build`), `null` without one. */
+  build: Schema.NullOr(Schema.String),
+  /** A Mac (`⌃` free, `⌘` edits): the keys' chords. */
+  mac: Schema.Boolean
 })
 
+/** The build `index.html` names (the client build writes it; `vite dev` serves `development`). */
+const pageBuild = Effect.sync(
+  () => document.querySelector('meta[name="vltra-build"]')?.getAttribute('content') ?? null
+)
+
 /**
- * The root's props, read before it mounts: the URL's route and what this browser kept (a refused
- * storage keeps nothing).
+ * The root's props, read before it mounts: the URL's route, what this browser kept (a refused
+ * storage keeps nothing), the page's build and the platform.
  */
 export const appProps = Effect.gen(function* () {
   const route = yield* Router.currentRoute(AppRoute)
   const store = yield* KeyValueStore.KeyValueStore
   const stored = yield* store.get(openSectionKey).pipe(Effect.orElseSucceed(() => undefined))
 
-  return { route, openSection: sectionOf(stored) }
+  return {
+    route,
+    openSection: sectionOf(stored),
+    build: yield* pageBuild,
+    mac: isMac(navigator.userAgent)
+  }
 })
+
+/**
+ * The shell's place while its chunk loads (the page's ground, marked `data-lazy-fallback`), or
+ * what failed: a chunk that will not load says so (a deploy's reloads once, `PreloadReload.ts`).
+ */
+const shellFallback = <M>(h: Html.H<M>, failed: boolean) =>
+  failed
+    ? h.p
+        .attr('role', 'alert')
+        .class('text-muted-foreground p-8 font-mono text-sm')
+        .children("Couldn't load Vltra. Reload to try again.")
+    : h.div
+        .attrs({ 'aria-busy': 'true', 'data-lazy-fallback': '' })
+        .class('bg-background min-h-dvh')
 
 /** A path the app does not have. */
 const NotFound = <M>(h: Html.H<M>) =>
@@ -66,10 +96,16 @@ export const AppNoDeps = Html.component({
     Toasts(h, {
       children: [
         Predicate.isTagged(model.route, 'Dashboard')
-          ? Shell(h, {
-              props: { route: model.route, openSection: h.props.openSection },
-              // The launcher comes in its own slice: `+ New session` opens nothing yet.
-              onEmit: { RequestedLauncher: () => undefined }
+          ? ShellPage(h, {
+              props: {
+                route: model.route,
+                openSection: h.props.openSection,
+                build: h.props.build,
+                mac: h.props.mac
+              },
+              // The launcher comes in its own slice: `+ New session` and `c` / `⌘K` open nothing yet.
+              onEmit: { RequestedLauncher: () => undefined },
+              fallback: result => shellFallback(h, Predicate.isTagged(result, 'Failure'))
             })
           : NotFound(h)
       ]

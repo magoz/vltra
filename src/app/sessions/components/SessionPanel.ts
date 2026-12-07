@@ -7,7 +7,7 @@ import { Html } from 'effect/ui/html'
 import { PrBadge } from '../../components/PrBadge.ts'
 import { StateMarker } from '../../components/StateMarker.ts'
 import { buttonClass } from '../../kit/Button.ts'
-import { ChatEvent, RunChatFrame } from '../ChatFrame.ts'
+import { ChatEvent, ChatKeysSchema, RunChatFrame } from '../ChatFrame.ts'
 import { Sessions } from '../services/Sessions.ts'
 
 export const PanelItemSchema = Schema.Struct({
@@ -75,7 +75,9 @@ export const SessionPanel = Html.component({
     /** The sessions Vltra lists (the chat follows OpenCode to one of them). */
     listed: Schema.Array(Schema.String),
     /** Done sessions other than this one: their tabs leave OpenCode's tab strip. */
-    done: Schema.Array(Schema.String)
+    done: Schema.Array(Schema.String),
+    /** What the chat's keys are weighed against (`RunChatFrame`, `forwardChatKeys`). */
+    keys: ChatKeysSchema
   }),
   model: Schema.Struct({ loaded: Schema.Boolean }),
   message: SessionPanelMessage,
@@ -215,7 +217,8 @@ export const SessionPanel = Html.component({
                   sessionID,
                   url: row.links.web,
                   listed: h.props.listed,
-                  done: h.props.done
+                  done: h.props.done,
+                  keys: h.props.keys
                 }).pipe(
                   Mount.map(event =>
                     ChatEvent.$match(event, {

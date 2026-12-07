@@ -7,17 +7,22 @@ import { Locator } from 'effect/ui/testing'
 import { now, row, working } from '../testing/Fixtures.ts'
 import { ShellEvents, ShellMessage } from './ShellModel.ts'
 import { ShellNoDeps, ShowToast, WriteSession } from './Shell.ts'
-import { liveOf, loadedQueries, routeAt, rows, shellAt } from './testing/ShellFixtures.ts'
+import {
+  liveOf,
+  loadedQueries,
+  routeAt,
+  rows,
+  shellAt,
+  shellProps
+} from './testing/ShellFixtures.ts'
 
 // The Agents tab as the shell draws it (the Next app's `agents-tab.test.tsx` and
 // `agent-card.test.tsx`): the counts, the rows, the dock, the empty states. A scene draws no
 // child component: the panel, the picker and the filter have their own scenes, the shell's Play
 // wires them.
 
-const props = (url: string) => ({ route: routeAt(url), openSection: null })
-
 const sceneAt = (url: string, fields: Parameters<typeof shellAt>[1] = {}, shown = rows) =>
-  Effect.map(HtmlScene.make(ShellNoDeps, props(url)), scene =>
+  Effect.map(HtmlScene.make(ShellNoDeps, shellProps(url)), scene =>
     scene.given(shellAt(url, fields), loadedQueries(shown))
   )
 

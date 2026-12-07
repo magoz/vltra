@@ -1,13 +1,11 @@
-import { agentsSections } from '#domain/Board'
+import { needsYouList, nextNeedsMe } from '#domain/Board'
 import type { AgentsSection, RowChange } from '#domain/Board'
 import { steppedIndex } from '#domain/AgentsCursor'
-import { actionForKey, sessionDigit } from '#domain/Keymap'
-import type { Keymap } from '#domain/Keymap'
 import { linkStatus } from '#domain/LinkStatus'
-import { nextNeedsMe } from '#domain/Board'
-import { canMarkDone, countRows, isSnoozed } from '#domain/SessionState'
+import { countRows, isSnoozed } from '#domain/SessionState'
+import type { VltraScreen } from '#domain/VltraHref'
 import { wakeText } from '#domain/SnoozeTime'
-import { Clock, Duration, Effect, Layer, Schema, Stream } from 'effect'
+import { Clock, Duration, Effect, Layer, Option, Predicate, Ref, Schema, Stream } from 'effect'
 import { KeyValueStore } from 'effect/persistence'
 import { AsyncResult } from 'effect/reactivity'
 import { Command, Component, Router, Subscription } from 'effect/ui'
@@ -15,19 +13,30 @@ import { HtmlSubscription } from 'effect/ui/html'
 import type { Html } from 'effect/ui/html'
 import { Toaster } from 'effect/ui/kit'
 import { AgentsTab } from '../agents/AgentsTab.ts'
+import { appWindowQueries } from '../keys/InstalledApp.ts'
+import { Launches } from '../launches/services/Launches.ts'
+import { Page } from '../page/Page.ts'
+import { ShortcutsDialogLazy } from '../Pages.ts'
+import { BrowserPush } from '../push/services/BrowserPush.ts'
 import { VltraHeader } from '../components/VltraHeader.ts'
 import { ToastTypeSchema } from '../kit/Toast.ts'
 import { ToastActions } from '../kit/ToastAction.ts'
 import { FollowVltra } from '../queries/FollowVltra.ts'
 import { GetLauncherList } from '../queries/GetLauncherList.ts'
 import { GetSettings } from '../queries/GetSettings.ts'
-import { AppRoute, screenOf, withProject, withSession } from '../routes.ts'
+import { AppRoute, dashboardTo, screenOf, withProject, withSession } from '../routes.ts'
 import type { DashboardRoute } from '../routes.ts'
+import { focusComposer } from '../sessions/ChatComposer.ts'
+import { OpenChat } from '../sessions/ChatFrame.ts'
+import { scrollChat, scrollChatToEnd } from '../sessions/ChatScroll.ts'
 import { Sessions } from '../sessions/services/Sessions.ts'
 import { Vltra } from '../vltra/services/Vltra.ts'
 import { ShellDef } from './ShellDef.ts'
 import { AgentsSectionSchema, SessionWrite, ShellEvents, ShellMessage } from './ShellModel.ts'
-import type { AgentsKey, ShellModel, Undo } from './ShellModel.ts'
+import type { ShellKey, ShellModel, Undo } from './ShellModel.ts'
+import { capturedKeyMessage, doneTarget, pressedKeyMessage, snoozeTarget } from './ShellKeys.ts'
+import type { KeyContext } from './ShellKeys.ts'
+import { openSectionKey, sectionOf } from './OpenSection.ts'
 import { onAgents, shellState } from './ShellState.ts'
 import type { ShellState } from './ShellState.ts'
 
@@ -39,9 +48,6 @@ export const undoWindow = 6000
 
 /** How long a session that left Vltra's list keeps its panel (an archive in the chat). */
 export const goneGrace = Duration.seconds(1)
-
-/** Where this browser keeps the docked section it left open. */
-export const openSectionKey = 'vltra.agents.section'
 
 const clockTicks = (interval: Duration.Input) =>
   Stream.tick(interval).pipe(Stream.mapEffect(() => Clock.currentTimeMillis))
@@ -132,73 +138,124 @@ export class CloseToast extends Command.Service<CloseToast>()('toasts/CloseToast
   )
 }
 
-/** The docked section a stored value names, if any. */
-export const sectionOf = (value: string | undefined): AgentsSection | null =>
-  agentsSections.find(section => section === value) ?? null
+/** The open chat's frame, when one shows (`OpenChat`, set by its mount). */
+const inFrame = (act: (frame: HTMLIFrameElement) => boolean) =>
+  Effect.gen(function* () {
+    const chat = yield* OpenChat
 
-type KeyPayload = {
-  readonly key: string
-  readonly ctrl: boolean
-  readonly meta: boolean
-  readonly alt: boolean
-  readonly editable: boolean
-  readonly defaultPrevented: boolean
+    return () => Effect.asVoid(Effect.map(Ref.get(chat.frame), frame => Option.map(frame, act)))
+  })
+
+/** `u` / `d`: the chat's conversation half a page up (`-1`) or down (`1`). */
+export class ScrollChat extends Command.Service<ScrollChat>()('sessions/ScrollChat', {
+  args: { direction: Schema.Literals([1, -1]) }
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const chat = yield* OpenChat
+
+      return ({ direction }) =>
+        Effect.asVoid(
+          Effect.map(Ref.get(chat.frame), frame =>
+            Option.map(frame, element => scrollChat(element, direction))
+          )
+        )
+    })
+  )
 }
 
-const fixedKeys = new Map<string, AgentsKey>([
-  ['ArrowDown', 'down'],
-  ['ArrowUp', 'up'],
-  ['Enter', 'enter'],
-  ['Escape', 'escape']
-])
+/** `G`: the chat's conversation to the latest message, following a reply again. */
+export class ScrollChatToEnd extends Command.Service<ScrollChatToEnd>()(
+  'sessions/ScrollChatToEnd',
+  {}
+) {
+  static readonly layer = this.toLayer(inFrame(scrollChatToEnd))
+}
+
+/** `i`: the caret in the chat's composer (ending a keyboard's focus hold). */
+export class FocusComposer extends Command.Service<FocusComposer>()('sessions/FocusComposer', {}) {
+  static readonly layer = this.toLayer(inFrame(focusComposer))
+}
 
 /**
- * The Agents tab's keys (`app/use-keys.ts`' rules, the user's keymap): none with a modifier or
- * already handled; while typing only Escape; Enter only on the cursor; the rest when they apply,
- * so a key that does nothing keeps its default.
+ * Asks the server which client build it serves (each time the live stream connects, as a deploy
+ * restarts the server). Unreachable: the next connect asks again.
  */
-export const keyMessage = (
-  keymap: Keymap,
-  state: ShellState,
-  payload: KeyPayload
-): ShellMessage | undefined => {
-  if (payload.defaultPrevented || payload.ctrl || payload.meta || payload.alt) return undefined
+export class CheckVersion extends Command.Service<CheckVersion>()('page/CheckVersion', {
+  success: ShellMessage
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const vltra = yield* Vltra
 
-  const action = fixedKeys.get(payload.key) ?? actionForKey(keymap, payload.key)
-  const digit = sessionDigit(payload.key)
-
-  if (payload.editable && action !== 'escape') return undefined
-
-  switch (action) {
-    case 'down':
-    case 'up':
-    case 'filter':
-      return ShellMessage.PressedKey({ key: action })
-    case 'enter':
-      return state.focused === undefined ? undefined : ShellMessage.PressedKey({ key: 'enter' })
-    case 'escape':
-      return state.selected === undefined ? undefined : ShellMessage.PressedKey({ key: 'escape' })
-    case 'done':
-      return doneTarget(state) === undefined ? undefined : ShellMessage.PressedKey({ key: 'done' })
-    case 'snooze':
-      return snoozeTarget(state) === undefined
-        ? undefined
-        : ShellMessage.PressedKey({ key: 'snooze' })
-    default:
-      return digit === undefined ? undefined : ShellMessage.PressedSessionKey({ index: digit })
-  }
+      return () =>
+        vltra.version.pipe(
+          Effect.match({
+            onSuccess: build => ShellMessage.CheckedVersion({ build }),
+            onFailure: () => ShellMessage.CheckedVersion({ build: null })
+          })
+        )
+    })
+  )
 }
 
-/** The cursor's row, else the open session's: `e` marks it done when finished. */
-const doneTarget = (state: ShellState) =>
-  [rowAtCursor(state), state.selectedRow].find(row => row !== undefined && canMarkDone(row))
+/**
+ * A deploy replaced the page's build: whether the user might be typing now (`Page.busy`), which a
+ * reload would lose.
+ */
+export class CheckPageBusy extends Command.Service<CheckPageBusy>()('page/CheckPageBusy', {
+  success: ShellMessage
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const page = yield* Page
 
-/** The same for `s`: a finished one to snooze. */
-const snoozeTarget = (state: ShellState) =>
-  [rowAtCursor(state), state.selectedRow].find(row => row?.state === 'finished')
+      return () => Effect.map(page.busy, busy => ShellMessage.CheckedPageBusy({ busy }))
+    })
+  )
+}
 
-const rowAtCursor = (state: ShellState) =>
-  state.focused?.kind === 'row' ? state.focused.item.row : undefined
+/** Reloads the page (a deploy's new build). */
+export class ReloadPage extends Command.Service<ReloadPage>()('page/ReloadPage', {}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const page = yield* Page
+
+      return () => page.reload
+    })
+  )
+}
+
+/** This browser's push subscription told to Vltra again (each app open). */
+export class RefreshPush extends Command.Service<RefreshPush>()('push/RefreshPush', {}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const push = yield* BrowserPush
+
+      return () => push.refresh
+    })
+  )
+}
+
+/** Drops a failed launch from the list (its ×); a refusal says why. */
+export class DismissLaunch extends Command.Service<DismissLaunch>()('launches/DismissLaunch', {
+  args: { id: Schema.String },
+  success: ShellMessage
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const launches = yield* Launches
+
+      return ({ id }) =>
+        launches.dismiss(id).pipe(
+          Effect.match({
+            onSuccess: () => ShellMessage.SucceededDismissLaunch({ id }),
+            onFailure: ({ message }) => ShellMessage.FailedDismissLaunch({ id, message })
+          })
+        )
+    })
+  )
+}
 
 // --- plans -------------------------------------------------------------------------------------
 
@@ -216,6 +273,9 @@ type ShellCommand =
   | ReturnType<typeof CloseToast.make>
   | ReturnType<typeof WriteSession.make>
   | ReturnType<typeof SaveOpenSection.make>
+  | ReturnType<typeof ScrollChat.make>
+  | ReturnType<typeof ScrollChatToEnd.make>
+  | ReturnType<typeof FocusComposer.make>
 
 /**
  * What a message does, built up by the helpers below and applied once
@@ -434,8 +494,55 @@ const toggleSection = (plan: Plan, section: AgentsSection): Plan => {
   return running(evolved(plan, { openSection }), SaveOpenSection.make({ section: openSection }))
 }
 
-const pressedKey = (plan: Plan, state: ShellState, key: AgentsKey): Plan => {
+const tabOf: Readonly<Record<'goAgents' | 'goProjects' | 'goStats' | 'goSettings', VltraScreen>> = {
+  goAgents: 'agents',
+  goProjects: 'projects',
+  goStats: 'stats',
+  goSettings: 'settings'
+}
+
+/** A tab: a history entry of its own (Back returns), keeping the open session (`nav.show`). */
+const showTab = (plan: Plan, screen: VltraScreen): Plan =>
+  screenOf(plan.model.route) === screen
+    ? plan
+    : running(plan, push(dashboardTo(plan.model.route, screen)))
+
+/**
+ * `1`–`9` from another tab: the Nth session that needs me (unfiltered, as the count line counts),
+ * opened in Agents with no filter (the Next app's `openSession`).
+ */
+const openNeedsYou = (plan: Plan, state: ShellState, index: number): Plan => {
+  const item =
+    state.view === undefined || state.now === undefined
+      ? undefined
+      : needsYouList(state.view, state.now)[index]
+
+  if (item === undefined) return plan
+
+  // `openSession`: Agents as it opens, with no filter.
+  return running(
+    evolved(plan, { cursor: null }),
+    push(AppRoute.Dashboard({ search: { session: item.row.id } }))
+  )
+}
+
+const pressedKey = (plan: Plan, state: ShellState, key: Exclude<ShellKey, 'new'>): Plan => {
   switch (key) {
+    case 'help':
+      return evolved(plan, { helpOpen: true })
+    case 'insert':
+      return running(plan, FocusComposer.make({}))
+    case 'scrollUp':
+      return running(plan, ScrollChat.make({ direction: -1 }))
+    case 'scrollDown':
+      return running(plan, ScrollChat.make({ direction: 1 }))
+    case 'scrollEnd':
+      return running(plan, ScrollChatToEnd.make({}))
+    case 'goAgents':
+    case 'goProjects':
+    case 'goStats':
+    case 'goSettings':
+      return showTab(plan, tabOf[key])
     case 'down':
     case 'up':
       return goTo(
@@ -513,7 +620,18 @@ const ShellView = ShellDef.view((h, model) => {
               .attr('data-placeholder', screenOf(model.route))
               .class('text-muted-foreground flex flex-1 items-center justify-center p-8')
               .children(`${tabNames[screenOf(model.route)]} comes in a later slice.`)
-      )
+      ),
+    model.helpOpen &&
+      ShortcutsDialogLazy(h, {
+        props: {
+          screen: screenOf(model.route),
+          keymap: state.keymap,
+          installed: model.appWindow.standalone || model.appWindow.overlay,
+          mac: h.props.mac
+        },
+        onEmit: { RequestedClose: () => ShellMessage.RequestedCloseShortcutsDialog() },
+        fallback: () => h.span.attr('hidden', '')
+      })
   )
 })
 
@@ -526,6 +644,9 @@ const tabNames = {
 
 const noCounts = countRows([], 0)
 
+/** The toast that says a deploy replaced the page's build, with Reload. */
+const updateToast = 'vltra-updated'
+
 /**
  * The dashboard around the tab showing (DESIGN.md "Clients" → Web): the header (tabs, counts,
  * connection) and the tab, with what every tab shares: the live vltra and its optimistic
@@ -533,20 +654,28 @@ const noCounts = countRows([], 0)
  * (`?session=`) and, on Agents, its keys. Under the root's `Toasts`, so it posts to them.
  */
 export const ShellNoDeps = ShellDef.make({
-  init: $ => ({
-    route: $.props.route,
-    now: null,
-    launchesNow: null,
-    overrides: new Map(),
-    undos: new Map(),
-    pushedOn: null,
-    cursor: null,
-    openSection: $.props.openSection,
-    filterOpen: false,
-    snoozing: null,
-    listedOpen: null,
-    toasts: 0
-  }),
+  // Every app open tells Vltra this browser's push subscription again (`RefreshPush`).
+  init: $ =>
+    $.set({
+      route: $.props.route,
+      now: null,
+      launchesNow: null,
+      overrides: new Map(),
+      undos: new Map(),
+      pushedOn: null,
+      cursor: null,
+      openSection: $.props.openSection,
+      filterOpen: false,
+      snoozing: null,
+      listedOpen: null,
+      toasts: 0,
+      leaderAt: null,
+      helpOpen: false,
+      appWindow: { standalone: false, overlay: false },
+      linked: false,
+      updateWaiting: false,
+      dismissing: new Set()
+    }).run(RefreshPush.make({})),
   update: {
     ChangedRoute: ($, { route }) =>
       $.evolve({
@@ -557,16 +686,22 @@ export const ShellNoDeps = ShellDef.make({
         cursor: null
       }),
     ChangedLive: $ => {
+      const live = $.queries.live
       const selected = $.model.route.search.session
+      const linked = AsyncResult.isSuccess(live) && !live.waiting
 
       const listed =
-        selected !== undefined &&
-        AsyncResult.isSuccess($.queries.live) &&
-        $.queries.live.value.rows.has(selected)
+        selected !== undefined && AsyncResult.isSuccess(live) && live.value.rows.has(selected)
 
-      return listed && $.model.listedOpen !== selected
-        ? $.evolve({ listedOpen: selected })
-        : $.model
+      const step = $.evolve({
+        linked,
+        listedOpen: current => (listed && current !== selected ? selected : current)
+      })
+
+      // Each (re)connect: a deploy restarts the server, so ask which build it serves now.
+      return linked && !$.model.linked && $.props.build !== null
+        ? step.run(CheckVersion.make({}))
+        : step
     },
     TickedClock: ($, { now }) => $.evolve({ now }),
     TickedLaunchClock: ($, { now }) => $.evolve({ launchesNow: now }),
@@ -617,10 +752,85 @@ export const ShellNoDeps = ShellDef.make({
       ),
     RequestedOpenProjectFilter: $ => $.evolve({ filterOpen: true }),
     RequestedCloseProjectFilter: $ => $.evolve({ filterOpen: false }),
-    PressedKey: ($, message) =>
-      applied(pressedKey(planOf($.model), shellState($.model, $.queries), message.key))($, message),
-    PressedSessionKey: ($, message) =>
-      applied(goTo(planOf($.model), shellState($.model, $.queries), message.index))($, message),
+    PressedKey: ($, message) => {
+      const { key } = message
+
+      if (key === 'new') return $.evolve({ leaderAt: null }).emit(ShellEvents.RequestedLauncher())
+
+      const plan = evolved(planOf($.model), { leaderAt: null })
+
+      return applied(pressedKey(plan, shellState($.model, $.queries), key))($, message)
+    },
+    PressedSessionKey: ($, message) => {
+      const plan = evolved(planOf($.model), { leaderAt: null })
+      const state = shellState($.model, $.queries)
+
+      return applied(
+        onAgents($.model)
+          ? goTo(plan, state, message.index)
+          : openNeedsYou(plan, state, message.index)
+      )($, message)
+    },
+    PressedLeader: ($, { at }) => $.evolve({ leaderAt: at }),
+    EndedLeader: $ => $.evolve({ leaderAt: null }),
+    RequestedCloseShortcutsDialog: $ => $.evolve({ helpOpen: false }),
+    ChangedAppWindow: ($, { mode, matches }) =>
+      $.evolve({
+        appWindow: current =>
+          mode === 'standalone'
+            ? { ...current, standalone: matches }
+            : { ...current, overlay: matches }
+      }),
+    // Unreachable (`null`): the next connect asks again.
+    CheckedVersion: ($, { build }) =>
+      build === null || $.props.build === null || build === $.props.build || $.model.updateWaiting
+        ? $.model
+        : $.set($.model).run(CheckPageBusy.make({})),
+    // Hidden or idle: at once. Typing: a toast with Reload, and a reload when the page hides.
+    CheckedPageBusy: ($, { busy }) =>
+      busy
+        ? $.evolve({ updateWaiting: true }).run(
+            ShowToast.make({
+              id: updateToast,
+              type: 'message-reload',
+              title: 'Vltra was updated',
+              timeout: 0
+            })
+          )
+        : $.set($.model).run(ReloadPage.make({})),
+    HidPage: $ => $.set($.model).run(ReloadPage.make({})),
+    OpenedNotification: ($, message) => {
+      const route = Option.flatMap(AppRoute.parse(message.url), parsed =>
+        Predicate.isTagged(parsed, 'Dashboard') ? Option.some(parsed) : Option.none()
+      )
+
+      return Option.match(route, {
+        onNone: () => $.model,
+        onSome: target =>
+          applied(running(evolved(planOf($.model), { cursor: null }), push(target)))($, message)
+      })
+    },
+    ChangedStoredSection: ($, { section }) => $.evolve({ openSection: section }),
+    ClickedDismissLaunch: ($, { id }) =>
+      $.evolve({ dismissing: current => new Set([...current, id]) }).run(
+        DismissLaunch.make({ id })
+      ),
+    SucceededDismissLaunch: ($, { id }) =>
+      $.evolve({ dismissing: current => new Set([...current].filter(other => other !== id)) }),
+    FailedDismissLaunch: ($, message) =>
+      applied(
+        running(
+          evolved(planOf($.model), {
+            dismissing: new Set([...$.model.dismissing].filter(other => other !== message.id)),
+            toasts: $.model.toasts + 1
+          }),
+          ShowToast.make({
+            id: `error:${$.model.toasts + 1}`,
+            type: 'error',
+            title: `Could not dismiss: ${message.message}`
+          })
+        )
+      )($, message),
     ChoseSnoozeDialog: ($, message) => {
       const sessionID = $.model.snoozing
 
@@ -665,6 +875,8 @@ export const ShellNoDeps = ShellDef.make({
       )
     },
     PressedToastAction: ($, message) => {
+      if (message.id === updateToast) return $.set($.model).run(ReloadPage.make({}))
+
       const undo = $.model.undos.get(message.id)
 
       if (undo === undefined) return $.model
@@ -695,6 +907,15 @@ export const ShellNoDeps = ShellDef.make({
     )
 
     const keymap = state.keymap
+
+    const keys: KeyContext = {
+      keymap,
+      state,
+      screen: screenOf($.model.route),
+      installed: $.model.appWindow.standalone || $.model.appWindow.overlay,
+      mac: $.props.mac,
+      leaderAt: $.model.leaderAt
+    }
 
     return [
       Router.subscription(AppRoute.subset(['Dashboard']), $.model.route, route =>
@@ -730,12 +951,52 @@ export const ShellNoDeps = ShellDef.make({
             Effect.as(Effect.sleep(goneGrace), ShellMessage.LeftOpenSession({ sessionID }))
           )
         ),
-      onAgents($.model) &&
-        $.model.snoozing === null &&
-        !$.model.filterOpen &&
-        HtmlSubscription.onDocument('keydown', payload => keyMessage(keymap, state, payload), {
+      // The leader and what it hands Vltra, ahead of every element (`ShellKeys.ts`).
+      HtmlSubscription.onDocument('keydown', press => capturedKeyMessage(keys, press), {
+        capture: true,
+        preventDefault: true
+      }),
+      // The keys as pressed; the filter's search keeps its own while open.
+      !$.model.filterOpen &&
+        HtmlSubscription.onDocument('keydown', press => pressedKeyMessage(keys, press), {
           preventDefault: true
-        })
+        }),
+      HtmlSubscription.onMediaQuery(appWindowQueries[0], matches =>
+        ShellMessage.ChangedAppWindow({ mode: 'standalone', matches })
+      ),
+      HtmlSubscription.onMediaQuery(appWindowQueries[1], matches =>
+        ShellMessage.ChangedAppWindow({ mode: 'overlay', matches })
+      ),
+      // A deploy waits for the page to hide, then reloads.
+      $.model.updateWaiting &&
+        HtmlSubscription.onVisibility(visible => (visible ? undefined : ShellMessage.HidPage())),
+      Subscription.make(
+        'notification-opens',
+        Stream.unwrap(
+          Effect.gen(function* () {
+            const push = yield* BrowserPush
+
+            return push.opened.pipe(Stream.map(url => ShellMessage.OpenedNotification({ url })))
+          })
+        )
+      ),
+      // Another tab of this browser opened or folded a docked section.
+      Subscription.make(
+        'stored-section',
+        Stream.unwrap(
+          Effect.gen(function* () {
+            const page = yield* Page
+
+            return page
+              .storageChanges(openSectionKey)
+              .pipe(
+                Stream.map(value =>
+                  ShellMessage.ChangedStoredSection({ section: sectionOf(value ?? undefined) })
+                )
+              )
+          })
+        )
+      )
     ]
   },
   view: ShellView
@@ -745,7 +1006,9 @@ export const ShellNoDeps = ShellDef.make({
  * The shell's Commands and queries over `services` (the browser's, or memory in tests), which it
  * also hands down (the session panel writes through `Sessions`).
  */
-export const shellLayer = <E, R>(services: Layer.Layer<Sessions | Vltra, E, R>) =>
+export const shellLayer = <E, R>(
+  services: Layer.Layer<Sessions | Vltra | Launches | BrowserPush | Page, E, R>
+) =>
   Layer.mergeAll(
     WriteSession.layer,
     SaveOpenSection.layer,
@@ -753,10 +1016,25 @@ export const shellLayer = <E, R>(services: Layer.Layer<Sessions | Vltra, E, R>) 
     CloseToast.layer,
     FollowVltra.layer,
     GetSettings.layer,
-    GetLauncherList.layer
-  ).pipe(Layer.provideMerge(services))
+    GetLauncherList.layer,
+    ScrollChat.layer,
+    ScrollChatToEnd.layer,
+    FocusComposer.layer,
+    CheckVersion.layer,
+    CheckPageBusy.layer,
+    ReloadPage.layer,
+    RefreshPush.layer,
+    DismissLaunch.layer
+  ).pipe(Layer.provideMerge(Layer.merge(services, OpenChat.layer)))
 
-/** Over `/api/rpc` and the Vltra API (`main.ts` provides the platform under them). */
-export const ShellLayer = shellLayer(Layer.mergeAll(Sessions.layerRpc, Vltra.layerBrowser))
+/** Over `/api/rpc`, the Vltra API and the window (`main.ts` provides the platform under them). */
+export const ShellLayer = shellLayer(
+  Layer.mergeAll(
+    Sessions.layerRpc,
+    Launches.layerRpc,
+    BrowserPush.layerBrowser,
+    Page.layerBrowser
+  ).pipe(Layer.provideMerge(Vltra.layerBrowser))
+)
 
 export const Shell = ShellNoDeps.pipe(Component.provide(ShellLayer))

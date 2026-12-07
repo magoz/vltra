@@ -11,7 +11,12 @@ import { ToastAction } from './ToastAction.ts'
  * (no icon), `error` is `toast.error()` with its icon, `message-undo` a plain one with an Undo
  * (`toast(title, { action })`, Done and Snooze). From o-o's `kit/Toast.ts`.
  */
-export const ToastTypeSchema = Schema.Literals(['message', 'error', 'message-undo'])
+export const ToastTypeSchema = Schema.Literals([
+  'message',
+  'error',
+  'message-undo',
+  'message-reload'
+])
 
 export type ToastType = typeof ToastTypeSchema.Type
 
@@ -24,10 +29,12 @@ export const addToast = (toast: ToastData & { readonly type: ToastType }) => ({
   toast
 })
 
-const looks: Record<ToastType, { readonly error: boolean; readonly undo: boolean }> = {
-  message: { error: false, undo: false },
-  error: { error: true, undo: false },
-  'message-undo': { error: false, undo: true }
+/** A toast's icon and its action button's label, if any. */
+const looks: Record<ToastType, { readonly error: boolean; readonly action: string | undefined }> = {
+  message: { error: false, action: undefined },
+  error: { error: true, action: undefined },
+  'message-undo': { error: false, action: 'Undo' },
+  'message-reload': { error: false, action: 'Reload' }
 }
 
 const isToastType = Schema.is(ToastTypeSchema)
@@ -148,8 +155,8 @@ export const Toasts = <M, C extends View.Children<M>>(
                           .class(descriptionClass)
                           .children(toast.description)
                     ),
-                  look.undo &&
-                    ToastAction(h, { key: toast.id, props: { id: toast.id, label: 'Undo' } })
+                  look.action !== undefined &&
+                    ToastAction(h, { key: toast.id, props: { id: toast.id, label: look.action } })
                 )
             })
           )

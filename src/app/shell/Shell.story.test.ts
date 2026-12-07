@@ -13,22 +13,11 @@ import {
   WriteSession
 } from './Shell.ts'
 import { SessionWrite, ShellEvents, ShellMessage } from './ShellModel.ts'
-import { loadedQueries, routeAt, rows, shellAt } from './testing/ShellFixtures.ts'
+import { loadedQueries, routeAt } from './testing/ShellFixtures.ts'
+import { pendingRoutes, storyAt } from './testing/ShellStories.ts'
 
 // The shell's update: Done, Undo, Reopen, Snooze and Wake as optimistic overrides with their toasts
 // (the Next app's `use-handled.test.tsx`), the open session's moves and the dock's section.
-
-const props = (url: string) => ({ route: routeAt(url), openSection: null })
-
-/** A story at `url` with every query loaded (the vltra of `shown`). */
-const storyAt = (
-  url: string,
-  fields: Parameters<typeof shellAt>[1] = {},
-  shown: ReadonlyArray<VltraRow> = rows
-) =>
-  Effect.map(Story.make(ShellNoDeps, props(url)), story =>
-    story.given(shellAt(url, fields), loadedQueries(shown))
-  )
 
 const doneWrite = (sessionID: string) =>
   WriteSession.make({
@@ -47,20 +36,6 @@ const doneToast = (sessionID: string, title: string) =>
     description: title,
     timeout: undoWindow
   })
-
-const routerCommands = new Set(['effect/ui/Router/Push', 'effect/ui/Router/Replace'])
-
-/** The routes the pending Router pushes and replaces go to. */
-const pendingRoutes = (story: {
-  readonly pending: ReadonlyArray<{
-    readonly command: { readonly name: string; readonly args: unknown }
-  }>
-}) =>
-  story.pending.flatMap(({ command }) =>
-    routerCommands.has(command.name) && Predicate.hasProperty(command.args, 'route')
-      ? [command.args.route]
-      : []
-  )
 
 describe('Shell', () => {
   it.effect('Done shows at once, raises a toast with Undo, and Undo reopens after the write', () =>

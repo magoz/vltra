@@ -272,9 +272,9 @@ const statusText: Readonly<Record<Launch['status'], string>> = {
 /**
  * A launch as a session-to-be, shaped like `AgentCard`: a dashed pulsing square (filled red once
  * failed), repository · branch, a ticking clock, the task as its title, then what it is doing or
- * the failure with what was kept. Dismissing a failed one comes with the launcher (a later slice).
+ * the failure with what was kept and × (`dismissing`: on its way, it waits).
  */
-export const LaunchCard = (h: H, launch: Launch, now: number) => {
+export const LaunchCard = (h: H, launch: Launch, now: number, dismissing: boolean) => {
   const failed = launch.status === 'failed'
   const until = failed ? launch.updatedAt : Math.max(now, launch.updatedAt)
 
@@ -291,24 +291,35 @@ export const LaunchCard = (h: H, launch: Launch, now: number) => {
           )
         )
         .children(
-          h.div
-            .class('text-muted-foreground flex items-baseline gap-2 text-xs')
-            .children(
-              h.span
-                .attrs({ role: 'img', 'aria-label': failed ? 'Launch failed' : 'Setting up' })
+          h.div.class('text-muted-foreground flex items-baseline gap-2 text-xs').children(
+            h.span
+              .attrs({ role: 'img', 'aria-label': failed ? 'Launch failed' : 'Setting up' })
+              .class(
+                cn(
+                  'inline-block size-2.5 shrink-0 translate-y-px self-center border',
+                  failed
+                    ? 'border-destructive bg-destructive'
+                    : 'border-foreground animate-pulse border-dashed motion-reduce:animate-none'
+                )
+              ),
+            h.span
+              .class('min-w-0 flex-1 truncate')
+              .children(`${launch.repoName} · ${launch.branch}`),
+            h.span.class('shrink-0 tabular-nums').children(elapsedText(until - launch.startedAt)),
+            failed &&
+              h.button
+                .attrs({ type: 'button', 'aria-label': `Dismiss ${launch.branch}` })
+                .disabled(dismissing)
                 .class(
-                  cn(
-                    'inline-block size-2.5 shrink-0 translate-y-px self-center border',
-                    failed
-                      ? 'border-destructive bg-destructive'
-                      : 'border-foreground animate-pulse border-dashed motion-reduce:animate-none'
-                  )
-                ),
-              h.span
-                .class('min-w-0 flex-1 truncate')
-                .children(`${launch.repoName} · ${launch.branch}`),
-              h.span.class('shrink-0 tabular-nums').children(elapsedText(until - launch.startedAt))
-            ),
+                  buttonClass({
+                    variant: 'ghost',
+                    size: 'icon-sm',
+                    className: '-my-1.5 self-center'
+                  })
+                )
+                .on('click', ShellMessage.ClickedDismissLaunch({ id: launch.id }))
+                .children('×')
+          ),
           h.p.class('line-clamp-2 font-semibold break-words').children(launch.task),
           h.div
             .class(`${factLineClass} text-xs`)

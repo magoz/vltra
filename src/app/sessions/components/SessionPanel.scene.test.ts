@@ -1,3 +1,4 @@
+import { defaultKeymap } from '#domain/Keymap'
 import type { VltraRow } from '#domain/Vltra'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
@@ -8,6 +9,9 @@ import { ChatEvent, RunChatFrame } from '../ChatFrame.ts'
 import { SessionPanel, SessionPanelEvents } from './SessionPanel.ts'
 
 // The session panel's toolbar and chat frame (the Next app's `session-panel.test.tsx`).
+
+/** The chat's keys: the default keymap, a browser tab, no leader waiting. */
+const keys = { keymap: defaultKeymap, installed: false, mac: false, leader: false }
 
 const item = (fields: Partial<VltraRow> = {}) => ({
   row: row('ses_a', { title: 'Port the header', directory: '/repos/vltra-feat-x', ...fields }),
@@ -20,7 +24,8 @@ const props = (fields: Partial<VltraRow> = {}) => ({
   item: item(fields),
   pr: { state: 'open' as const, number: 7, url: 'https://github.com/me/vltra/pull/7' },
   listed: ['ses_a', 'ses_b'],
-  done: ['ses_c']
+  done: ['ses_c'],
+  keys
 })
 
 /** The chat frame's mount, as `props()` starts it. */
@@ -28,7 +33,8 @@ const chatFrame = RunChatFrame({
   sessionID: 'ses_a',
   url: '/session/ses_a',
   listed: ['ses_a', 'ses_b'],
-  done: ['ses_c']
+  done: ['ses_c'],
+  keys
 })
 
 describe('SessionPanel', () => {

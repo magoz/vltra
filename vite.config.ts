@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DevToolsVite } from '@effect/ui-devtools/node'
@@ -51,8 +51,9 @@ const toServer: ProxyOptions = {
 const serverProxy = Object.fromEntries(openCodePaths.map(path => [proxyKey(path), toServer]))
 
 /**
- * `dist/BUILD_ID`, which the server reads at boot (`src/server/main.ts`) and the page compares to
- * notice a deploy: a hash of the build's file names, which carry their content's hashes, so the
+ * `dist/BUILD_ID`, which the server reads at boot (`src/server/main.ts`) and answers at
+ * `/api/vltra/version`, and the same id in `index.html`'s `vltra-build`, which the page compares
+ * to notice a deploy: a hash of the build's file names, which carry their content's hashes, so the
  * same code keeps its id.
  */
 const buildId = (): Plugin => ({
@@ -68,6 +69,18 @@ const buildId = (): Plugin => ({
 
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, `${id}\n`)
+
+    const page = resolve(outDir, 'index.html')
+    const html = readFileSync(page, 'utf8')
+
+    const marked = html.replace(
+      '<meta name="vltra-build" content="development" />',
+      `<meta name="vltra-build" content="${id}" />`
+    )
+
+    if (marked === html) throw new Error('index.html has no vltra-build meta to mark')
+
+    writeFileSync(page, marked)
   }
 })
 

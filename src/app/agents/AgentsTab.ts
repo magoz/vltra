@@ -7,11 +7,11 @@ import { isStuck } from '#domain/SessionState'
 import { sessionTitle } from '#domain/VltraFormat'
 import { ProjectFilter } from '../components/ProjectFilter.ts'
 import { ScrollIntoView } from '../components/ScrollIntoView.ts'
-import { SnoozeDialog } from '../components/SnoozeDialog.ts'
 import { TabLink } from '../components/VltraHeader.ts'
 import { buttonClass } from '../kit/Button.ts'
 import { cn } from '../kit/ClassNames.ts'
 import { Icon } from '../kit/Icon.ts'
+import { SnoozeDialogLazy } from '../Pages.ts'
 import { projectOf } from '../routes.ts'
 import { SessionPanel } from '../sessions/components/SessionPanel.ts'
 import { ShellDef } from '../shell/ShellDef.ts'
@@ -241,7 +241,11 @@ export const AgentsTab = ShellDef.fragment((h, model: ShellModel, state: ShellSt
                 h.ul
                   .attr('aria-label', 'Launches')
                   .class('flex flex-col border-t')
-                  .children(launches.map(launch => LaunchCard(h, launch, launchesNow)))
+                  .children(
+                    launches.map(launch =>
+                      LaunchCard(h, launch, launchesNow, model.dismissing.has(launch.id))
+                    )
+                  )
               ),
           h.section
             .attr('aria-label', 'Need you')
@@ -283,7 +287,13 @@ export const AgentsTab = ShellDef.fragment((h, model: ShellModel, state: ShellSt
                     ? null
                     : (worktreeAt(state.launcherList, item.row.directory)?.pr ?? null),
                 listed: Array.from(view.rows.keys()),
-                done: doneOtherThan(view, selected)
+                done: doneOtherThan(view, selected),
+                keys: {
+                  keymap: state.keymap,
+                  installed: model.appWindow.standalone || model.appWindow.overlay,
+                  mac: h.props.mac,
+                  leader: model.leaderAt !== null
+                }
               },
               onEmit: {
                 RequestedClose: () => ShellMessage.RequestedCloseSessionPanel(),
@@ -295,7 +305,7 @@ export const AgentsTab = ShellDef.fragment((h, model: ShellModel, state: ShellSt
             })
       ),
     model.snoozing !== null &&
-      SnoozeDialog(h, {
+      SnoozeDialogLazy(h, {
         key: model.snoozing,
         props: {
           title: snoozing === undefined ? model.snoozing : sessionTitle(snoozing),
@@ -305,7 +315,8 @@ export const AgentsTab = ShellDef.fragment((h, model: ShellModel, state: ShellSt
         onEmit: {
           Chose: ({ until }) => ShellMessage.ChoseSnoozeDialog({ until }),
           RequestedClose: () => ShellMessage.RequestedCloseSnoozeDialog()
-        }
+        },
+        fallback: () => h.span.attr('hidden', '')
       })
   )
 })
