@@ -128,6 +128,15 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   `update` helpers build a `Plan` (Model + Commands) applied once (`applied`). Writes go through
   `WriteSession` (queued per session, so an Undo runs after the write it undoes). Icons are lucide's
   paths drawn inline (`src/app/kit/Icon.ts`), button classes the Next app's (`buttonClass`).
+- The client's keys (`src/app/shell/ShellKeys.ts`, pure, the user's keymap): a capture document
+  listener for the leader (`leaderAt` in the Model, compared with the keys' `timeStamp`) and the
+  installed app's chords, a bubble one for the rest. The chat frame's mount
+  (`src/app/sessions/ChatFrame.ts`) replays the chat's keys on Vltra's document
+  (`ChatKeys.ts`) and holds the focus of a session opened from the keyboard (`KeyboardFocus.ts`,
+  module state, `trackInput` from `main.ts`); the shell acts in the chat through `OpenChat`. The
+  shell loads lazily (`src/app/Pages.ts`, with the dialogs): `App.ts` never imports it. A deploy is
+  noticed by `index.html`'s `vltra-build` (the client build writes it) against
+  `/api/vltra/version`, read from `dist/BUILD_ID` on each ask.
 - Code style: no semicolons, single quotes, no trailing commas, 100 columns (oxfmt).
   `DESIGN.md` is excluded from formatting.
 
@@ -779,10 +788,11 @@ merge-base --is-ancestor`, answers kept; a PR head never fetched here counts as 
 
 ## TESTS
 
-- `pnpm test` runs three Vitest projects: `unit` (jsdom, colocated `*.test.ts(x)` including
+- `pnpm test` runs four Vitest projects: `unit` (jsdom, colocated `*.test.ts(x)` including
   Testing Library component tests, and the anti-slop/local lint rule suites), `app` (Node:
   `src/app/**` and `src/domain/**`, Effect UI Story / Scene / Play) and `integration`
-  (`*.integration.test.ts`, node). `pnpm test:unit` runs `unit` and `app`.
+  (`*.integration.test.ts`, node). `pnpm test:unit` runs `unit`, `app` and `app-dom` (jsdom:
+  `src/app/**/*.dom.test.ts`, what a Scene or Play cannot reach, the chat frame's keys and focus).
 - Effect tests use `@effect/vitest`; backoff/timeouts use `TestClock`. Fake services with typed
   layers (`src/lib/services/opencode/testing/fake-opencode.ts`); `vi.mock` is a lint error.
 - The integration suite starts a real, isolated `opencode serve` (v2.2.6) on a random loopback

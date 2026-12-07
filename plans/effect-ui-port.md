@@ -57,9 +57,13 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
     Reopen, MarkViewed, Snooze, Unsnooze, the inputs the server actions share), handlers in
     `src/server/sessions/session-rpc-handlers.server.ts` over the server actions' Effects.
 
-  Left: RPC groups for the other server actions (launcher, retire, branches, settings, push,
-  projects; each with its slice); a failed upstream WebSocket dial shows as an opened then closed
-  socket (1011), not an HTTP error.
+  - Since: `LaunchRpcs` (DismissLaunch) and `PushRpcs` (SavePushDevice), phase 2c;
+    `/api/vltra/version` reads `dist/BUILD_ID` on each ask (a deploy replaces the files before the
+    restart).
+
+  Left: RPC groups for the other server actions (launcher, retire, branches, settings, the rest of
+  push, projects; each with its slice); a failed upstream WebSocket dial shows as an opened then
+  closed socket (1011), not an HTTP error.
 
 - [ ] **2. Client shell.** Done:
   - The wire contract and the pure projections the client needs moved to `src/domain/`
@@ -105,14 +109,29 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
     a hovered finished row, the dock on each section, an open chat, the snooze picker and a Done
     toast match the Next app at 1440×900, light and dark (pairs in `/tmp/vltra-parity/2b/`); left
     apart: live ages, the host load (2a's placeholder) and Next's dev indicator.
-  - 2b left: the failed launch's dismiss × (no RPC yet), the open section's sync across tabs
-    (`storage` events), the launcher behind `+ New session` (the shell emits
-    `RequestedLauncher`), the leader, chat key forwarding and the keyboard's focus hold (2c), the
-    phone, the other tabs, the entry chunk's size (645 kB, 219 kB gzipped; Vite warns past 500 kB:
-    lazy pages will split it).
-
-  Next (2c): the leader, the chat's keys forwarded to Vltra, the focus hold, `u` / `d` / `G` / `i`.
-  Exit: keys reach Vltra from inside the chat.
+  - **2c, keys and the shell (desktop)**: the shell's two document listeners
+    (`shell/ShellKeys.ts`, pure): the capture one takes the leader (`⌘G`, model `leaderAt` against
+    the keys' `timeStamp`, 1.5 s; Escape cancels; its key runs as if not typing, never typed) and
+    the installed app's chords (`isAppChord`, the `display-mode` media queries); the bubble one the
+    keys as pressed (typing: only Escape; dialogs own theirs): Agents', `i` / `u` / `d` / `G` in the
+    chat (`FocusComposer`, `ScrollChat`, `ScrollChatToEnd` over `OpenChat`, the mount's frame), `a`
+    / `p` / `t` / `,`, `?` and `⌘/` (`ShortcutsDialog`, `#domain/KeyHints`), `c` and `⌘K` (the
+    root's ignored launcher event), `1`–`9` from other tabs. The chat frame's mount forwards its
+    keys (`sessions/ChatKeys.ts`) and holds the keyboard's focus (`KeyboardFocus.ts`); jsdom tests
+    in Vitest's `app-dom` project (`*.dom.test.ts`). Reload on deploy: `index.html`'s `vltra-build`
+    (the client build writes it) against `/api/vltra/version` on each live connect, at once when
+    idle (`Page.busy`), else the toast with Reload and a reload when hidden. Push refresh on open,
+    tapped notifications (`BrowserPush`), the failed launch's × (`LaunchRpcs`), the dock section
+    across tabs (`Page.storageChanges`). Lazy: the shell and both dialogs (`Pages.ts`), o-o's
+    `PreloadReload.ts`. Bundle: one 645 kB chunk (219 kB gzipped) before; after, the entry 181 kB
+    (66 kB) and a shared 284 kB (97 kB) chunk, the shell 170 kB (58 kB), the dialogs 3–16 kB;
+    none past Vite's 500 kB. Parity (`/tmp/vltra-parity/2c/`): the shortcuts dialog, the chat
+    opened by key, by click and after `i` (the focus where the old app leaves it), the leader then a
+    key from the composer, Escape twice, `reconnecting…`, light and dark; the update toast in the
+    new app only (Next's dev client reloads on a server restart, so the old one cannot be shown).
+  - Left: the launcher (its own slice: `c`, `⌘K`, `+ New session` emit `RequestedLauncher`), the
+    other tabs (their keys: Projects' `j` / `k`, Stats' `[` / `]`, `e` beside their split), the
+    phone, the header's usage line and host load.
 
 - [ ] **3. Pages.** One PR each, parity screenshots against the running Next app (desktop and phone,
       light and dark): Agents (desktop, phone, snooze, handled/undo) → Launcher (palette, phone) →
