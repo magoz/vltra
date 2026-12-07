@@ -57,6 +57,7 @@ import type { Html } from 'effect/ui/html'
 import { isPlainClick } from '../agents/AgentRows.ts'
 import { cn } from '../kit/ClassNames.ts'
 import { AppRoute } from '../routes.ts'
+import { labelClass } from './MeterCells.ts'
 
 // The host panel (design "B · By session", the Next app's `host-panel.tsx`): CPU and memory as
 // one bar each split by kind, then who uses the machine in one table of shared columns (each root
@@ -73,9 +74,6 @@ export type HostPanelMessages<M> = {
 
 /** The header's hover shows this many busy groups, then `N more`. */
 export const hoverGroups = 5
-
-/** The uppercase, tracked label of the phone's sections and meters (`meter-cells.tsx`). */
-const labelClass = 'text-muted-foreground text-[10.5px] font-medium tracking-[0.16em] uppercase'
 
 const toneBackground: Readonly<Record<Exclude<BarPart['tone'], 'empty' | 'over'>, string>> = {
   1: 'var(--chart-1)',

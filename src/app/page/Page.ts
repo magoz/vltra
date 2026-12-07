@@ -1,7 +1,12 @@
-import { Context, Effect, Layer, Queue, Stream } from 'effect'
+import { Context, Effect, Layer, Queue, Schema, Stream } from 'effect'
 
 /** What Enter activates when focused (the Next app's `use-keys.ts` `isControl`). */
 const controlSelector = 'a, button, summary, [role="button"], [role="tab"]'
+
+/** The browser refused the clipboard (no permission, not focused). */
+export class ClipboardRefused extends Schema.TaggedError<ClipboardRefused>()('ClipboardRefused', {
+  message: Schema.String
+}) {}
 
 /**
  * The browser window as the shell needs it beyond rendering: a reload (a deploy), whether the user
@@ -24,6 +29,8 @@ export class Page extends Context.Service<
      * there is the control's, not the page's.
      */
     readonly controlFocus: Stream.Stream<boolean>
+    /** Copies `path` as a full link on this page's origin; fails when the clipboard refuses. */
+    readonly copyLink: (path: string) => Effect.Effect<void, ClipboardRefused>
   }
 >()('page/Page') {
   static readonly layerBrowser = Layer.succeed(
@@ -80,7 +87,12 @@ export class Page extends Context.Service<
               document.removeEventListener('focusout', onFocus)
             })
         )
-      )
+      ),
+      copyLink: path =>
+        Effect.tryPromise({
+          try: () => navigator.clipboard.writeText(new URL(path, window.location.href).href),
+          catch: error => new ClipboardRefused({ message: String(error) })
+        })
     })
   )
 }

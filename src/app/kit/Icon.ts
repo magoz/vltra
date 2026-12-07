@@ -18,6 +18,10 @@ const icons = {
   chevronLeft: ['m15 18-6-6 6-6'],
   chevronRight: ['m9 18 6-6-6-6'],
   x: ['M18 6 6 18', 'm6 6 12 12'],
+  settings: [
+    'M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915'
+  ],
+  ellipsis: [],
   circleCheck: ['m16 9-5.5 5.5L8 12'],
   octagonX: [
     'm15 9-6 6',
@@ -28,10 +32,16 @@ const icons = {
 
 /** Circles drawn after the paths (lucide's `circle` nodes). */
 const circles: Partial<
-  Record<IconName, { readonly cx: string; readonly cy: string; readonly r: string }>
+  Record<IconName, ReadonlyArray<{ readonly cx: string; readonly cy: string; readonly r: string }>>
 > = {
-  search: { cx: '11', cy: '11', r: '8' },
-  circleCheck: { cx: '12', cy: '12', r: '10' }
+  search: [{ cx: '11', cy: '11', r: '8' }],
+  circleCheck: [{ cx: '12', cy: '12', r: '10' }],
+  settings: [{ cx: '12', cy: '12', r: '3' }],
+  ellipsis: [
+    { cx: '12', cy: '12', r: '1' },
+    { cx: '19', cy: '12', r: '1' },
+    { cx: '5', cy: '12', r: '1' }
+  ]
 }
 
 export type IconName = keyof typeof icons
@@ -41,7 +51,7 @@ export type IconName = keyof typeof icons
  * sizes it (`size-4` unless given) and colours it (`currentColor`).
  */
 export const Icon = <M>(h: Html.H<M>, name: IconName, className?: string) => {
-  const circle = circles[name]
+  const shown = circles[name] ?? []
 
   return h.svg
     .attrs({
@@ -58,7 +68,7 @@ export const Icon = <M>(h: Html.H<M>, name: IconName, className?: string) => {
     })
     .class(cn('size-4 shrink-0', className))
     .children(
-      circle !== undefined && h.circle.attrs(circle),
+      shown.map(circle => h.circle.key(`${circle.cx}:${circle.cy}`).attrs(circle)),
       icons[name].map(d => h.path.key(d).attr('d', d))
     )
 }

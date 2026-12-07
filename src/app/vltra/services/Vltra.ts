@@ -3,6 +3,7 @@ import {
   HostUsage,
   LauncherList,
   PushSettings,
+  SessionSummary,
   UsageSummary,
   VltraChange,
   VltraSettings,
@@ -50,6 +51,14 @@ export class Vltra extends Context.Service<
     readonly host: Effect.Effect<HostSummary, VltraDisconnected>
     /** Who uses the host and the graph of `range` (`GET /api/vltra/host/usage?range=`). */
     readonly hostUsage: (range: HostRange) => Effect.Effect<HostUsage, VltraDisconnected>
+    /**
+     * A run's summary (`GET /api/vltra/sessions/:id/summary?idle=`): the latest answer of the run
+     * that went idle at `idle`, for the phone's needs-you cards.
+     */
+    readonly runSummary: (
+      sessionID: string,
+      idle: number
+    ) => Effect.Effect<SessionSummary, VltraDisconnected>
   }
 >()('vltra/Vltra') {
   /** Over the page's `HttpClient` and the browser's `EventSource`, on the page's origin. */
@@ -97,7 +106,12 @@ export class Vltra extends Context.Service<
         notifications: read('/api/vltra/notifications', PushSettings),
         usage: read('/api/vltra/usage', UsageSummary),
         host: read('/api/vltra/host', HostSummary),
-        hostUsage: range => read(`/api/vltra/host/usage?range=${range}`, HostUsage)
+        hostUsage: range => read(`/api/vltra/host/usage?range=${range}`, HostUsage),
+        runSummary: (sessionID, idle) =>
+          read(
+            `/api/vltra/sessions/${encodeURIComponent(sessionID)}/summary?idle=${idle}`,
+            SessionSummary
+          )
       })
     })
   )

@@ -43,6 +43,10 @@ export type MemoryVltra = {
   readonly hostUsage: Ref.Ref<HostUsage | undefined>
   /** Each range the host's usage was read for, in order. */
   readonly hostUsageReads: Ref.Ref<ReadonlyArray<string>>
+  /** The latest answers by session (none: the summary fails). */
+  readonly answers: Ref.Ref<ReadonlyMap<string, string>>
+  /** Each run summary read, as `<session>@<idle>`, in order. */
+  readonly summaryReads: Ref.Ref<ReadonlyArray<string>>
 }
 
 const disconnected = new VltraDisconnected({ reason: 'down' })
@@ -61,6 +65,8 @@ export const makeMemoryVltra = (initial: VltraSnapshot) =>
     const host = yield* Ref.make<HostSummary | undefined>(undefined)
     const hostUsage = yield* Ref.make<HostUsage | undefined>(undefined)
     const hostUsageReads = yield* Ref.make<ReadonlyArray<string>>([])
+    const answers = yield* Ref.make<ReadonlyMap<string, string>>(new Map())
+    const summaryReads = yield* Ref.make<ReadonlyArray<string>>([])
 
     const present = <A>(value: A | undefined) =>
       value === undefined
@@ -85,6 +91,17 @@ export const makeMemoryVltra = (initial: VltraSnapshot) =>
         Ref.update(hostUsageReads, reads => [...reads, range]).pipe(
           Effect.andThen(Ref.get(hostUsage)),
           Effect.flatMap(present)
+        ),
+      runSummary: (sessionID, idle) =>
+        Ref.update(summaryReads, reads => [...reads, `${sessionID}@${idle}`]).pipe(
+          Effect.andThen(Ref.get(answers)),
+          Effect.flatMap(known => {
+            const answer = known.get(sessionID)
+
+            return answer === undefined
+              ? Effect.fail(new VltraDisconnected({ reason: '404' }))
+              : Effect.succeed({ sessionID, idle, answer })
+          })
         ),
       changes: Stream.unwrap(
         Effect.gen(function* () {
@@ -115,7 +132,9 @@ export const makeMemoryVltra = (initial: VltraSnapshot) =>
       usage,
       host,
       hostUsage,
-      hostUsageReads
+      hostUsageReads,
+      answers,
+      summaryReads
     }
 
     return memory
