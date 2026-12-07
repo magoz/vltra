@@ -33,8 +33,12 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
       `next build` green. Lands on `main` as its own PR, still on Next.
 - [ ] **1. Server.** The Node server beside Next in the same checkout: router, RPC groups for the
       15 actions, plugin routes, SSE, OpenCode proxy, static SPA serving, shutdown, build id. Spike
-      the proxy first: SSE through it, a terminal WebSocket (subprotocol: dial OpenCode before
-      answering `101` if it picks one), a 20 MB pasted image, the pairing cookie's attributes. Exit:
+      the proxy first. Done: `server/opencode-proxy.ts`, proven by its integration test against a
+      fake OpenCode (event stream unbuffered, 50 MB bodies sized and chunked, cookies byte-equal,
+      redirects and gzip untouched, `Origin` rewrite, WebSocket frames and close codes, 502 when
+      down) and a real `opencode serve` (web UI, event stream, a terminal opened by ticket). The
+      terminal uses a query ticket, no subprotocol. Left: a failed upstream dial shows as an opened
+      then closed socket (1011), not an HTTP error; shutdown with sockets open. Exit:
       every plugin route's existing test passes against the router; an RPC test per group; proxy
       tests against a throwaway `opencode serve`.
 - [ ] **2. Client shell.** Vite, Tailwind v4 with `globals.css` tokens, `AppRoute` (`?view=`,
