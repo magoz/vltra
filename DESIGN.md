@@ -154,7 +154,7 @@ events; on any disconnect, repeat. Pin OpenCode 2.0.20 and test against a real
   `/api/vltra/launches/:id/dismiss`), same rules and same-origin check as the web's server
   actions (the plugin sends Vltra's own `Origin`). Vltra stays the only writer of
   `metadata.vltra`.
-- Mutation routes (`app/api/vltra/mutations.ts`; schemas in `lib/data/vltra/types.ts`, bodies
+- Mutation routes (`app/api/vltra/mutations.ts`; schemas in `src/lib/data/vltra/types.ts`, bodies
   `LaunchInput` / `OpenCheckoutInput` in `launcher.ts`): `POST`, `Content-Type: application/json`
   and same-origin, `cache-control: no-store`.
   - `/api/vltra/sessions/:id/handled` `{}` → `{ sessionID, outcome: 'handled' | 'already-handled' }`
@@ -625,9 +625,10 @@ Cache Components:
 - `GET /api/vltra` and the SSE route read runtime state, so they stay request-time.
 
 Layout:
-- `lib/services/opencode/` OpenCode client (discover, never ensure) + event stream.
-- `lib/data/vltra/` state machine, snapshot/resync, types (Effect Schema).
-- `app/` dashboard page, API routes, server actions.
+- `src/lib/services/opencode/` OpenCode client (discover, never ensure) + event stream.
+- `src/lib/data/vltra/` state machine, snapshot/resync, types (Effect Schema).
+- `app/` dashboard page, API routes, server actions (Next, until the Effect UI port).
+- `src/server/` server-only code (the OpenCode proxy for the port's Node server).
 - Terminal view: an OpenCode CLI plugin (in the author's dotfiles, auto-discovered, plain JS);
   it reads `/api/vltra` and `/api/vltra/events` and uses the JSON mutation routes. Keys:
   `ctrl+x f` page, `ctrl+x j` next needs-you. Notifications only fill gaps in OpenCode's

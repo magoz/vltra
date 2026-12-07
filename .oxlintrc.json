@@ -182,7 +182,7 @@
       }
     },
     {
-      "files": ["lib/services/**/*.ts", "lib/next-effect/**/*.ts"],
+      "files": ["src/lib/services/**/*.ts"],
       "rules": {
         "no-unused-vars": [
           "error",

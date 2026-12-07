@@ -346,7 +346,7 @@ describe('OpenCode proxy', () => {
   )
 })
 
-// A throwaway, isolated `opencode serve` (lib/services/opencode/testing/opencode-server.ts).
+// A throwaway, isolated `opencode serve` (src/lib/services/opencode/testing/opencode-server.ts).
 describe.skipIf(!binary.available)('OpenCode proxy against a real opencode serve', () => {
   it.live('serves the web UI, the event stream and a terminal', () =>
     Effect.gen(function* () {

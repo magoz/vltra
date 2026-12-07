@@ -33,7 +33,7 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
       `next build` green. Lands on `main` as its own PR, still on Next.
 - [ ] **1. Server.** The Node server beside Next in the same checkout: router, RPC groups for the
       15 actions, plugin routes, SSE, OpenCode proxy, static SPA serving, shutdown, build id. Spike
-      the proxy first. Done: `server/opencode-proxy.ts`, proven by its integration test against a
+      the proxy first. Done: `src/server/opencode-proxy.ts`, proven by its integration test against a
       fake OpenCode (event stream unbuffered, 50 MB bodies sized and chunked, cookies byte-equal,
       redirects and gzip untouched, `Origin` rewrite, WebSocket frames and close codes, 502 when
       down) and a real `opencode serve` (web UI, event stream, a terminal opened by ticket). The
@@ -63,11 +63,12 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
 
 ## Decisions
 
-| Date       | Decision                                                                              |
-| ---------- | ------------------------------------------------------------------------------------- |
-| 2026-12-07 | Runs on Box (Node systemd unit behind Caddy), not Cloudflare                          |
-| 2026-12-07 | Node 24 + pnpm for the port; the server uses Effect's platform APIs, no Bun-only code |
-| 2026-12-07 | Bun investigated after the cutover (memory, startup) as a swap of the platform Layer  |
+| Date       | Decision                                                                                     |
+| ---------- | -------------------------------------------------------------------------------------------- |
+| 2026-12-07 | Runs on Box (Node systemd unit behind Caddy), not Cloudflare                                 |
+| 2026-12-07 | Node 24 + pnpm for the port; the server uses Effect's platform APIs, no Bun-only code        |
+| 2026-12-07 | Bun investigated after the cutover (memory, startup) as a swap of the platform Layer         |
+| 2026-12-07 | o-o's layout: `src/lib`, `src/server`, `src/domain`, `src/app`; `@/` is `src/` then the root |
 
 ## After the port
 
@@ -94,7 +95,6 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
 
 ## Open questions
 
-- Layout: o-o's `src/` (`src/app`, `src/domain`, `src/server`, `src/lib`), or keep `lib/` at root?
 - Parity bar: pixel or behaviour?
 - Stats: keep every chart, or trim?
 - Side-by-side host name?

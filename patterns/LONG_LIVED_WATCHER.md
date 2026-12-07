@@ -6,7 +6,7 @@ route handlers and server actions.
 
 ## Runtime
 
-- `lib/runtime/vltra-runtime.ts` builds one `ManagedRuntime` from `VltraLayer`:
+- `src/lib/runtime/vltra-runtime.ts` builds one `ManagedRuntime` from `VltraLayer`:
   `VltraWatcherLive` (forks the watcher for the layer's lifetime) + `VltraStoreLive`
   (`SubscriptionRef` view + `PubSub` of `vltra.changed`) + `OpenCodeLive`.
 - The runtime is stored on `globalThis` under `Symbol.for('vltra.runtime')`. Next bundles
@@ -26,7 +26,7 @@ route handlers and server actions.
 
 ## Resync rule
 
-`connectOnce` in `lib/data/vltra/watcher.ts`:
+`connectOnce` in `src/lib/data/vltra/watcher.ts`:
 
 1. `opencode.connect` (discover or override, then `GET /api/info`).
 2. Subscribe to `GET /api/event` into an unbounded queue (`Stream.toQueue`).
@@ -106,7 +106,7 @@ the snapshot already reads, so nothing needs invalidation yet.
 
 Vltra's only slow-changing OpenCode read is a finished run's answer excerpt and change totals
 (`GET /api/vltra/sessions/:id/summary`, for the terminal plugin's page and the phone's needs-you cards). It
-lives in `SessionSummaries` (`lib/data/vltra/session-detail.ts`), an Effect `Cache` in the runtime
+lives in `SessionSummaries` (`src/lib/data/vltra/session-detail.ts`), an Effect `Cache` in the runtime
 keyed by `(sessionID, idle)`:
 
 - A run's answer and files are fixed once it is idle, and the next run gets a new `idle`, so
@@ -119,7 +119,7 @@ Projects and worktrees still come from the watcher model.
 
 ## Launches: background work in the runtime
 
-A launch (`lib/data/vltra/launches.ts`) waits minutes on `worktree.create`, so the `launch`
+A launch (`src/lib/data/vltra/launches.ts`) waits minutes on `worktree.create`, so the `launch`
 server action only validates, registers the repository (`location.get`), records the launch and
 forks the rest with `Effect.forkIn` into the `Launches` layer's scope, i.e. the runtime's: the
 request returns at once, and the fiber lives until the launch settles or the runtime is disposed
@@ -127,7 +127,7 @@ request returns at once, and the fiber lives until the launch settles or the run
 (`VltraView.launches`, `store.updateLaunches`), so the snapshot and `vltra.changed` carry it like
 rows: `GET /api/vltra` has `launches`, and a change carries the whole list whenever any launch
 changed. A ready launch is removed by the same fiber after 10 minutes; failed ones stay until
-dismissed. PR lookups (`lib/services/repos/`) fork into the Repos layer's scope the same way, so
+dismissed. PR lookups (`src/lib/services/repos/`) fork into the Repos layer's scope the same way, so
 a lookup still running when the launcher list answers keeps going and fills the cache.
 
 ## Shutdown
@@ -141,7 +141,7 @@ Next's own handler closes the HTTP server and, in production, waits for every op
 (`server.close()`; only dev closes them). The chat's proxied OpenCode connections (`proxy.ts`: its
 `/api/event` stream, terminal WebSockets) never end on their own, and nothing in Vltra or Next can
 close them, so they kept `next start` (and `systemctl restart vltra`) alive until systemd's stop
-timeout: a 90s outage per deploy. `exitOnSignals` (`lib/runtime/shutdown.ts`) bounds it: the
+timeout: a 90s outage per deploy. `exitOnSignals` (`src/lib/runtime/shutdown.ts`) bounds it: the
 process exits `shutdownGraceMs` (3s) after the signal, with Next's exit codes (143 / 130), unless
 Next exits first. The deadline counts from the signal, not from `stopVltra`, since disposing can
 itself wait (interrupting a `gh` or `git` call), and it is an unref'd timer outside the runtime it

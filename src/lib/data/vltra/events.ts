@@ -15,7 +15,7 @@ import type {
 
 /**
  * Vltra's view of the OpenCode events it cares about, already decoded and narrowed at the
- * OpenCode boundary (`lib/services/opencode/events.ts`). Times are epoch milliseconds.
+ * OpenCode boundary (`src/lib/services/opencode/events.ts`). Times are epoch milliseconds.
  */
 export type VltraEvent = Data.TaggedEnum<{
   SessionUpserted: { readonly session: SessionRecord }
