@@ -1,6 +1,14 @@
 import { Clock, Effect, Option, Schema } from 'effect'
 import { fromSnapshot, projectKey } from '@/domain/Board'
 import { busyStates } from '@/domain/Checkouts'
+import type {
+  MarkHandledInput,
+  MarkViewedInput,
+  MarkViewedOutcome,
+  ReopenInput,
+  SnoozeInput,
+  UnsnoozeInput
+} from '@/domain/SessionRpcs'
 import { ProjectBusyError, SessionNotFinishedError } from '@/lib/data/vltra/errors'
 import { folderGone } from '@/lib/data/vltra/folders'
 import { snapshotRows } from '@/lib/data/vltra/snapshot'
@@ -16,27 +24,6 @@ import type { OpenCodeConnection } from '@/lib/services/opencode/service'
 
 const Id = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(200))
 
-export const MarkHandledInput = Schema.Struct({ sessionID: Id })
-
-export type MarkHandledInput = typeof MarkHandledInput.Type
-
-export const ReopenInput = Schema.Struct({ sessionID: Id })
-
-export type ReopenInput = typeof ReopenInput.Type
-
-export const MarkViewedInput = Schema.Struct({ sessionID: Id })
-
-export type MarkViewedInput = typeof MarkViewedInput.Type
-
-/** Snooze until `until` (epoch ms; the browser picks it: a day at the time set in Settings). */
-export const SnoozeInput = Schema.Struct({ sessionID: Id, until: Schema.Finite })
-
-export type SnoozeInput = typeof SnoozeInput.Type
-
-export const UnsnoozeInput = Schema.Struct({ sessionID: Id })
-
-export type UnsnoozeInput = typeof UnsnoozeInput.Type
-
 /** The longest snooze: a date further out is a typo, not a plan. */
 export const maxSnooze = 366 * 24 * 60 * 60 * 1000
 
@@ -44,8 +31,6 @@ export const maxSnooze = 366 * 24 * 60 * 60 * 1000
 export const DeleteProjectInput = Schema.Struct({ project: Id })
 
 export type DeleteProjectInput = typeof DeleteProjectInput.Type
-
-export type MarkViewedOutcome = 'marked' | 'already-viewed'
 
 /** Runs `run` against a fresh OpenCode connection (discovered per call). */
 export const withConnection = <A, E, R>(

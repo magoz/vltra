@@ -5,13 +5,13 @@ import type { ReactNode } from 'react'
 import { VltraActionResult } from '@/app/vltra-action-result'
 import type { VltraActionFailure, VltraActionValue } from '@/app/vltra-action-result'
 import type {
-  DeleteProjectInput,
   MarkHandledInput,
   MarkViewedInput,
   ReopenInput,
   SnoozeInput,
   UnsnoozeInput
-} from '@/lib/data/vltra/actions'
+} from '@/domain/SessionRpcs'
+import type { DeleteProjectInput } from '@/lib/data/vltra/actions'
 import type {
   DeleteBranchesInput,
   DismissLaunchInput,

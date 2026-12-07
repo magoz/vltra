@@ -7,6 +7,7 @@ import { VltraLayer } from '@/lib/runtime/vltra-runtime'
 import { clientFilesRoutes } from '@/server/client-files'
 import { openCodePaths } from '@/server/opencode-paths'
 import { openCodeProxyRoutes } from '@/server/opencode-proxy'
+import { rpcRoutes } from '@/server/rpc/rpc-routes'
 import { vltraApiRoutes } from '@/server/vltra-api/routes'
 
 // An unknown Vltra API path is Vltra's 404, never OpenCode's (`/api/*` would take it).
@@ -34,6 +35,7 @@ export type ServerOptions = {
 export const serverRoutes = (options: Pick<ServerOptions, 'openCode' | 'build' | 'client'>) =>
   Layer.mergeAll(
     vltraApiRoutes(options.build),
+    rpcRoutes,
     vltraNotFound,
     clientFilesRoutes(options.client),
     openCodeProxyRoutes(options.openCode, openCodePaths).pipe(

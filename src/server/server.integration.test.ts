@@ -3,7 +3,9 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from '@effect/vitest'
 import { ConfigProvider, Context, Effect, Exit, Layer, Predicate, Schema, Scope } from 'effect'
-import { HttpServer } from 'effect/http'
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpServer } from 'effect/http'
+import { RpcClient, RpcSerialization } from 'effect/rpc'
+import { SessionRefused, SessionRpcs } from '@/domain/SessionRpcs'
 import { VltraSnapshot } from '@/domain/Vltra'
 import { findOpenCode, startOpenCodeServer } from '@/lib/services/opencode/testing/opencode-server'
 import type { OpenCodeServer } from '@/lib/services/opencode/testing/opencode-server'
@@ -78,6 +80,20 @@ const startServer = (server: OpenCodeServer, home: string, scope: Scope.Scope) =
     return new URL(`http://127.0.0.1:${address.port}`)
   })
 
+/** The RPC protocol over fetch, sending `origin` as a page on Vltra's origin does. */
+const rpcProtocol = (url: URL, origin: string) =>
+  RpcClient.layerProtocolHttp({ url: url.href }).pipe(
+    Layer.provide([
+      RpcSerialization.layerJson,
+      Layer.effect(
+        HttpClient.HttpClient,
+        Effect.map(HttpClient.HttpClient, client =>
+          HttpClient.mapRequest(client, HttpClientRequest.setHeader('origin', origin))
+        )
+      ).pipe(Layer.provide(FetchHttpClient.layer))
+    ])
+  )
+
 const fetchFrom = (url: URL, init?: RequestInit) => Effect.promise(() => fetch(url, init))
 
 /** Reads the rest of a stream; resolves once it ends or fails. */
@@ -149,6 +165,26 @@ describe.skipIf(!binary.available)('Vltra server against a real opencode serve',
       })
 
       expect(unknownSession.status).toBe(404)
+
+      // The browser's writes: Effect RPC at /api/rpc, from Vltra's own page only.
+      const rpc = yield* RpcClient.make(SessionRpcs).pipe(
+        Effect.provide(rpcProtocol(at('/api/rpc'), origin.origin))
+      )
+
+      expect(yield* Effect.flip(rpc.MarkHandled({ sessionID: 'ses_none' }))).toEqual(
+        new SessionRefused({ message: 'Session not found' })
+      )
+
+      const rpcCrossSite = yield* fetchFrom(at('/api/rpc'), {
+        method: 'POST',
+        headers: { origin: 'https://evil.example', 'content-type': 'application/json' },
+        body: '{}'
+      })
+
+      expect([rpcCrossSite.status, yield* textOf(rpcCrossSite)]).toEqual([
+        403,
+        '{"error":"Request rejected"}'
+      ])
 
       const stats = yield* fetchFrom(at('/api/vltra/stats?range=7d&tz=UTC'))
 

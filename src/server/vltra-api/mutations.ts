@@ -3,7 +3,8 @@ import { readJsonRequest } from '@/server/vltra-api/json-request'
 import type { NotJsonError } from '@/server/vltra-api/json-request'
 import { failureMessage } from '@/server/vltra-api/failure'
 import type { VltraActionError } from '@/server/vltra-api/failure'
-import { markHandled, MarkHandledInput, reopen, ReopenInput } from '@/lib/data/vltra/actions'
+import { MarkHandledInput, ReopenInput } from '@/domain/SessionRpcs'
+import { markHandled, reopen } from '@/lib/data/vltra/actions'
 import {
   DismissLaunchInput,
   LaunchInput,

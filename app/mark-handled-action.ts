@@ -4,7 +4,8 @@ import { Effect, Schema } from 'effect'
 import { headers } from 'next/headers'
 import { VltraActionResult, toActionResult } from '@/app/vltra-action-result'
 import { requireSameOrigin } from '@/server/http/same-origin'
-import { markHandled, MarkHandledInput } from '@/lib/data/vltra/actions'
+import { MarkHandledInput } from '@/domain/SessionRpcs'
+import { markHandled } from '@/lib/data/vltra/actions'
 import { runVltra } from '@/lib/runtime/vltra-runtime'
 
 /** Mark a finished root session's latest run handled (`metadata.vltra.handled = idle`). */

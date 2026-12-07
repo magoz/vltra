@@ -4,7 +4,8 @@ import { Effect, Schema } from 'effect'
 import { headers } from 'next/headers'
 import { VltraActionResult, toActionResult } from '@/app/vltra-action-result'
 import { requireSameOrigin } from '@/server/http/same-origin'
-import { reopen, ReopenInput } from '@/lib/data/vltra/actions'
+import { ReopenInput } from '@/domain/SessionRpcs'
+import { reopen } from '@/lib/data/vltra/actions'
 import { runVltra } from '@/lib/runtime/vltra-runtime'
 
 /** Reopen a handled session: remove Vltra's handled marker. */
