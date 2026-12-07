@@ -1,11 +1,6 @@
 import { Context, Schema } from 'effect'
 import type { Effect, Option } from 'effect'
-import type {
-  LeftoverBranch,
-  PullRequest,
-  RepoCheckout,
-  WorktreeOwner
-} from '@/domain/Vltra'
+import type { LeftoverBranch, PullRequest, RepoCheckout, WorktreeOwner } from '@/domain/Vltra'
 
 /** One checkout as git sees it (`Repos.inspect`). Paths are canonical (real). */
 export type CheckoutInfo = {

@@ -1,11 +1,5 @@
 import { Clock, Context, Duration, Effect, Layer, Option, Ref, Schedule } from 'effect'
-import {
-  recentSeries,
-  remember,
-  rollMinutes,
-  rounded,
-  topCommands
-} from '@/domain/HostHistory'
+import { recentSeries, remember, rollMinutes, rounded, topCommands } from '@/domain/HostHistory'
 import type { HistoryPoint, HistorySeries } from '@/domain/HostHistory'
 import { dockerId, sampledLabels, scopeLabel } from '@/lib/data/vltra/host-usage'
 import type { HostSampleInput, ScopeSample } from '@/lib/data/vltra/host-usage'
