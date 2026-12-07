@@ -1,0 +1,754 @@
+diff --git a/dist/ui/kit/Toast.js b/dist/ui/kit/Toast.js
+index 3baab0792bdde3e020e786f92397d7984ad54bd0..1418c3805015552b8301c5279478ff735c001588 100644
+--- a/dist/ui/kit/Toast.js
++++ b/dist/ui/kit/Toast.js
+@@ -62,8 +62,11 @@
+  * The stack is expanded while the pointer is on the viewport or keyboard
+  * focus is in it. A finger or pen tap anywhere in the viewport, including
+  * on a lone toast or a button, also holds the stack expanded and pauses
+- * dismissal timers. This tap expansion ends when any pointer presses outside
+- * the viewport, the last toast closes or `limit` becomes 0. Hover or keyboard
++ * dismissal timers. This tap expansion ends when a mouse presses outside the
++ * viewport, a finger or pen taps outside it (lifted within 6px of its press:
++ * one that scrolls the page or drags keeps the stack expanded), the stack
++ * drops to one toast, the last toast closes or `limit` becomes 0. A tap on a
++ * lone toast holds it until a tap outside or it closes. Hover or keyboard
+  * focus can still keep the stack expanded.
+  *
+  * `data-behind` marks the content of every toast but the front one.
+@@ -591,13 +594,31 @@ const TrackViewport = /*#__PURE__*/Mount.makeStream("TrackViewport", {
+   };
+   // listenTrees includes the viewport's tree, so a closed shadow root
+   // cannot hide an inside press.
++  // A finger's or pen's press outside, which ends tap expansion only if
++  // it lifts as a tap: one that scrolls the page (its pointer cancelled)
++  // or drags past the swipe slop keeps the stack expanded.
++  let outsidePress;
++  const pressedOutside = () => {
++    if (!tapped) return;
++    tapped = false;
++    Queue.offerUnsafe(queue, "PressedOutside");
++  };
+   const onPointerDown = event => {
+     const outside = !event.composedPath().includes(node);
+-    press = outside || event.pointerType === "mouse" ? undefined : event;
+-    if (outside && tapped) {
+-      tapped = false;
+-      Queue.offerUnsafe(queue, "PressedOutside");
+-    }
++    const mouse = event.pointerType === "mouse";
++    press = outside || mouse ? undefined : event;
++    outsidePress = outside && !mouse ? event : undefined;
++    if (outside && mouse) pressedOutside();
++  };
++  const onOutsideMove = event => {
++    if (outsidePress?.pointerId === event.pointerId && Math.max(Math.abs(event.clientX - outsidePress.clientX), Math.abs(event.clientY - outsidePress.clientY)) >= axisLockSlop) outsidePress = undefined;
++  };
++  const onOutsideEnd = event => {
++    if (outsidePress?.pointerId !== event.pointerId) return;
++    if (event.type === "pointerup") onOutsideMove(event);
++    const tap = event.type === "pointerup" && outsidePress !== undefined;
++    outsidePress = undefined;
++    if (tap) pressedOutside();
+   };
+   const onClick = () => {
+     if (press && !tapped) Queue.offerUnsafe(queue, "TappedViewport");
+@@ -656,6 +677,18 @@ const TrackViewport = /*#__PURE__*/Mount.makeStream("TrackViewport", {
+       capture: true,
+       signal
+     });
++    listenTrees(node, "pointermove", onOutsideMove, {
++      capture: true,
++      signal
++    });
++    listenTrees(node, "pointerup", onOutsideEnd, {
++      capture: true,
++      signal
++    });
++    listenTrees(node, "pointercancel", onOutsideEnd, {
++      capture: true,
++      signal
++    });
+     node.addEventListener("pointermove", onPointerMove, {
+       signal
+     });
+@@ -733,18 +766,26 @@ const stackOf = (toasts, limit) => {
+   return stack;
+ };
+ const without = (ids, id) => ids.filter(other => other !== id);
+-const showsAny = (model, props) => (props.limit ?? 3) > 0 && model.toasts.some(toast => toast.transition !== "ending");
+-// Reconcile tap expansion when a prop change hides all toasts.
++// How many toasts show, within `limit`, not closing.
++const showing = (model, props) => Math.min(Math.max(props.limit ?? 3, 0), model.toasts.filter(toast => toast.transition !== "ending").length);
++// Reconcile tap expansion when a prop change leaves too few toasts to hold it.
+ const changedLimit = /*#__PURE__*/Subscription.make("changedLimit", /*#__PURE__*/Stream.make(/*#__PURE__*/ToastProviderMessage.ChangedLimit()));
+ // The toast `id` while it shows. A closing one only waits for its exit.
+ const shown = (model, id) => model.toasts.find(toast => toast.id === id && toast.transition !== "ending");
+ const replace = (model, entry) => model.toasts.map(toast => toast.id === entry.id ? entry : toast);
+ // Start a toast's timer, unless the timers are paused, or stop it.
+ const timer = ($, entry) => timed(entry, $.props) ? pausedBy($.model) ? [] : [wait(entry, $.props)] : [stop(entry.id)];
+-// End tap expansion once no toast shows, then pause or restart the timers
+-// when the combined pause state changes.
++// A tap holds two or more showing toasts, or a lone toast while nothing else
++// is in the list, one still leaving included: a stack that drops to one ends
++// tap expansion, whether the tap or the close it led to is handled first.
++const held = (model, props) => {
++  const count = showing(model, props);
++  return count > 1 || count === 1 && model.toasts.length === 1;
++};
++// End tap expansion once the toasts no longer hold it, then pause or restart
++// the timers when the combined pause state changes.
+ const settle = ($, model) => {
+-  const next = model.tapped && !showsAny(model, $.props) ? UiStruct.evolve(model, {
++  const next = model.tapped && !held(model, $.props) ? UiStruct.evolve(model, {
+     tapped: false
+   }) : model;
+   const step = $.set(next);
+@@ -954,7 +995,7 @@ export const ToastProvider = /*#__PURE__*/Html.component({
+   subscriptions: ({
+     model,
+     props
+-  }) => model.tapped && !showsAny(model, props) ? [...attention, changedLimit] : attention,
++  }) => model.tapped && !held(model, props) ? [...attention, changedLimit] : attention,
+   parts: (p, model) => {
+     const expanded = expandedBy(model);
+     const stack = stackOf(model.toasts, p.props.limit ?? 3);
+diff --git a/dist/ui/kit/VirtualList.js b/dist/ui/kit/VirtualList.js
+index 88dcbb3c66418437ae76778324f362900d9532ad..b6c17518d49d6eef5fd9bcd51c74e9f12514403c 100644
+--- a/dist/ui/kit/VirtualList.js
++++ b/dist/ui/kit/VirtualList.js
+@@ -225,6 +225,20 @@ const spacerAttr = "data-virtual-list-spacer";
+ const scrollEndDelay = 100;
+ // Milliseconds for a glide to cover all but 1/e of the way left.
+ const glideTime = 100;
++// How long after a wheel, a touch, a scrolling key or a press on the scroller a
++// scroll up counts as the user's while the content's size changes.
++const gestureTime = 500;
++// How soon after a clamp another scroll up is the user's going on.
++const clampTime = 100;
++// How soon after a key a focus move counts as the key's, and the keys that
++// move the focus.
++const keyTime = 100;
++const focusKeys = /*#__PURE__*/new Set(["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
++// The keys that scroll a focused scroller, unless an editable element or, for
++// Space, a control takes them.
++const scrollKeys = /*#__PURE__*/new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
++const editableSelector = "input,textarea,select,[contenteditable]:not([contenteditable=\"false\"])";
++const controlSelector = "button,a[href],summary,[role=button],[role=checkbox],[role=switch]," + "[role=radio],[role=option],[role=menuitem],[role=tab]";
+ const layoutAttributes = ["class", "style", "hidden", "open"];
+ /**
+  * Where `scrollTo` goes: an item by index or by key, a distance in pixels
+@@ -314,7 +328,8 @@ export const VirtualListProps = /*#__PURE__*/Schema.Struct({
+  * and `scrolling`, whether it's scrolling. The end boundary is the
+  * `viewport` part's scroll limit, or the list's end with `scrollContainer`
+  * or page scrolling. `atEnd` uses the `followEnd` threshold as its tolerance,
+- * or 1px by default. It stays true past the end or during an end-following glide.
++ * or 1px by default. It stays true past the end, during an end-following glide,
++ * and while `followEnd` follows content that grew below the viewport.
+  *
+  * `offset` measures how far the viewport's top is past the first item's top,
+  * in the units of an `Offset` scroll target. `height` is the viewport's
+@@ -391,6 +406,34 @@ const TrackVirtualList = /*#__PURE__*/Mount.makeStream("TrackVirtualList", {
+   // Initial placement and dataset changes jump instead of gliding.
+   let epoch;
+   let reduced;
++  // When the user last wheeled, touched, pressed a scrolling key or
++  // pressed the scroller itself (its scrollbar), and whether that press
++  // still holds.
++  let gestured = -Infinity;
++  let pressing = false;
++  // When a scroll up last counted as a clamp despite the content growing.
++  let lastClamp = -Infinity;
++  // When the user last scrolled up with a gesture, unless they scrolled
++  // down since.
++  let leftAt = -Infinity;
++  // Whether the user's last scroll went up, and when they last pressed a
++  // key that moves the focus.
++  let up = false;
++  let keyed = -Infinity;
++  // A key moved the focus away from the end: no follow until the user
++  // scrolls down or a request comes. `kept` is the gap before it.
++  let released = false;
++  let kept = Infinity;
++  const gesturing = () => pressing || performance.now() - gestured < gestureTime;
++  // A press on a control in the list or a key it takes doesn't scroll.
++  const scrolls = event => {
++    if (event.type === "pointerdown") {
++      return event.target === (viewport ?? document.documentElement);
++    }
++    if (!(event instanceof window.KeyboardEvent)) return true;
++    const element = event.target instanceof window.Element ? event.target : null;
++    return scrollKeys.has(event.key) && element?.closest(editableSelector) == null && (event.key !== " " || element?.closest(controlSelector) == null);
++  };
+   const observed = new Set();
+   const watched = new Set();
+   const framed = new Set();
+@@ -461,13 +504,32 @@ const TrackVirtualList = /*#__PURE__*/Mount.makeStream("TrackVirtualList", {
+     seen = scrollTop();
+     range = extent();
+   };
+-  // Shrinking content can clamp scrollTop near the rounded scroll range.
+-  // Record the clamp so subsequent scrolls count as movement.
++  // Shrinking content can clamp scrollTop near the rounded scroll range,
++  // and content that grows after the clamp, before anything looks,
++  // leaves it short of the new end. Without a gesture, a scroll up of at
++  // most half the viewport while the content's size changed is such a
++  // clamp. A clamp moves the scroll up by what was cut from the end,
++  // which no measurement shows once the content grew again; half the
++  // viewport covers what a live list cuts (a status line, a card, a
++  // composer that shrinks) and leaves out a move to something out of
++  // view, such as a find in the page, which centres its match. A scroll
++  // up again soon after goes on, as a smooth scroll or an autoscroll
++  // does, so it's the user's. Record the clamp so subsequent scrolls
++  // count as movement.
+   const moved = () => {
+     const top = scrollTop();
+     const max = extent();
+-    const user = !Virtualizer.same(top, seen) && (max >= range || top > seen || top < max - 1.5);
+-    if (!user) look();
++    const clamped = max < range && top >= max - 1.5;
++    const now = performance.now();
++    const clamp = !Virtualizer.same(max, range) && !gesturing() && seen - top <= clientSize(scroller()) / 2 && now - lastClamp >= clampTime;
++    const user = !Virtualizer.same(top, seen) && (top > seen || !clamped && !clamp);
++    if (!user) {
++      if (top < seen && !clamped) lastClamp = now;
++      look();
++    } else if (!Virtualizer.same(top, seen)) {
++      up = top < seen;
++      leftAt = up && gesturing() ? now : -Infinity;
++    }
+     return user;
+   };
+   const movedByUser = () => {
+@@ -569,8 +631,10 @@ const TrackVirtualList = /*#__PURE__*/Mount.makeStream("TrackVirtualList", {
+     const start = glide === 0 ? offset : length - height;
+     const atStart = start <= Virtualizer.edgeThreshold;
+     const distance = ownViewport === null ? length - offset - height : toEnd();
+-    gap = Math.min(gap, distance);
+-    const atEnd = glide !== 0 || distance <= (args.threshold ?? Virtualizer.edgeThreshold);
++    if (!released) gap = Math.min(gap, distance);
++    // While `followEnd` follows, content that grew below is about to be
++    // followed, so the end still counts as reached.
++    const atEnd = glide !== 0 || distance <= (args.threshold ?? Virtualizer.edgeThreshold) || args.threshold !== null && gap <= args.threshold;
+     const overflowing = viewport !== null && (viewport.scrollHeight > viewport.clientHeight || viewport.scrollWidth > viewport.clientWidth);
+     const unchanged = reported !== null && Virtualizer.same(height, reported.height) && atStart === reported.atStart && atEnd === reported.atEnd && overflowing === reported.overflowing && above() === reported.above;
+     if (scrolled === null && unchanged && (Virtualizer.same(start, reported.start) || Virtualizer.within(args.first, start) && Virtualizer.within(args.last, start + height))) {
+@@ -731,6 +795,10 @@ const TrackVirtualList = /*#__PURE__*/Mount.makeStream("TrackVirtualList", {
+   };
+   const unpin = event => {
+     pinned = null;
++    if (scrolls(event)) {
++      gestured = performance.now();
++      if (event.type === "pointerdown") pressing = true;
++    }
+     // A wheel or touch scrolls after its event, so stop the glide now
+     // rather than overwrite that scroll.
+     if (glide !== 0 && (event.type === "wheel" || event.type === "touchmove")) {
+@@ -747,8 +815,14 @@ const TrackVirtualList = /*#__PURE__*/Mount.makeStream("TrackVirtualList", {
+     const delta = toEnd();
+     const by = Math.max(1, delta * (1 - Math.exp((glided - now) / glideTime)));
+     glided = now;
+-    if (delta - by < 1) return scrollBy(delta);
++    // The anchor moves with the step: a layout sync before the step's
++    // scroll event would otherwise take it back.
++    if (delta - by < 1) {
++      scrollBy(delta);
++      return capture();
++    }
+     scrollBy(by);
++    capture();
+     glide = window.requestAnimationFrame(step);
+   };
+   // A glide starts no further back than the first rendered row, so it
+@@ -777,10 +851,17 @@ const TrackVirtualList = /*#__PURE__*/Mount.makeStream("TrackVirtualList", {
+       halt();
+       pinned = null;
+       if (args.waiting) send(Virtualizer.Message.ScrolledByUser());
++      // Only the user's scroll measures the gap afresh. The event of a
++      // scroll the list or a clamp made can come after content grew, which
++      // would read as the user leaving the end. A key's release holds
++      // until they scroll down.
++      if (!released || !up) {
++        released = false;
++        gap = Infinity;
++      }
+     }
+     startScroll();
+     capture();
+-    gap = Infinity;
+     report(null);
+   };
+   const bind = () => {
+@@ -792,6 +873,8 @@ const TrackVirtualList = /*#__PURE__*/Mount.makeStream("TrackVirtualList", {
+       viewport = next;
+       look();
+       listening = new AbortController();
++      // A release the old listeners missed doesn't hold a press.
++      pressing = false;
+       const options = {
+         signal: listening.signal,
+         passive: true
+@@ -800,6 +883,14 @@ const TrackVirtualList = /*#__PURE__*/Mount.makeStream("TrackVirtualList", {
+       for (const type of ["wheel", "touchmove", "keydown", "pointerdown"]) {
+         target.addEventListener(type, unpin, options);
+       }
++      for (const type of ["pointerup", "pointercancel"]) {
++        window.addEventListener(type, () => {
++          pressing = false;
++        }, {
++          ...options,
++          capture: true
++        });
++      }
+       ;
+       (viewport ?? document).addEventListener("scrollend", onScrollEnd, options);
+       if (viewport === null) {
+@@ -819,6 +910,15 @@ const TrackVirtualList = /*#__PURE__*/Mount.makeStream("TrackVirtualList", {
+   };
+   const sync = () => {
+     if (disposed) return;
++    // Another dataset: a key's release and the user's last scroll were
++    // the last one's.
++    if (epoch !== undefined && args.epoch !== epoch) {
++      if (released) gap = kept;
++      released = false;
++      up = false;
++      leftAt = -Infinity;
++      lastClamp = -Infinity;
++    }
+     bind();
+     refocus();
+     const request = args.request;
+@@ -837,13 +937,19 @@ const TrackVirtualList = /*#__PURE__*/Mount.makeStream("TrackVirtualList", {
+       look();
+       go(request, request.scrollTo.behavior === "smooth" ? follow : undefined);
+       capture();
++      // A request moves the list on purpose: measure the gap afresh.
++      released = false;
++      gap = Infinity;
+       report(request.scrollTo);
+     } else {
+       // Preserve scrolls whose events have not fired yet.
+       if (moved()) onScroll();
+       if (pinned !== null) go(pinned, follow);
+-      // Preserve a small scroll away from the end until the end moves away.
+-      else if (args.threshold !== null && (glide !== 0 || gap <= args.threshold) && toEnd() > (glide === 0 && gap >= 0.5 ? gap + 0.5 : -0.5)) {
++      // Preserve a small scroll away from the end until the end moves away,
++      // and leave a gesture's scroll up to the user for a moment:
++      // following would cancel a key's or a wheel's smooth scroll after
++      // its first small step.
++      else if (args.threshold !== null && performance.now() - leftAt >= gestureTime && (glide !== 0 || gap <= args.threshold) && toEnd() > (glide === 0 && gap >= 0.5 ? gap + 0.5 : -0.5)) {
+         follow();
+         gap = Infinity;
+       } else {
+@@ -927,6 +1033,29 @@ const TrackVirtualList = /*#__PURE__*/Mount.makeStream("TrackVirtualList", {
+     send(next === null ? Virtualizer.Message.BlurredItems() : Virtualizer.Message.FocusedItem(next.ref));
+   };
+   const own = new AbortController();
++  document.addEventListener("keydown", event => {
++    if (focusKeys.has(event.key)) keyed = performance.now();
++  }, {
++    capture: true,
++    signal: own.signal
++  });
++  // A key (Tab, an arrow) that moves the focus to an element the view
++  // doesn't show at the end, its start before the farthest scroll
++  // offset, is a scroll away from the end: the browser scrolls the
++  // element into view. A focus the page or the kit moves (a dialog's
++  // return, a removed row's) changes nothing.
++  list.addEventListener("focusin", event => {
++    if (args.threshold === null || performance.now() - keyed >= keyTime || !(event.target instanceof window.Element)) return;
++    const offset = startOf(event.target.getBoundingClientRect()) - box().top + scrollTop();
++    if (offset >= extent() - 0.5) return;
++    halt();
++    pinned = null;
++    if (!released) kept = gap;
++    released = true;
++    gap = Infinity;
++  }, {
++    signal: own.signal
++  });
+   list.addEventListener("focusin", onFocus, {
+     signal: own.signal
+   });
+diff --git a/src/ui/kit/Toast.ts b/src/ui/kit/Toast.ts
+index 533e540e4e2d8c294b8d126e15c1b9c61ea407ea..fe820f34ffd3f94f197373e5af27f0a4586ffe8d 100644
+--- a/src/ui/kit/Toast.ts
++++ b/src/ui/kit/Toast.ts
+@@ -62,8 +62,11 @@
+  * The stack is expanded while the pointer is on the viewport or keyboard
+  * focus is in it. A finger or pen tap anywhere in the viewport, including
+  * on a lone toast or a button, also holds the stack expanded and pauses
+- * dismissal timers. This tap expansion ends when any pointer presses outside
+- * the viewport, the last toast closes or `limit` becomes 0. Hover or keyboard
++ * dismissal timers. This tap expansion ends when a mouse presses outside the
++ * viewport, a finger or pen taps outside it (lifted within 6px of its press:
++ * one that scrolls the page or drags keeps the stack expanded), the stack
++ * drops to one toast, the last toast closes or `limit` becomes 0. A tap on a
++ * lone toast holds it until a tap outside or it closes. Hover or keyboard
+  * focus can still keep the stack expanded.
+  *
+  * `data-behind` marks the content of every toast but the front one.
+@@ -680,13 +683,37 @@ const TrackViewport = Mount.makeStream(
+         }
+         // listenTrees includes the viewport's tree, so a closed shadow root
+         // cannot hide an inside press.
++        // A finger's or pen's press outside, which ends tap expansion only if
++        // it lifts as a tap: one that scrolls the page (its pointer cancelled)
++        // or drags past the swipe slop keeps the stack expanded.
++        let outsidePress: PointerEvent | undefined
++        const pressedOutside = () => {
++          if (!tapped) return
++          tapped = false
++          Queue.offerUnsafe(queue, "PressedOutside")
++        }
+         const onPointerDown = (event: PointerEvent) => {
+           const outside = !event.composedPath().includes(node)
+-          press = outside || event.pointerType === "mouse" ? undefined : event
+-          if (outside && tapped) {
+-            tapped = false
+-            Queue.offerUnsafe(queue, "PressedOutside")
+-          }
++          const mouse = event.pointerType === "mouse"
++          press = outside || mouse ? undefined : event
++          outsidePress = outside && !mouse ? event : undefined
++          if (outside && mouse) pressedOutside()
++        }
++        const onOutsideMove = (event: PointerEvent) => {
++          if (
++            outsidePress?.pointerId === event.pointerId &&
++            Math.max(
++                Math.abs(event.clientX - outsidePress.clientX),
++                Math.abs(event.clientY - outsidePress.clientY)
++              ) >= axisLockSlop
++          ) outsidePress = undefined
++        }
++        const onOutsideEnd = (event: PointerEvent) => {
++          if (outsidePress?.pointerId !== event.pointerId) return
++          if (event.type === "pointerup") onOutsideMove(event)
++          const tap = event.type === "pointerup" && outsidePress !== undefined
++          outsidePress = undefined
++          if (tap) pressedOutside()
+         }
+         const onClick = () => {
+           if (press && !tapped) Queue.offerUnsafe(queue, "TappedViewport")
+@@ -746,6 +773,9 @@ const TrackViewport = Mount.makeStream(
+               capture: true,
+               signal
+             })
++            listenTrees(node, "pointermove", onOutsideMove, { capture: true, signal })
++            listenTrees(node, "pointerup", onOutsideEnd, { capture: true, signal })
++            listenTrees(node, "pointercancel", onOutsideEnd, { capture: true, signal })
+             node.addEventListener("pointermove", onPointerMove, { signal })
+             node.addEventListener("pointercancel", onPointerCancel, { signal })
+             // A press can be released outside the viewport.
+@@ -843,10 +873,14 @@ type ProviderUpdate = Component.Update<
+ 
+ const without = (ids: ReadonlyArray<string>, id: string) => ids.filter((other) => other !== id)
+ 
+-const showsAny = (model: ToastProviderModel, props: ToastProviderProps) =>
+-  (props.limit ?? 3) > 0 && model.toasts.some((toast) => toast.transition !== "ending")
++// How many toasts show, within `limit`, not closing.
++const showing = (model: ToastProviderModel, props: ToastProviderProps) =>
++  Math.min(
++    Math.max(props.limit ?? 3, 0),
++    model.toasts.filter((toast) => toast.transition !== "ending").length
++  )
+ 
+-// Reconcile tap expansion when a prop change hides all toasts.
++// Reconcile tap expansion when a prop change leaves too few toasts to hold it.
+ const changedLimit = Subscription.make("changedLimit", Stream.make(ToastProviderMessage.ChangedLimit()))
+ 
+ // The toast `id` while it shows. A closing one only waits for its exit.
+@@ -862,10 +896,18 @@ const timer = ($: ProviderUpdate, entry: Entry) =>
+     ? (pausedBy($.model) ? [] : [wait(entry, $.props)])
+     : [stop(entry.id)]
+ 
+-// End tap expansion once no toast shows, then pause or restart the timers
+-// when the combined pause state changes.
++// A tap holds two or more showing toasts, or a lone toast while nothing else
++// is in the list, one still leaving included: a stack that drops to one ends
++// tap expansion, whether the tap or the close it led to is handled first.
++const held = (model: ToastProviderModel, props: ToastProviderProps) => {
++  const count = showing(model, props)
++  return count > 1 || (count === 1 && model.toasts.length === 1)
++}
++
++// End tap expansion once the toasts no longer hold it, then pause or restart
++// the timers when the combined pause state changes.
+ const settle = ($: ProviderUpdate, model: ToastProviderModel) => {
+-  const next = model.tapped && !showsAny(model, $.props) ? UiStruct.evolve(model, { tapped: false }) : model
++  const next = model.tapped && !held(model, $.props) ? UiStruct.evolve(model, { tapped: false }) : model
+   const step = $.set(next)
+   const paused = pausedBy($.model)
+   if (!paused && pausedBy(next)) {
+@@ -1054,8 +1096,7 @@ export const ToastProvider = Html.component({
+         })
+         : $.model
+   },
+-  subscriptions: ({ model, props }) =>
+-    model.tapped && !showsAny(model, props) ? [...attention, changedLimit] : attention,
++  subscriptions: ({ model, props }) => model.tapped && !held(model, props) ? [...attention, changedLimit] : attention,
+   parts: (p, model) => {
+     const expanded = expandedBy(model)
+     const stack = stackOf(model.toasts, p.props.limit ?? 3)
+diff --git a/src/ui/kit/VirtualList.ts b/src/ui/kit/VirtualList.ts
+index b1d13646de414cce1d046a55f5f03154ed410722..d38decf8cba370a1a7c6a7e416e92b260b2737e3 100644
+--- a/src/ui/kit/VirtualList.ts
++++ b/src/ui/kit/VirtualList.ts
+@@ -228,6 +228,21 @@ const spacerAttr = "data-virtual-list-spacer"
+ const scrollEndDelay = 100
+ // Milliseconds for a glide to cover all but 1/e of the way left.
+ const glideTime = 100
++// How long after a wheel, a touch, a scrolling key or a press on the scroller a
++// scroll up counts as the user's while the content's size changes.
++const gestureTime = 500
++// How soon after a clamp another scroll up is the user's going on.
++const clampTime = 100
++// How soon after a key a focus move counts as the key's, and the keys that
++// move the focus.
++const keyTime = 100
++const focusKeys = new Set(["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"])
++// The keys that scroll a focused scroller, unless an editable element or, for
++// Space, a control takes them.
++const scrollKeys = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "])
++const editableSelector = "input,textarea,select,[contenteditable]:not([contenteditable=\"false\"])"
++const controlSelector = "button,a[href],summary,[role=button],[role=checkbox],[role=switch]," +
++  "[role=radio],[role=option],[role=menuitem],[role=tab]"
+ const layoutAttributes = ["class", "style", "hidden", "open"]
+ 
+ /**
+@@ -369,7 +384,8 @@ export type VirtualListProps = typeof VirtualListProps.Type
+  * and `scrolling`, whether it's scrolling. The end boundary is the
+  * `viewport` part's scroll limit, or the list's end with `scrollContainer`
+  * or page scrolling. `atEnd` uses the `followEnd` threshold as its tolerance,
+- * or 1px by default. It stays true past the end or during an end-following glide.
++ * or 1px by default. It stays true past the end, during an end-following glide,
++ * and while `followEnd` follows content that grew below the viewport.
+  *
+  * `offset` measures how far the viewport's top is past the first item's top,
+  * in the units of an `Offset` scroll target. `height` is the viewport's
+@@ -479,6 +495,35 @@ const TrackVirtualList = Mount.makeStream(
+         // Initial placement and dataset changes jump instead of gliding.
+         let epoch: number | undefined
+         let reduced: MediaQueryList | undefined
++        // When the user last wheeled, touched, pressed a scrolling key or
++        // pressed the scroller itself (its scrollbar), and whether that press
++        // still holds.
++        let gestured = -Infinity
++        let pressing = false
++        // When a scroll up last counted as a clamp despite the content growing.
++        let lastClamp = -Infinity
++        // When the user last scrolled up with a gesture, unless they scrolled
++        // down since.
++        let leftAt = -Infinity
++        // Whether the user's last scroll went up, and when they last pressed a
++        // key that moves the focus.
++        let up = false
++        let keyed = -Infinity
++        // A key moved the focus away from the end: no follow until the user
++        // scrolls down or a request comes. `kept` is the gap before it.
++        let released = false
++        let kept = Infinity
++        const gesturing = () => pressing || performance.now() - gestured < gestureTime
++        // A press on a control in the list or a key it takes doesn't scroll.
++        const scrolls = (event: Event) => {
++          if (event.type === "pointerdown") {
++            return event.target === (viewport ?? document.documentElement)
++          }
++          if (!(event instanceof window.KeyboardEvent)) return true
++          const element = event.target instanceof window.Element ? event.target : null
++          return scrollKeys.has(event.key) && element?.closest(editableSelector) == null &&
++            (event.key !== " " || element?.closest(controlSelector) == null)
++        }
+         const observed = new Set<Element>()
+         const watched = new Set<Element>()
+         const framed = new Set<Element>()
+@@ -568,14 +613,34 @@ const TrackVirtualList = Mount.makeStream(
+           seen = scrollTop()
+           range = extent()
+         }
+-        // Shrinking content can clamp scrollTop near the rounded scroll range.
+-        // Record the clamp so subsequent scrolls count as movement.
++        // Shrinking content can clamp scrollTop near the rounded scroll range,
++        // and content that grows after the clamp, before anything looks,
++        // leaves it short of the new end. Without a gesture, a scroll up of at
++        // most half the viewport while the content's size changed is such a
++        // clamp. A clamp moves the scroll up by what was cut from the end,
++        // which no measurement shows once the content grew again; half the
++        // viewport covers what a live list cuts (a status line, a card, a
++        // composer that shrinks) and leaves out a move to something out of
++        // view, such as a find in the page, which centres its match. A scroll
++        // up again soon after goes on, as a smooth scroll or an autoscroll
++        // does, so it's the user's. Record the clamp so subsequent scrolls
++        // count as movement.
+         const moved = () => {
+           const top = scrollTop()
+           const max = extent()
++          const clamped = max < range && top >= max - 1.5
++          const now = performance.now()
++          const clamp = !Virtualizer.same(max, range) && !gesturing() &&
++            seen - top <= clientSize(scroller()) / 2 && now - lastClamp >= clampTime
+           const user = !Virtualizer.same(top, seen) &&
+-            (max >= range || top > seen || top < max - 1.5)
+-          if (!user) look()
++            (top > seen || (!clamped && !clamp))
++          if (!user) {
++            if (top < seen && !clamped) lastClamp = now
++            look()
++          } else if (!Virtualizer.same(top, seen)) {
++            up = top < seen
++            leftAt = up && gesturing() ? now : -Infinity
++          }
+           return user
+         }
+         const movedByUser = () => {
+@@ -664,9 +729,12 @@ const TrackVirtualList = Mount.makeStream(
+           const start = glide === 0 ? offset : length - height
+           const atStart = start <= Virtualizer.edgeThreshold
+           const distance = ownViewport === null ? length - offset - height : toEnd()
+-          gap = Math.min(gap, distance)
++          if (!released) gap = Math.min(gap, distance)
++          // While `followEnd` follows, content that grew below is about to be
++          // followed, so the end still counts as reached.
+           const atEnd = glide !== 0 ||
+-            distance <= (args.threshold ?? Virtualizer.edgeThreshold)
++            distance <= (args.threshold ?? Virtualizer.edgeThreshold) ||
++            (args.threshold !== null && gap <= args.threshold)
+           const overflowing = viewport !== null &&
+             (viewport.scrollHeight > viewport.clientHeight ||
+               viewport.scrollWidth > viewport.clientWidth)
+@@ -877,6 +945,10 @@ const TrackVirtualList = Mount.makeStream(
+ 
+         const unpin = (event: Event) => {
+           pinned = null
++          if (scrolls(event)) {
++            gestured = performance.now()
++            if (event.type === "pointerdown") pressing = true
++          }
+           // A wheel or touch scrolls after its event, so stop the glide now
+           // rather than overwrite that scroll.
+           if (
+@@ -900,8 +972,14 @@ const TrackVirtualList = Mount.makeStream(
+             delta * (1 - Math.exp((glided - now) / glideTime))
+           )
+           glided = now
+-          if (delta - by < 1) return scrollBy(delta)
++          // The anchor moves with the step: a layout sync before the step's
++          // scroll event would otherwise take it back.
++          if (delta - by < 1) {
++            scrollBy(delta)
++            return capture()
++          }
+           scrollBy(by)
++          capture()
+           glide = window.requestAnimationFrame(step)
+         }
+ 
+@@ -934,10 +1012,17 @@ const TrackVirtualList = Mount.makeStream(
+             halt()
+             pinned = null
+             if (args.waiting) send(Virtualizer.Message.ScrolledByUser())
++            // Only the user's scroll measures the gap afresh. The event of a
++            // scroll the list or a clamp made can come after content grew, which
++            // would read as the user leaving the end. A key's release holds
++            // until they scroll down.
++            if (!released || !up) {
++              released = false
++              gap = Infinity
++            }
+           }
+           startScroll()
+           capture()
+-          gap = Infinity
+           report(null)
+         }
+ 
+@@ -953,6 +1038,8 @@ const TrackVirtualList = Mount.makeStream(
+             viewport = next
+             look()
+             listening = new AbortController()
++            // A release the old listeners missed doesn't hold a press.
++            pressing = false
+             const options = { signal: listening.signal, passive: true }
+             const target = viewport ?? window
+             for (
+@@ -960,6 +1047,11 @@ const TrackVirtualList = Mount.makeStream(
+             ) {
+               target.addEventListener(type, unpin, options)
+             }
++            for (const type of ["pointerup", "pointercancel"]) {
++              window.addEventListener(type, () => {
++                pressing = false
++              }, { ...options, capture: true })
++            }
+             ;(viewport ?? document).addEventListener(
+               "scrollend",
+               onScrollEnd,
+@@ -986,6 +1078,15 @@ const TrackVirtualList = Mount.makeStream(
+ 
+         const sync = () => {
+           if (disposed) return
++          // Another dataset: a key's release and the user's last scroll were
++          // the last one's.
++          if (epoch !== undefined && args.epoch !== epoch) {
++            if (released) gap = kept
++            released = false
++            up = false
++            leftAt = -Infinity
++            lastClamp = -Infinity
++          }
+           bind()
+           refocus()
+           const request = args.request
+@@ -1014,14 +1115,20 @@ const TrackVirtualList = Mount.makeStream(
+               request.scrollTo.behavior === "smooth" ? follow : undefined
+             )
+             capture()
++            // A request moves the list on purpose: measure the gap afresh.
++            released = false
++            gap = Infinity
+             report(request.scrollTo)
+           } else {
+             // Preserve scrolls whose events have not fired yet.
+             if (moved()) onScroll()
+             if (pinned !== null) go(pinned, follow)
+-            // Preserve a small scroll away from the end until the end moves away.
++            // Preserve a small scroll away from the end until the end moves away,
++            // and leave a gesture's scroll up to the user for a moment:
++            // following would cancel a key's or a wheel's smooth scroll after
++            // its first small step.
+             else if (
+-              args.threshold !== null &&
++              args.threshold !== null && performance.now() - leftAt >= gestureTime &&
+               (glide !== 0 || gap <= args.threshold) &&
+               toEnd() > (glide === 0 && gap >= 0.5 ? gap + 0.5 : -0.5)
+             ) {
+@@ -1124,6 +1231,27 @@ const TrackVirtualList = Mount.makeStream(
+         }
+ 
+         const own = new AbortController()
++        document.addEventListener("keydown", (event) => {
++          if (focusKeys.has(event.key)) keyed = performance.now()
++        }, { capture: true, signal: own.signal })
++        // A key (Tab, an arrow) that moves the focus to an element the view
++        // doesn't show at the end, its start before the farthest scroll
++        // offset, is a scroll away from the end: the browser scrolls the
++        // element into view. A focus the page or the kit moves (a dialog's
++        // return, a removed row's) changes nothing.
++        list.addEventListener("focusin", (event) => {
++          if (
++            args.threshold === null || performance.now() - keyed >= keyTime ||
++            !(event.target instanceof window.Element)
++          ) return
++          const offset = startOf(event.target.getBoundingClientRect()) - box().top + scrollTop()
++          if (offset >= extent() - 0.5) return
++          halt()
++          pinned = null
++          if (!released) kept = gap
++          released = true
++          gap = Infinity
++        }, { signal: own.signal })
+         list.addEventListener("focusin", onFocus, { signal: own.signal })
+         // The focus leaves one element before it reaches the next, so the item it goes to is known a moment later.
+         list.addEventListener("focusout", () => {

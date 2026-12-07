@@ -22,3 +22,7 @@ minimumReleaseAgeExclude:
   - '@effect/platform-node@4.2.1'
   - '@effect/vitest@4.2.1'
   - effect@4.2.1
+
+# o-o's patch of effect's ui-kit Toast and VirtualList (patches/README.md).
+patchedDependencies:
+  effect@4.2.1: patches/effect@4.2.1.patch
