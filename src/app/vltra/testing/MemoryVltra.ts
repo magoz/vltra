@@ -1,7 +1,10 @@
 import { defaultSettings } from '#domain/Vltra'
 import type {
+  HostSummary,
+  HostUsage,
   LauncherList,
   PushSettings,
+  UsageSummary,
   VltraChange,
   VltraSettings,
   VltraSnapshot
@@ -30,6 +33,16 @@ export type MemoryVltra = {
   /** The build the server says it serves. */
   readonly version: Ref.Ref<string>
   readonly notifications: Ref.Ref<PushSettings>
+  /**
+   * The quotas; no pools answers as the server does with `usage` unreachable, `undefined` fails
+   * the read.
+   */
+  readonly usage: Ref.Ref<UsageSummary | undefined>
+  /** The host's load; `undefined` answers as off Linux (`503`). */
+  readonly host: Ref.Ref<HostSummary | undefined>
+  readonly hostUsage: Ref.Ref<HostUsage | undefined>
+  /** Each range the host's usage was read for, in order. */
+  readonly hostUsageReads: Ref.Ref<ReadonlyArray<string>>
 }
 
 const disconnected = new VltraDisconnected({ reason: 'down' })
@@ -44,6 +57,15 @@ export const makeMemoryVltra = (initial: VltraSnapshot) =>
     const launcherList = yield* Ref.make<LauncherList>({ generatedAt: 0, entries: [] })
     const version = yield* Ref.make('build-1')
     const notifications = yield* Ref.make<PushSettings>({ publicKey: 'BKey', devices: [] })
+    const usage = yield* Ref.make<UsageSummary | undefined>({ pools: [] })
+    const host = yield* Ref.make<HostSummary | undefined>(undefined)
+    const hostUsage = yield* Ref.make<HostUsage | undefined>(undefined)
+    const hostUsageReads = yield* Ref.make<ReadonlyArray<string>>([])
+
+    const present = <A>(value: A | undefined) =>
+      value === undefined
+        ? Effect.fail(new VltraDisconnected({ reason: '503' }))
+        : Effect.succeed(value)
 
     const service = Vltra.of({
       snapshot: Effect.gen(function* () {
@@ -57,6 +79,13 @@ export const makeMemoryVltra = (initial: VltraSnapshot) =>
       launcherList: Ref.get(launcherList),
       version: Ref.get(version),
       notifications: Ref.get(notifications),
+      usage: Effect.flatMap(Ref.get(usage), present),
+      host: Effect.flatMap(Ref.get(host), present),
+      hostUsage: range =>
+        Ref.update(hostUsageReads, reads => [...reads, range]).pipe(
+          Effect.andThen(Ref.get(hostUsage)),
+          Effect.flatMap(present)
+        ),
       changes: Stream.unwrap(
         Effect.gen(function* () {
           if (yield* Ref.get(down)) return Stream.fail(disconnected)
@@ -82,7 +111,11 @@ export const makeMemoryVltra = (initial: VltraSnapshot) =>
       settings,
       launcherList,
       version,
-      notifications
+      notifications,
+      usage,
+      host,
+      hostUsage,
+      hostUsageReads
     }
 
     return memory

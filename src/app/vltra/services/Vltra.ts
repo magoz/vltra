@@ -1,10 +1,14 @@
 import {
+  HostSummary,
+  HostUsage,
   LauncherList,
   PushSettings,
+  UsageSummary,
   VltraChange,
   VltraSettings,
   VltraSnapshot
 } from '#domain/Vltra'
+import type { HostRange } from '#domain/Vltra'
 import { Cause, Context, Effect, Layer, Option, Queue, Schema, Stream } from 'effect'
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 
@@ -40,6 +44,12 @@ export class Vltra extends Context.Service<
     readonly version: Effect.Effect<string, VltraDisconnected>
     /** The server's push key and the devices it pushes to (`GET /api/vltra/notifications`). */
     readonly notifications: Effect.Effect<PushSettings, VltraDisconnected>
+    /** The subscription quotas (`GET /api/vltra/usage`, from the `usage` dashboard). */
+    readonly usage: Effect.Effect<UsageSummary, VltraDisconnected>
+    /** The host's load (`GET /api/vltra/host`); fails off Linux (`503`). */
+    readonly host: Effect.Effect<HostSummary, VltraDisconnected>
+    /** Who uses the host and the graph of `range` (`GET /api/vltra/host/usage?range=`). */
+    readonly hostUsage: (range: HostRange) => Effect.Effect<HostUsage, VltraDisconnected>
   }
 >()('vltra/Vltra') {
   /** Over the page's `HttpClient` and the browser's `EventSource`, on the page's origin. */
@@ -84,7 +94,10 @@ export class Vltra extends Context.Service<
         settings: read('/api/vltra/settings', VltraSettings),
         launcherList: read('/api/vltra/launcher', LauncherList),
         version: Effect.map(read('/api/vltra/version', Version), ({ build }) => build),
-        notifications: read('/api/vltra/notifications', PushSettings)
+        notifications: read('/api/vltra/notifications', PushSettings),
+        usage: read('/api/vltra/usage', UsageSummary),
+        host: read('/api/vltra/host', HostSummary),
+        hostUsage: range => read(`/api/vltra/host/usage?range=${range}`, HostUsage)
       })
     })
   )
