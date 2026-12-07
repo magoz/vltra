@@ -5,12 +5,8 @@ import { failureMessage } from '@/server/vltra-api/failure'
 import type { VltraActionError } from '@/server/vltra-api/failure'
 import { MarkHandledInput, ReopenInput } from '@/domain/SessionRpcs'
 import { markHandled, reopen } from '@/lib/data/vltra/actions'
-import {
-  DismissLaunchInput,
-  LaunchInput,
-  openCheckout,
-  OpenCheckoutInput
-} from '@/lib/data/vltra/launcher'
+import { DismissLaunchInput } from '@/domain/LaunchRpcs'
+import { LaunchInput, openCheckout, OpenCheckoutInput } from '@/lib/data/vltra/launcher'
 import { Launches } from '@/lib/data/vltra/launches'
 import { EmptyRequest } from '@/domain/Vltra'
 import type {

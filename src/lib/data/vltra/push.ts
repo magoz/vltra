@@ -1,20 +1,12 @@
 import { Effect, Schema } from 'effect'
 import type { PushSettings } from '@/domain/Vltra'
-import { BrowserSubscription, Push } from '@/lib/services/push/service'
+import type { SavePushDeviceInput } from '@/domain/PushRpcs'
+import { Push } from '@/lib/services/push/service'
 
 // Settings' notifications (DESIGN.md "Notifications"): turn a browser on or off, test it, list
 // the devices. The pushes themselves come from the notifier (`notifier.ts`).
 
-const Label = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(100))
-
 const DeviceID = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(100))
-
-export const SavePushDeviceInput = Schema.Struct({
-  subscription: BrowserSubscription,
-  label: Label
-})
-
-export type SavePushDeviceInput = typeof SavePushDeviceInput.Type
 
 export const PushDeviceInput = Schema.Struct({ deviceID: DeviceID })
 

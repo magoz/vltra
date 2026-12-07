@@ -77,8 +77,6 @@ export const SuggestBranchInput = Schema.Struct({ task: Task })
 
 export type SuggestBranchInput = typeof SuggestBranchInput.Type
 
-export const DismissLaunchInput = Schema.Struct({ id: Id })
-
 /**
  * A local branch name as git allows it, enough to pass it to `git branch -D --` safely (the server
  * deletes only a branch it finds among the repository's own).
@@ -115,8 +113,6 @@ export const DeleteBranchesInput = Schema.Struct({
 })
 
 export type DeleteBranchesInput = typeof DeleteBranchesInput.Type
-
-export type DismissLaunchInput = typeof DismissLaunchInput.Type
 
 const emptyTally: SessionTally = { blocked: 0, working: 0, finished: 0, handled: 0 }
 

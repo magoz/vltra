@@ -14,14 +14,15 @@ import type {
 import type { DeleteProjectInput } from '@/lib/data/vltra/actions'
 import type {
   DeleteBranchesInput,
-  DismissLaunchInput,
   LaunchInput,
   NewSession,
   NewSessionInput,
   RetireWorktreeInput,
   SuggestBranchInput
 } from '@/lib/data/vltra/launcher'
-import type { PushDeviceInput, SavePushDeviceInput } from '@/lib/data/vltra/push'
+import type { DismissLaunchInput } from '@/domain/LaunchRpcs'
+import type { SavePushDeviceInput } from '@/domain/PushRpcs'
+import type { PushDeviceInput } from '@/lib/data/vltra/push'
 import type { SaveSettingsInput } from '@/lib/data/vltra/settings'
 import type {
   BranchDeletions,

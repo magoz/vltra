@@ -5,8 +5,8 @@ import { Clock, Effect, Layer, Option, Ref, Schema, Semaphore } from 'effect'
 import webPush from 'web-push'
 import { openCodeWebUrl } from '@/lib/data/vltra/store'
 import type { PushDevice } from '@/domain/Vltra'
+import { BrowserSubscription } from '@/domain/PushRpcs'
 import {
-  BrowserSubscription,
   Push,
   PushDeviceNotFoundError,
   PushSendError,

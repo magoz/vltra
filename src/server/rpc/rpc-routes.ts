@@ -1,12 +1,16 @@
 import { Effect, Layer } from 'effect'
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { RpcSerialization, RpcServer } from 'effect/rpc'
+import { LaunchRpcs } from '@/domain/LaunchRpcs'
+import { PushRpcs } from '@/domain/PushRpcs'
 import { SessionRpcs } from '@/domain/SessionRpcs'
 import { isSameOrigin } from '@/server/http/same-origin'
+import { LaunchRpcHandlers } from '@/server/launches/launch-rpc-handlers.server'
+import { PushRpcHandlers } from '@/server/push/push-rpc-handlers.server'
 import { SessionRpcHandlers } from '@/server/sessions/session-rpc-handlers.server'
 
-/** Every group the browser calls; one per feature (`src/domain/*Rpcs.ts`). */
-export const VltraRpcs = SessionRpcs
+/** Every group the browser calls; one per feature (`src/domain/*Rpcs.ts`), each tag in one. */
+export const VltraRpcs = SessionRpcs.merge(LaunchRpcs, PushRpcs)
 
 export const rpcPath = '/api/rpc'
 
@@ -42,4 +46,11 @@ export const rpcRoutes = Layer.effectDiscard(
       })
     )
   })
-).pipe(Layer.provide([SessionRpcHandlers, RpcSerialization.layerJson]))
+).pipe(
+  Layer.provide([
+    SessionRpcHandlers,
+    LaunchRpcHandlers,
+    PushRpcHandlers,
+    RpcSerialization.layerJson
+  ])
+)

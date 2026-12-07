@@ -7,7 +7,8 @@ import { Effect } from 'effect'
 import { deviceID, makePush, sendFailure } from '@/lib/services/push/live-layer'
 import type { PushSender } from '@/lib/services/push/live-layer'
 import { PushSendError } from '@/lib/services/push/service'
-import type { BrowserSubscription, PushMessage } from '@/lib/services/push/service'
+import type { BrowserSubscription } from '@/domain/PushRpcs'
+import type { PushMessage } from '@/lib/services/push/service'
 
 // Real files under a private temp directory; pushes go to a recording sender, never the network.
 const root = mkdtempSync(path.join(tmpdir(), 'vltra-push-'))

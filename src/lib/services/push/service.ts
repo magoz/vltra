@@ -1,16 +1,7 @@
 import { Context, Schema } from 'effect'
 import type { Effect } from 'effect'
+import type { BrowserSubscription } from '@/domain/PushRpcs'
 import type { PushDevice } from '@/domain/Vltra'
-
-/** A browser's push subscription, as `PushSubscription.toJSON()` gives it (the parts sent with). */
-const Key = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(200))
-
-export const BrowserSubscription = Schema.Struct({
-  endpoint: Schema.String.check(Schema.isStartingWith('https://'), Schema.isMaxLength(2048)),
-  keys: Schema.Struct({ p256dh: Key, auth: Key })
-})
-
-export type BrowserSubscription = typeof BrowserSubscription.Type
 
 /**
  * What a push carries to the service worker (`public/sw.js`): the notification's title and body,

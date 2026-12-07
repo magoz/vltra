@@ -4,7 +4,7 @@ import { Effect, Schema } from 'effect'
 import { headers } from 'next/headers'
 import { VltraActionResult, toActionResult } from '@/app/vltra-action-result'
 import { requireSameOrigin } from '@/server/http/same-origin'
-import { DismissLaunchInput } from '@/lib/data/vltra/launcher'
+import { DismissLaunchInput } from '@/domain/LaunchRpcs'
 import { Launches } from '@/lib/data/vltra/launches'
 import { runVltra } from '@/lib/runtime/vltra-runtime'
 
