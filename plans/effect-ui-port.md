@@ -57,6 +57,21 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
       jsdom out of `package.json`; `next-dev-origins`, `instrumentation.ts`, `proxy.ts` gone;
       AGENTS.md, DESIGN.md, `patterns/` and the infra skill's Vltra notes updated.
 
+## Decisions
+
+| Date       | Decision                                                                              |
+| ---------- | ------------------------------------------------------------------------------------- |
+| 2026-12-07 | Runs on Box (Node systemd unit behind Caddy), not Cloudflare                          |
+| 2026-12-07 | Node 24 + pnpm for the port; the server uses Effect's platform APIs, no Bun-only code |
+| 2026-12-07 | Bun investigated after the cutover (memory, startup) as a swap of the platform Layer  |
+
+## After the port
+
+- Bun: the same build on `@effect/platform-bun` against Node (RSS over a day, CPU per sample,
+  `statfs`, child processes, Watcher's socket, `web-push`). pnpm stays: the dotfiles pnpm shim's
+  scopes feed the host panel. Tests run on Node, so a switch needs its own proof of the Node APIs
+  Vltra uses.
+
 ## Gains
 
 - No Next workarounds: one route kept for `<Activity>` hidden copies, `proxyClientMaxBodySize`,
