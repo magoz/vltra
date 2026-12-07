@@ -3,7 +3,7 @@
 import { Option, Schema } from 'effect'
 import { useEffect } from 'react'
 import { toast } from 'sonner'
-import type { StreamStatus } from '@/app/use-vltra-live'
+import type { StreamStatus } from '@/domain/LinkStatus'
 
 const decodeVersion = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ build: Schema.String }))

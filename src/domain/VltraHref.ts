@@ -1,5 +1,5 @@
-import { statsPeriodParams } from '@/domain/StatsPeriod'
-import type { StatsPeriod } from '@/domain/StatsPeriod'
+import { statsPeriodParams } from './StatsPeriod.ts'
+import type { StatsPeriod } from './StatsPeriod.ts'
 
 // The dashboard is one page, `/`: the tab in `?view=` (Agents, the default, so no param;
 // `projects`; `stats`; `settings`), the open session (`?session=<id>`, kept across tabs), the

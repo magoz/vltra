@@ -50,7 +50,7 @@ import { isPlainClick } from '@/app/session-row'
 import type { HostUsageState } from '@/app/use-host'
 import { useHostRange } from '@/app/use-host-range'
 import { useVltra } from '@/app/vltra-context'
-import { vltraHref } from '@/app/vltra-href'
+import { vltraHref } from '@/domain/VltraHref'
 import type {
   HostCommand,
   HostGroup,

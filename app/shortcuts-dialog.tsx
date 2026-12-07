@@ -2,7 +2,7 @@
 
 import { isInstalledApp, isMac } from '@/app/installed-app'
 import { useKeymap } from '@/app/use-settings'
-import type { VltraScreen } from '@/app/vltra-href'
+import type { VltraScreen } from '@/domain/VltraHref'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { leaderLabel, shortcutLabel } from '@/domain/Keymap'
 import type { Keymap, ShortcutAction } from '@/domain/Keymap'

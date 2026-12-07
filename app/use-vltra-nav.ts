@@ -11,8 +11,8 @@ import {
   screenOf,
   sessionParam,
   viewParam
-} from '@/app/vltra-href'
-import type { VltraScreen } from '@/app/vltra-href'
+} from '@/domain/VltraHref'
+import type { VltraScreen } from '@/domain/VltraHref'
 import { fromParam, rangeParam, statsPeriodOf, toParam } from '@/domain/StatsPeriod'
 import type { StatsPeriod } from '@/domain/StatsPeriod'
 

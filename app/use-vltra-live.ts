@@ -4,10 +4,8 @@ import { Option, Schema } from 'effect'
 import { useEffect, useRef, useState } from 'react'
 import { applyChange, fromSnapshot } from '@/domain/Board'
 import type { LiveVltra } from '@/domain/Board'
+import type { StreamStatus } from '@/domain/LinkStatus'
 import { VltraChange, VltraSnapshot } from '@/domain/Vltra'
-
-/** The browser's own link to Vltra's event stream (OpenCode's status is in `live.connection`). */
-export type StreamStatus = 'live' | 'reconnecting'
 
 const decodeChange = Schema.decodeUnknownOption(Schema.fromJsonString(VltraChange))
 

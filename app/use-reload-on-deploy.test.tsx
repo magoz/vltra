@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { StreamStatus } from '@/app/use-vltra-live'
+import type { StreamStatus } from '@/domain/LinkStatus'
 import { useReloadOnDeploy } from '@/app/use-reload-on-deploy'
 import { Toaster } from '@/components/ui/sonner'
 

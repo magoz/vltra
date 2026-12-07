@@ -6,11 +6,13 @@ import { useEffect, useState } from 'react'
 import { HostLoad } from '@/app/host-load'
 import { capacityText, isLow, isLowWindow, percentText, usageAccounts } from '@/app/usage-view'
 import { relativeTime } from '@/app/vltra-format'
-import type { VltraScreen } from '@/app/vltra-href'
+import type { VltraScreen } from '@/domain/VltraHref'
 import { NavLink } from '@/app/nav-link'
-import type { StreamStatus } from '@/app/use-vltra-live'
 import { Logo } from '@/components/brand/logo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { needYouCount, needYouText, showsWorking, workingDetail } from '@/domain/CountLine'
+import { linkStatus, reconnectGrace } from '@/domain/LinkStatus'
+import type { LinkStatus, StreamStatus } from '@/domain/LinkStatus'
 import type {
   HostSummary,
   VltraConnection,
@@ -20,53 +22,6 @@ import type {
   UsageWindow
 } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
-
-type LinkStatus = {
-  readonly label: string
-  readonly detail: string
-  readonly healthy: boolean
-  /**
-   * Vltra's attempts to reach OpenCode keep failing (not a reconnect under way): red, where a
-   * reconnect is muted.
-   */
-  readonly failed: boolean
-}
-
-/** One status for two links: browser → Vltra (event stream) and Vltra → OpenCode (watcher). */
-export const linkStatus = (stream: StreamStatus, connection: VltraConnection): LinkStatus => {
-  if (stream === 'reconnecting') {
-    return {
-      label: 'reconnecting…',
-      detail: 'Reconnecting to Vltra',
-      healthy: false,
-      failed: false
-    }
-  }
-
-  if (connection.status !== 'connected') {
-    const failed = connection.status === 'disconnected' && connection.failures > 0
-    const reason = connection.error === undefined ? '' : ` (${connection.error})`
-
-    return {
-      label: failed ? 'OpenCode unreachable' : 'reconnecting to OpenCode…',
-      detail: failed
-        ? `Vltra cannot reach OpenCode${reason}; rows may be stale`
-        : `Vltra is reconnecting to OpenCode${reason}; rows may be stale`,
-      healthy: false,
-      failed
-    }
-  }
-
-  return {
-    label: 'live',
-    detail:
-      connection.version === undefined
-        ? 'Connected to OpenCode'
-        : `Connected to OpenCode ${connection.version}`,
-    healthy: true,
-    failed: false
-  }
-}
 
 /**
  * Whether `on` has lasted `delay` ms. The wait starts over when the page shows again, so a woken
@@ -99,9 +54,6 @@ function useSustained(on: boolean, delay: number) {
 
   return on && sustained
 }
-
-/** Reconnects shorter than this (a page load, a woken phone) say nothing. */
-const reconnectGrace = 3000
 
 /**
  * The phone's connection status (the desktop header has its own): nothing while live; once a
@@ -141,32 +93,6 @@ export function ConnectionLine({
     </div>
   )
 }
-
-/** How many sessions need me: blocked ones and finished ones not yet done (or snoozed). */
-export const needYouCount = (counts: VltraCounts) => counts.blocked + counts.finished
-
-/** `need you`, or `needs you` for one. */
-export const needYouText = (count: number) => (count === 1 ? 'needs you' : 'need you')
-
-/**
- * What working sessions are doing beyond running, each only when any: how many only wait, and the
- * subagents running now (`5 waiting`, `7 subagents`). The desktop brackets them after
- * `N working`; the phone's state block lists them after it.
- */
-export const workingDetail = (counts: VltraCounts): ReadonlyArray<string> =>
-  [
-    counts.waiting > 0 ? `${counts.waiting} waiting` : undefined,
-    counts.subagents > 0
-      ? `${counts.subagents} ${counts.subagents === 1 ? 'subagent' : 'subagents'}`
-      : undefined
-  ].filter(part => part !== undefined)
-
-/**
- * Whether `N working` shows: any working, or (a blocked row's running subagents count too) any
- * detail, so `0 working (2 subagents)` can show.
- */
-export const showsWorking = (counts: VltraCounts) =>
-  counts.working > 0 || workingDetail(counts).length > 0
 
 function Separator() {
   return <span className="text-muted-foreground"> · </span>

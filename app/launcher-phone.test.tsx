@@ -5,7 +5,7 @@ import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboar
 import type { FakeValues } from '@/app/testing/dashboard-fixtures'
 import { phoneFetch, stubPhone } from '@/app/testing/phone'
 import { hour, launcherList, now, vltraLive } from '@/app/testing/vltra-scenario'
-import type { VltraScreen } from '@/app/vltra-href'
+import type { VltraScreen } from '@/domain/VltraHref'
 import type { LauncherEntry, LauncherList, LauncherWorktree } from '@/domain/Vltra'
 
 const minute = 60_000

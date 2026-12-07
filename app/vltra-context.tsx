@@ -2,8 +2,8 @@
 
 import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
-import { vltraHref } from '@/app/vltra-href'
-import type { VltraScreen } from '@/app/vltra-href'
+import { vltraHref } from '@/domain/VltraHref'
+import type { VltraScreen } from '@/domain/VltraHref'
 import type { LiveVltra } from '@/domain/Board'
 import type { StatsPeriod } from '@/domain/StatsPeriod'
 
