@@ -106,3 +106,11 @@ export const filterOptions = (view: LiveVltra, project: string | undefined) => {
 
 /** Done sessions but the open one: their tabs leave the chat's tab strip. */
 export const doneOtherThan = (view: LiveVltra, open: string) => doneTabs(view.rows, open)
+
+/** The runs whose latest answer the phone's needs-you cards show: each finished one's. */
+export const summaryArgs = (state: ShellState) =>
+  (state.list?.needsYou ?? []).flatMap(({ row }) =>
+    row.state === 'finished' && row.idle !== undefined
+      ? [{ sessionID: row.id, idle: row.idle }]
+      : []
+  )

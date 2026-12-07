@@ -25,7 +25,9 @@ const props = (fields: Partial<VltraRow> = {}) => ({
   pr: { state: 'open' as const, number: 7, url: 'https://github.com/me/vltra/pull/7' },
   listed: ['ses_a', 'ses_b'],
   done: ['ses_c'],
-  keys
+  keys,
+  phone: false,
+  now
 })
 
 /** The chat frame's mount, as `props()` starts it. */

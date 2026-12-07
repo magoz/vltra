@@ -4,6 +4,8 @@ import type { VltraCounts } from '#domain/Vltra'
 import type { VltraScreen } from '#domain/VltraHref'
 import type { View } from 'effect/ui'
 import type { Html } from 'effect/ui/html'
+import { cn } from '../kit/ClassNames.ts'
+import { Icon } from '../kit/Icon.ts'
 import { AppRoute, dashboardTo, screenOf } from '../routes.ts'
 import type { DashboardRoute } from '../routes.ts'
 import { HeaderConnection } from './HeaderConnection.ts'
@@ -133,5 +135,58 @@ export const VltraHeader = <M>(
           host,
           HeaderConnection(h, { key: link.healthy ? 'live' : 'down', props: { link } })
         )
+    )
+}
+
+/**
+ * The phone's tab bar (the Next app's `BottomTabs`), fixed at the foot, 56px plus the safe area:
+ * 13px labels, the tab showing semibold in ink under a 2px rule, Agents followed by the needs-you
+ * count in green (unfiltered, like the count line; hidden from the tab's name), Settings as a
+ * gear, then `+` in green behind a hairline (`onNew`: the launcher).
+ */
+export const BottomTabs = <M>(
+  h: Html.H<M>,
+  options: { readonly route: DashboardRoute; readonly needYou: number; readonly onNew: M }
+) => {
+  const screen = screenOf(options.route)
+
+  return h.nav
+    .attr('aria-label', 'Pages')
+    .class(
+      'bg-background fixed inset-x-0 bottom-0 z-20 flex border-t pb-[env(safe-area-inset-bottom)]'
+    )
+    .children(
+      tabs.map(tab =>
+        TabLink(h, options.route, tab.screen)
+          .key(tab.screen)
+          .attr('aria-current', tab.screen === screen ? 'page' : undefined)
+          .class(
+            cn(
+              'text-muted-foreground aria-[current=page]:border-t-foreground aria-[current=page]:text-foreground focus-visible:ring-ring/50 -mt-px flex h-14 items-center justify-center gap-1.5 border-t-2 border-t-transparent text-[13px] outline-none focus-visible:ring-[3px] focus-visible:ring-inset aria-[current=page]:font-semibold',
+              tab.screen === 'settings' ? 'w-13' : 'flex-1'
+            )
+          )
+          .children(
+            tab.screen === 'settings'
+              ? [
+                  Icon(h, 'settings', 'size-4.5 [stroke-width:1.6]'),
+                  h.span.class('sr-only').children(tab.label)
+                ]
+              : tab.label,
+            tab.screen === 'agents' &&
+              options.needYou > 0 &&
+              h.span
+                .attrs({ 'aria-hidden': 'true', 'data-count': '' })
+                .class('text-attention text-[11px] font-semibold tabular-nums')
+                .children(String(options.needYou))
+          )
+      ),
+      h.button
+        .attrs({ type: 'button', 'aria-label': 'New (launcher)' })
+        .class(
+          'text-attention focus-visible:ring-ring/50 flex h-14 w-15 items-center justify-center border-l outline-none focus-visible:ring-[3px] focus-visible:ring-inset'
+        )
+        .on('click', options.onNew)
+        .children(Icon(h, 'plus', 'size-4.5 [stroke-width:1.6]'))
     )
 }

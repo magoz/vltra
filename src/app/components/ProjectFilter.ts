@@ -2,6 +2,7 @@ import { Predicate, Schema } from 'effect'
 import { UiSchema } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { Combobox } from 'effect/ui/kit'
+import { cn } from '../kit/ClassNames.ts'
 import { Icon } from '../kit/Icon.ts'
 
 /** The value of "All projects": no `?project=`. */
@@ -28,7 +29,11 @@ const ProjectFilterMessage = UiSchema.TaggedEnum({
 
 // The Next app's `components/ui/combobox.tsx` classes (Base UI's searchable select).
 const triggerClass =
-  'border-input bg-background text-foreground hover:bg-accent data-popup-open:bg-accent focus-visible:ring-ring/50 data-placeholder:text-muted-foreground flex h-10 min-w-0 items-center justify-between gap-2 border pr-1.5 pl-2.5 font-mono text-sm whitespace-nowrap outline-none select-none focus-visible:ring-[3px] md:h-7 md:pl-2 md:text-xs w-full'
+  'border-input bg-background text-foreground hover:bg-accent data-popup-open:bg-accent focus-visible:ring-ring/50 data-placeholder:text-muted-foreground flex h-10 min-w-0 items-center justify-between gap-2 border pr-1.5 pl-2.5 font-mono text-sm whitespace-nowrap outline-none select-none focus-visible:ring-[3px] md:h-7 md:pl-2 md:text-xs'
+
+/** The phone's Agents header: a 40px box only as wide as its name. */
+const compactTriggerClass =
+  'h-10 max-w-[60vw] rounded-md pr-2.5 pl-3 text-[13px] md:h-10 md:pl-3 md:text-[13px]'
 
 const popupClass =
   'bg-popover text-popover-foreground data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 flex max-h-[min(24rem,var(--available-height))] w-[max(var(--anchor-width),16rem)] max-w-(--available-width) origin-(--transform-origin) flex-col border font-mono text-sm duration-100 outline-none md:text-xs'
@@ -47,7 +52,9 @@ export const ProjectFilter = Html.component({
   props: Schema.Struct({
     value: Schema.NullOr(Schema.String),
     options: Schema.Array(ProjectOptionSchema),
-    open: Schema.Boolean
+    open: Schema.Boolean,
+    /** The phone's look (the Next app's variant `compact`): only as wide as its name. */
+    compact: Schema.optional(Schema.Boolean)
   }),
   model: Schema.Struct({ search: Schema.String }),
   message: ProjectFilterMessage,
@@ -65,6 +72,7 @@ export const ProjectFilter = Html.component({
   },
   view: (h, model) => {
     const { value, options, open } = h.props
+    const compact = h.props.compact === true
 
     const items = [
       { value: allValue, label: allLabel },
@@ -98,70 +106,79 @@ export const ProjectFilter = Html.component({
         Settled: () => undefined
       },
       view: combobox =>
-        h.div.class('flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2').children(
-          combobox
-            .trigger(h.button)
-            .attr('aria-label', 'Project filter')
-            .class(triggerClass)
-            .children(
-              h.span.class('min-w-0 truncate').children(
-                h.span.class('flex min-w-0 items-center gap-1.5').children(
-                  Icon(h, 'funnel', 'text-muted-foreground size-3 shrink-0'),
-                  combobox
-                    .value(h.span)
-                    .class('min-w-0 truncate')
-                    .children(current?.name ?? allLabel)
-                )
+        h.div
+          .class(cn('flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2', !compact && 'flex-1'))
+          .children(
+            combobox
+              .trigger(h.button)
+              .attr('aria-label', 'Project filter')
+              .class(cn(triggerClass, compact ? compactTriggerClass : 'w-full'))
+              .children(
+                h.span.class('min-w-0 truncate').children(
+                  h.span.class('flex min-w-0 items-center gap-1.5').children(
+                    Icon(
+                      h,
+                      'funnel',
+                      cn('text-muted-foreground shrink-0', compact ? 'size-[15px]' : 'size-3')
+                    ),
+                    combobox
+                      .value(h.span)
+                      .class('min-w-0 truncate')
+                      .children(current?.name ?? allLabel)
+                  )
+                ),
+                combobox
+                  .icon(h.span)
+                  .class('text-muted-foreground flex shrink-0')
+                  .children(Icon(h, 'chevronsUpDown', 'size-3.5'))
               ),
-              combobox
-                .icon(h.span)
-                .class('text-muted-foreground flex shrink-0')
-                .children(Icon(h, 'chevronsUpDown', 'size-3.5'))
-            ),
-          combobox
-            .positioner(h.div)
-            .class('isolate z-50 m-0 overflow-visible border-0 bg-transparent p-0')
-            .children(
-              combobox
-                .popup(h.div)
-                .attr('aria-label', 'Projects')
-                .class(popupClass)
-                .children(
-                  h.div
-                    .class('flex shrink-0 items-center gap-2 border-b px-2.5')
-                    .children(
+            combobox
+              .positioner(h.div)
+              .class('isolate z-50 m-0 overflow-visible border-0 bg-transparent p-0')
+              .children(
+                combobox
+                  .popup(h.div)
+                  .attr('aria-label', 'Projects')
+                  .class(popupClass)
+                  .children(
+                    h.div.class('flex shrink-0 items-center gap-2 border-b px-2.5').children(
                       Icon(h, 'search', 'text-muted-foreground size-3.5 shrink-0'),
                       combobox
                         .input(h.input)
-                        .attrs({ placeholder: 'Search projects', 'aria-label': 'Search projects' })
+                        .attrs({
+                          placeholder: 'Search projects',
+                          'aria-label': 'Search projects'
+                        })
                         .class(
                           'placeholder:text-muted-foreground h-10 w-full min-w-0 bg-transparent text-base outline-none md:h-8 md:text-xs'
                         )
                     ),
-                  combobox
-                    .empty(h.div)
-                    .class('text-muted-foreground px-3 text-center empty:hidden not-empty:py-4')
-                    .children('No matching projects.'),
-                  combobox
-                    .list(h.div)
-                    .class('min-h-0 scroll-py-1 overflow-y-auto overscroll-contain py-1 empty:p-0')
-                    .children(
-                      combobox.items.map(item =>
-                        combobox
-                          .item({ element: h.div, value: item.value })
-                          .class(itemClass)
-                          .children(
-                            h.span.class('min-w-0 truncate').children(item.label),
-                            combobox
-                              .itemIndicator({ element: h.span, value: item.value })
-                              ?.class('absolute right-2.5 flex')
-                              .children(Icon(h, 'check', 'size-3.5'))
-                          )
+                    combobox
+                      .empty(h.div)
+                      .class('text-muted-foreground px-3 text-center empty:hidden not-empty:py-4')
+                      .children('No matching projects.'),
+                    combobox
+                      .list(h.div)
+                      .class(
+                        'min-h-0 scroll-py-1 overflow-y-auto overscroll-contain py-1 empty:p-0'
                       )
-                    )
-                )
-            )
-        )
+                      .children(
+                        combobox.items.map(item =>
+                          combobox
+                            .item({ element: h.div, value: item.value })
+                            .class(itemClass)
+                            .children(
+                              h.span.class('min-w-0 truncate').children(item.label),
+                              combobox
+                                .itemIndicator({ element: h.span, value: item.value })
+                                ?.class('absolute right-2.5 flex')
+                                .children(Icon(h, 'check', 'size-3.5'))
+                            )
+                        )
+                      )
+                  )
+              )
+          )
     })
   }
 })

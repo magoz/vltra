@@ -56,6 +56,29 @@ layer(TestHost.layer(), { buildPerTest: true })('HeaderConnection', it => {
     })
   )
 
+  it.effect(
+    'on the phone, a slim line on top: muted while reconnecting, red when unreachable',
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(HeaderConnection, { link: reconnecting, line: true })
+
+        yield* TestClock.adjust('2999 millis')
+        yield* play.expect(status).toHaveText('')
+        yield* TestClock.adjust('1 millis')
+        yield* play
+          .expect(Locator.inside(status, Locator.tag('p')))
+          .toHaveAttribute('class', /text-muted-foreground/)
+        yield* play.expect(status).toHaveText(/^reconnecting…/)
+
+        const down = yield* HtmlPlay.make(HeaderConnection, { link: unreachable, line: true })
+
+        yield* TestClock.adjust('3 seconds')
+        yield* down
+          .expect(Locator.inside(status, Locator.tag('p')))
+          .toHaveAttribute('class', /text-destructive/)
+      })
+  )
+
   it.effect('starts the wait over when the page shows again', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(HeaderConnection, { link: reconnecting })

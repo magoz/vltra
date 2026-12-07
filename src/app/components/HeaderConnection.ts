@@ -2,6 +2,7 @@ import { reconnectGrace } from '#domain/LinkStatus'
 import { Duration, Effect, Schema, Stream } from 'effect'
 import { Subscription, UiSchema } from 'effect/ui'
 import { Html, HtmlSubscription } from 'effect/ui/html'
+import { cn } from '../kit/ClassNames.ts'
 
 /** `LinkStatus` (`#domain/LinkStatus`) as props. */
 export const LinkStatusSchema = Schema.Struct({
@@ -25,7 +26,11 @@ export const HeaderConnectionMessage = UiSchema.TaggedEnum({
  */
 export const HeaderConnection = Html.component({
   name: 'HeaderConnection',
-  props: Schema.Struct({ link: LinkStatusSchema }),
+  props: Schema.Struct({
+    link: LinkStatusSchema,
+    /** The phone's look (`ConnectionLine`): a slim line on top, a pulsing dot before the words. */
+    line: Schema.optional(Schema.Boolean)
+  }),
   model: Schema.Struct({
     /** The outage has lasted the grace. */
     shown: Schema.Boolean,
@@ -60,6 +65,34 @@ export const HeaderConnection = Html.component({
   view: (h, model) => {
     const { link } = h.props
     const shown = model.shown && !link.healthy
+
+    if (h.props.line === true) {
+      return h.div
+        .attr('role', 'status')
+        .class('sticky top-0 z-20')
+        .children(
+          shown &&
+            h.p
+              .class(
+                cn(
+                  'bg-background flex items-center gap-1.5 border-b px-3 py-1.5 text-xs',
+                  link.failed ? 'text-destructive' : 'text-muted-foreground'
+                )
+              )
+              .children(
+                h.span
+                  .attr('aria-hidden', 'true')
+                  .class(
+                    cn(
+                      'inline-block size-1.5 animate-pulse rounded-full motion-reduce:animate-none',
+                      link.failed ? 'bg-destructive' : 'bg-muted-foreground'
+                    )
+                  ),
+                link.label,
+                h.span.class('sr-only').children(link.detail)
+              )
+        )
+    }
 
     return h.p
       .attr('role', 'status')

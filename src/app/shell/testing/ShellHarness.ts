@@ -30,7 +30,7 @@ export const harnessOf = (services: Layer.Layer<ShellServices>) => {
 
   return Html.component({
     name: 'ShellHarness',
-    props: Schema.Struct({ route: AppRoute, hostRange: HostRange }),
+    props: Schema.Struct({ route: AppRoute, hostRange: HostRange, phone: Schema.Boolean }),
     model: Schema.Null,
     message: Schema.Never
   })
@@ -47,7 +47,8 @@ export const harnessOf = (services: Layer.Layer<ShellServices>) => {
                   openSection: null,
                   build: pageBuild,
                   mac: false,
-                  hostRange: h.props.hostRange
+                  hostRange: h.props.hostRange,
+                  phone: h.props.phone
                 },
                 onEmit: { RequestedLauncher: () => undefined }
               })

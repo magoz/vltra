@@ -99,6 +99,8 @@ export const shellAt = (url: string, fields: Partial<ShellModel> = {}): ShellMod
   hostPanelOpen: false,
   hostPanelOpens: 0,
   hostRange: '10m',
+  phone: false,
+  meterSheet: null,
   ...fields
 })
 
@@ -108,5 +110,6 @@ export const shellProps = (url: string) => ({
   openSection: null,
   build: 'build-1',
   mac: false,
-  hostRange: defaultHostRange
+  hostRange: defaultHostRange,
+  phone: false
 })

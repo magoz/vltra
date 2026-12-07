@@ -46,6 +46,9 @@ export const CursorSchema = Schema.Struct({
 /** The one page's route (`AppRoute`'s `Dashboard`). */
 export const DashboardRouteSchema = AppRoute.subset(['Dashboard'])
 
+/** The phone's meter sheets: the usage left, the host's load. */
+export const MeterSheetSchema = Schema.Literals(['usage', 'host'])
+
 export const ShellModel = Schema.Struct({
   route: DashboardRouteSchema,
   /** The clock (30 s), `null` until its first reading. */
@@ -88,10 +91,16 @@ export const ShellModel = Schema.Struct({
   /** How many times it opened: each open reads who uses the host afresh. */
   hostPanelOpens: Schema.Number,
   /** The host graph's range (`10m`…`24h`), kept for this browser. */
-  hostRange: HostRange
+  hostRange: HostRange,
+  /** The page lays out for the phone (below `lg`, `phoneQuery`). */
+  phone: Schema.Boolean,
+  /** The phone's meter sheet that shows: every account's windows, or the host panel. */
+  meterSheet: Schema.NullOr(MeterSheetSchema)
 })
 
 export type ShellModel = typeof ShellModel.Type
+
+export type MeterSheet = typeof MeterSheetSchema.Type
 
 /** What a key does (`ShellKeys.ts`): Agents' keys, the chat's, the tabs', the shell's. */
 export const ShellKey = Schema.Literals([
@@ -148,6 +157,11 @@ export const ShellMessage = UiSchema.TaggedEnum({
   PickedHostRange: { range: HostRange },
   RequestedHostSession: { sessionID: Schema.String },
   ChangedStoredHostRange: { range: HostRange },
+  ChangedLayout: { phone: Schema.Boolean },
+  ClickedMeters: { sheet: MeterSheetSchema },
+  RequestedCloseMeterSheet: {},
+  RequestedCopyLink: { sessionID: Schema.String },
+  CopiedLink: { copied: Schema.Boolean },
   ClickedDismissLaunch: { id: Schema.String },
   SucceededDismissLaunch: { id: Schema.String },
   FailedDismissLaunch: { id: Schema.String, message: Schema.String },

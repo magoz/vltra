@@ -6,6 +6,7 @@ import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing'
 import { Locator } from 'effect/ui/testing'
 import { now, row, working } from '../testing/Fixtures.ts'
 import { ShellEvents, ShellMessage } from './ShellModel.ts'
+import { TrackSwipes } from '../kit/Swipe.ts'
 import { ShellNoDeps, ShowToast, WriteSession } from './Shell.ts'
 import {
   liveOf,
@@ -23,7 +24,8 @@ import {
 
 const sceneAt = (url: string, fields: Parameters<typeof shellAt>[1] = {}, shown = rows) =>
   Effect.map(HtmlScene.make(ShellNoDeps, shellProps(url)), scene =>
-    scene.given(shellAt(url, fields), loadedQueries(shown))
+    // The page's one swipe tracker (`TrackSwipes`) runs from the start.
+    scene.given(shellAt(url, fields), loadedQueries(shown)).expectMount(TrackSwipes({}))
   )
 
 const counts = Locator.attr('aria-label', 'Session counts')
@@ -190,6 +192,7 @@ describe('Shell', () => {
       s.expect(Locator.text('Pick a session on the left'))
         .toExist()
         .given(shellAt('/'), { ...loadedQueries([]), live: liveOf([]) })
+        .expectMount(TrackSwipes({}))
         .expect(Locator.text('Nothing needs you', { exact: true }))
         .toExist()
     })

@@ -2,6 +2,7 @@ import { needsYouList, nextNeedsMe } from '#domain/Board'
 import type { AgentsSection, RowChange } from '#domain/Board'
 import { steppedIndex } from '#domain/AgentsCursor'
 import { linkStatus } from '#domain/LinkStatus'
+import { needYouCount } from '#domain/CountLine'
 import { countRows, isSnoozed } from '#domain/SessionState'
 import { HostRange } from '#domain/Vltra'
 import type { VltraScreen } from '#domain/VltraHref'
@@ -9,7 +10,7 @@ import { wakeText } from '#domain/SnoozeTime'
 import { Clock, Duration, Effect, Layer, Option, Predicate, Ref, Schema, Stream } from 'effect'
 import { KeyValueStore } from 'effect/persistence'
 import { AsyncResult } from 'effect/reactivity'
-import { Command, Component, Router, Subscription } from 'effect/ui'
+import { Command, Component, Mount, Router, Subscription } from 'effect/ui'
 import { HtmlSubscription } from 'effect/ui/html'
 import type { Html } from 'effect/ui/html'
 import { Toaster } from 'effect/ui/kit'
@@ -21,14 +22,21 @@ import { ShortcutsDialogLazy } from '../Pages.ts'
 import { BrowserPush } from '../push/services/BrowserPush.ts'
 import { HostLoad, hostUsageRead } from '../components/HostLoad.ts'
 import { UsageLine } from '../components/UsageLine.ts'
-import { VltraHeader } from '../components/VltraHeader.ts'
+import { HeaderConnection } from '../components/HeaderConnection.ts'
+import { HostSheet, UsageSheet } from '../components/UsageMeters.ts'
+import { BottomTabs, VltraHeader } from '../components/VltraHeader.ts'
+import { cn } from '../kit/ClassNames.ts'
+import { TrackSwipes } from '../kit/Swipe.ts'
+import type { PhoneMeters } from '../agents/AgentsPhone.ts'
 import { ToastTypeSchema } from '../kit/Toast.ts'
 import { ToastActions } from '../kit/ToastAction.ts'
 import { FollowVltra } from '../queries/FollowVltra.ts'
 import { GetHost } from '../queries/GetHost.ts'
 import { GetHostUsage } from '../queries/GetHostUsage.ts'
 import { GetLauncherList } from '../queries/GetLauncherList.ts'
+import { GetRunSummary } from '../queries/GetRunSummary.ts'
 import { GetSettings } from '../queries/GetSettings.ts'
+import { phoneQuery } from '../page/PhoneLayout.ts'
 import { GetUsage } from '../queries/GetUsage.ts'
 import { AppRoute, dashboardTo, screenOf, withProject, withSession } from '../routes.ts'
 import type { DashboardRoute } from '../routes.ts'
@@ -231,6 +239,26 @@ export class CheckPageBusy extends Command.Service<CheckPageBusy>()('page/CheckP
       const page = yield* Page
 
       return () => Effect.map(page.busy, busy => ShellMessage.CheckedPageBusy({ busy }))
+    })
+  )
+}
+
+/** Copies a session's link in Vltra (the chat bar's menu), then says whether it did. */
+export class CopyLink extends Command.Service<CopyLink>()('page/CopyLink', {
+  args: { path: Schema.String },
+  success: ShellMessage
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const page = yield* Page
+
+      return ({ path }) =>
+        page.copyLink(path).pipe(
+          Effect.match({
+            onSuccess: () => ShellMessage.CopiedLink({ copied: true }),
+            onFailure: () => ShellMessage.CopiedLink({ copied: false })
+          })
+        )
     })
   )
 }
@@ -628,59 +656,130 @@ const ShellView = ShellDef.view((h, model) => {
   const host = Option.getOrUndefined(AsyncResult.value(h.queries.host))
   const now = state.now
 
-  return h.div.class('flex min-h-dvh flex-col font-mono text-sm lg:h-dvh').children(
-    VltraHeader(h, {
-      route: model.route,
-      counts: counts ?? noCounts,
-      link: AsyncResult.isSuccess(live)
-        ? linkStatus(live.waiting ? 'reconnecting' : 'live', live.value.connection)
-        : linkStatus('reconnecting', { status: 'connecting', since: 0, failures: 0 }),
-      usage:
-        usage === undefined || now === undefined || usage.pools.length === 0
-          ? undefined
-          : UsageLine(h, { key: 'usage', props: { usage, now } }),
-      host:
-        host === undefined || now === undefined
-          ? undefined
-          : HostLoad(h, {
-              key: 'host',
-              props: {
-                host,
-                read: hostUsageRead(h.queries.hostUsage),
-                now,
-                range: model.hostRange,
-                open: model.hostPanelOpen
-              },
-              onEmit: {
-                RequestedOpen: () => ShellMessage.RequestedOpenHostPanel(),
-                RequestedClose: () => ShellMessage.RequestedCloseHostPanel(),
-                PickedRange: ({ range }) => ShellMessage.PickedHostRange({ range }),
-                RequestedSession: ({ sessionID }) =>
-                  ShellMessage.RequestedHostSession({ sessionID })
-              }
-            })
-    }),
-    h.main
-      .class('flex min-h-0 flex-1 flex-col max-lg:pb-[calc(3.5rem+env(safe-area-inset-bottom))]')
+  const link = AsyncResult.isSuccess(live)
+    ? linkStatus(live.waiting ? 'reconnecting' : 'live', live.value.connection)
+    : linkStatus('reconnecting', { status: 'connecting', since: 0, failures: 0 })
+
+  // A finished run's latest answer, for the phone's cards, once read.
+  const answer = (sessionID: string, idle: number | undefined) =>
+    idle === undefined
+      ? undefined
+      : Option.getOrUndefined(
+          Option.flatMap(h.queries.summaries.get({ sessionID, idle }), entry =>
+            AsyncResult.isSuccess(entry.result) ? Option.some(entry.result.value) : Option.none()
+          )
+        )
+
+  const meters: PhoneMeters = { pools: usage?.pools ?? [], host, answer }
+
+  return (
+    h.div
+      .class('flex min-h-dvh flex-col font-mono text-sm lg:h-dvh')
+      // A finger's swipe on a row: left, Done; right, the snooze picker.
+      .onMount(
+        TrackSwipes({}).pipe(
+          Mount.map(({ row, side }) =>
+            side === 'left'
+              ? ShellMessage.ClickedDone({ sessionID: row })
+              : ShellMessage.ClickedSnooze({ sessionID: row })
+          )
+        )
+      )
       .children(
-        screenOf(model.route) === 'agents'
-          ? AgentsTab(h, model, state)
-          : h.div
-              .attr('data-placeholder', screenOf(model.route))
-              .class('text-muted-foreground flex flex-1 items-center justify-center p-8')
-              .children(`${tabNames[screenOf(model.route)]} comes in a later slice.`)
-      ),
-    model.helpOpen &&
-      ShortcutsDialogLazy(h, {
-        props: {
-          screen: screenOf(model.route),
-          keymap: state.keymap,
-          installed: model.appWindow.standalone || model.appWindow.overlay,
-          mac: h.props.mac
-        },
-        onEmit: { RequestedClose: () => ShellMessage.RequestedCloseShortcutsDialog() },
-        fallback: () => h.span.attr('hidden', '')
-      })
+        // The phone has no header: a slim line on top once a reconnect lasts, the tabs at the foot.
+        model.phone
+          ? HeaderConnection(h, {
+              key: link.healthy ? 'live' : 'down',
+              props: { link, line: true }
+            })
+          : VltraHeader(h, {
+              route: model.route,
+              counts: counts ?? noCounts,
+              link,
+              usage:
+                usage === undefined || now === undefined || usage.pools.length === 0
+                  ? undefined
+                  : UsageLine(h, { key: 'usage', props: { usage, now } }),
+              host:
+                host === undefined || now === undefined
+                  ? undefined
+                  : HostLoad(h, {
+                      key: 'host',
+                      props: {
+                        host,
+                        read: hostUsageRead(h.queries.hostUsage),
+                        now,
+                        range: model.hostRange,
+                        open: model.hostPanelOpen
+                      },
+                      onEmit: {
+                        RequestedOpen: () => ShellMessage.RequestedOpenHostPanel(),
+                        RequestedClose: () => ShellMessage.RequestedCloseHostPanel(),
+                        PickedRange: ({ range }) => ShellMessage.PickedHostRange({ range }),
+                        RequestedSession: ({ sessionID }) =>
+                          ShellMessage.RequestedHostSession({ sessionID })
+                      }
+                    })
+            }),
+        h.main
+          .class(
+            cn(
+              'flex min-h-0 flex-1 flex-col',
+              model.phone && 'pb-[calc(3.5rem+env(safe-area-inset-bottom))]'
+            )
+          )
+          .children(
+            screenOf(model.route) === 'agents'
+              ? AgentsTab(h, model, state, meters)
+              : h.div
+                  .attr('data-placeholder', screenOf(model.route))
+                  .class('text-muted-foreground flex flex-1 items-center justify-center p-8')
+                  .children(`${tabNames[screenOf(model.route)]} comes in a later slice.`)
+          ),
+        model.phone &&
+          BottomTabs(h, {
+            route: model.route,
+            needYou: needYouCount(counts ?? noCounts),
+            onNew: ShellMessage.ClickedNewSession()
+          }),
+        model.phone &&
+          now !== undefined &&
+          UsageSheet(h, {
+            open: model.meterSheet === 'usage',
+            pools: meters.pools,
+            now,
+            closed: ShellMessage.RequestedCloseMeterSheet()
+          }),
+        model.phone &&
+          host !== undefined &&
+          now !== undefined &&
+          HostSheet(h, {
+            key: 'host-sheet',
+            props: {
+              open: model.meterSheet === 'host',
+              host,
+              read: hostUsageRead(h.queries.hostUsage),
+              now,
+              range: model.hostRange
+            },
+            onEmit: {
+              RequestedClose: () => ShellMessage.RequestedCloseMeterSheet(),
+              PickedRange: ({ range }) => ShellMessage.PickedHostRange({ range }),
+              RequestedSession: ({ sessionID }) => ShellMessage.RequestedHostSession({ sessionID })
+            }
+          }),
+        model.helpOpen &&
+          ShortcutsDialogLazy(h, {
+            props: {
+              screen: screenOf(model.route),
+              keymap: state.keymap,
+              installed: model.appWindow.standalone || model.appWindow.overlay,
+              mac: h.props.mac
+            },
+            onEmit: { RequestedClose: () => ShellMessage.RequestedCloseShortcutsDialog() },
+            fallback: () => h.span.attr('hidden', '')
+          })
+      )
   )
 })
 
@@ -727,7 +826,9 @@ export const ShellNoDeps = ShellDef.make({
       controlFocused: false,
       hostPanelOpen: false,
       hostPanelOpens: 0,
-      hostRange: $.props.hostRange
+      hostRange: $.props.hostRange,
+      phone: $.props.phone,
+      meterSheet: null
     }).run(RefreshPush.make({})),
   update: {
     ChangedRoute: ($, { route }) =>
@@ -868,6 +969,29 @@ export const ShellNoDeps = ShellDef.make({
     RequestedOpenHostPanel: $ =>
       $.evolve({ hostPanelOpen: true, hostPanelOpens: opens => opens + 1 }),
     RequestedCloseHostPanel: $ => $.evolve({ hostPanelOpen: false }),
+    ChangedLayout: ($, { phone }) => $.evolve({ phone }),
+    // The host's sheet reads who uses the host as the header's panel does.
+    ClickedMeters: ($, { sheet }) =>
+      sheet === 'host'
+        ? $.evolve({ meterSheet: sheet, hostPanelOpen: true, hostPanelOpens: opens => opens + 1 })
+        : $.evolve({ meterSheet: sheet }),
+    RequestedCloseMeterSheet: $ => $.evolve({ meterSheet: null, hostPanelOpen: false }),
+    RequestedCopyLink: ($, { sessionID }) =>
+      $.set($.model).run(
+        CopyLink.make({ path: AppRoute.print(withSession($.model.route, sessionID)) })
+      ),
+    CopiedLink: ($, { copied }) =>
+      $.evolve({ toasts: toasts => toasts + 1 }).run(
+        ShowToast.make(
+          copied
+            ? { id: `copied:${$.model.toasts + 1}`, type: 'message', title: 'Link copied' }
+            : {
+                id: `error:${$.model.toasts + 1}`,
+                type: 'error',
+                title: 'Could not copy the link'
+              }
+        )
+      ),
     PickedHostRange: ($, { range }) =>
       $.evolve({ hostRange: range }).run(SaveHostRange.make({ range })),
     ChangedStoredHostRange: ($, { range }) => $.evolve({ hostRange: range }),
@@ -875,7 +999,7 @@ export const ShellNoDeps = ShellDef.make({
     RequestedHostSession: ($, message) =>
       applied(
         running(
-          evolved(planOf($.model), { cursor: null, hostPanelOpen: false }),
+          evolved(planOf($.model), { cursor: null, hostPanelOpen: false, meterSheet: null }),
           push(AppRoute.Dashboard({ search: { session: message.sessionID } }))
         )
       )($, message),
@@ -1030,6 +1154,9 @@ export const ShellNoDeps = ShellDef.make({
         HtmlSubscription.onDocument('keydown', press => pressedKeyMessage(keys, press), {
           preventDefault: true
         }),
+      HtmlSubscription.onMediaQuery(phoneQuery, matches =>
+        ShellMessage.ChangedLayout({ phone: matches })
+      ),
       HtmlSubscription.onMediaQuery(appWindowQueries[0], matches =>
         ShellMessage.ChangedAppWindow({ mode: 'standalone', matches })
       ),
@@ -1121,6 +1248,8 @@ export const shellLayer = <E, R>(
     GetUsage.layer,
     GetHost.layer,
     GetHostUsage.layer,
+    GetRunSummary.layer,
+    CopyLink.layer,
     ScrollChat.layer,
     ScrollChatToEnd.layer,
     FocusComposer.layer,

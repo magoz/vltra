@@ -20,6 +20,8 @@ import type { ShellModel } from '../shell/ShellModel.ts'
 import { doneOtherThan, filterOptions } from '../shell/ShellState.ts'
 import type { ShellState } from '../shell/ShellState.ts'
 import { AgentCard, cursorOutline, LaunchCard, SnoozedRow } from './AgentRows.ts'
+import { AgentsPhone } from './AgentsPhone.ts'
+import type { PhoneMeters } from './AgentsPhone.ts'
 import type { RowContext } from './AgentRows.ts'
 
 // The Agents tab on the desktop (DESIGN.md "Clients" → Web, the Next app's `agents-tab.tsx` and
@@ -49,7 +51,7 @@ const HeaderCount = ShellDef.fragment(
  * An open section's rows: snoozed ones with their wake time, Snooze and Wake; the others as cards;
  * Done then "N more → Projects".
  */
-const SectionRows = ShellDef.fragment(
+export const SectionRows = ShellDef.fragment(
   (
     h,
     context: RowContext,
@@ -196,127 +198,139 @@ const TopRow = ShellDef.fragment((h, model: ShellModel, view: LiveVltra, state: 
  * me, without a heading; the docked Working, Snoozed and Done) and, beside it, the open session's
  * panel or a quiet line. The snooze picker, when open, over it.
  */
-export const AgentsTab = ShellDef.fragment((h, model: ShellModel, state: ShellState) => {
-  const { view, list, now } = state
+export const AgentsTab = ShellDef.fragment(
+  (h, model: ShellModel, state: ShellState, meters: PhoneMeters) => {
+    const { view, list, now } = state
 
-  if (view === undefined || list === undefined || now === undefined) {
-    return h.div.attr('aria-busy', 'true').class('flex min-h-0 flex-1 flex-col lg:flex-row')
-  }
+    if (view === undefined || list === undefined || now === undefined) {
+      return h.div.attr('aria-busy', 'true').class('flex min-h-0 flex-1 flex-col lg:flex-row')
+    }
 
-  const context: RowContext = {
-    route: model.route,
-    now,
-    selected: state.selected,
-    launcherList: state.launcherList,
-    doneKey: shortcutLabel(state.keymap, 'done'),
-    snoozeKey: shortcutLabel(state.keymap, 'snooze')
-  }
+    const context: RowContext = {
+      route: model.route,
+      now,
+      selected: state.selected,
+      launcherList: state.launcherList,
+      doneKey: shortcutLabel(state.keymap, 'done'),
+      snoozeKey: shortcutLabel(state.keymap, 'snooze')
+    }
 
-  const launches = pendingLaunches(view.launches)
-  const launchesNow = Math.max(now, model.launchesNow ?? now)
-  const cursor = cursorKey(state)
-  const selected = state.selected
-  const item = state.selectedItem
-  const snoozing = model.snoozing === null ? undefined : view.rows.get(model.snoozing)
+    const launches = pendingLaunches(view.launches)
+    const launchesNow = Math.max(now, model.launchesNow ?? now)
+    const cursor = cursorKey(state)
+    const selected = state.selected
+    const item = state.selectedItem
+    const snoozing = model.snoozing === null ? undefined : view.rows.get(model.snoozing)
 
-  return h.div.class('flex min-h-0 flex-1 flex-col lg:flex-row').children(
-    h.div.class('flex flex-col lg:min-h-0 lg:w-[26rem] lg:shrink-0 lg:border-r').children(
-      TopRow(h, model, view, state),
-      h.div
-        .class('flex flex-col lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain')
-        .children(
-          launches.length > 0 &&
-            h.section
-              .attr('aria-label', 'Provisioning')
-              .class('pt-1')
+    return h.div.class('flex min-h-0 flex-1 flex-col lg:flex-row').children(
+      // The phone's home instead of the sidebar (one tree per layout).
+      model.phone
+        ? AgentsPhone(h, model, state, meters)
+        : h.div.class('flex flex-col lg:min-h-0 lg:w-[26rem] lg:shrink-0 lg:border-r').children(
+            TopRow(h, model, view, state),
+            h.div
+              .class('flex flex-col lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain')
               .children(
-                h.h2
-                  .class(
-                    'text-muted-foreground flex items-baseline justify-between px-3 pb-1.5 text-xs tracking-widest uppercase'
-                  )
+                launches.length > 0 &&
+                  h.section
+                    .attr('aria-label', 'Provisioning')
+                    .class('pt-1')
+                    .children(
+                      h.h2
+                        .class(
+                          'text-muted-foreground flex items-baseline justify-between px-3 pb-1.5 text-xs tracking-widest uppercase'
+                        )
+                        .children(
+                          h.span.children('Provisioning'),
+                          h.span.class('tabular-nums').children(String(launches.length))
+                        ),
+                      h.ul
+                        .attr('aria-label', 'Launches')
+                        .class('flex flex-col border-t')
+                        .children(
+                          launches.map(launch =>
+                            LaunchCard(h, launch, launchesNow, model.dismissing.has(launch.id))
+                          )
+                        )
+                    ),
+                h.section
+                  .attr('aria-label', 'Need you')
+                  .class(cn(launches.length > 0 && list.needsYou.length > 0 && 'mt-3'))
                   .children(
-                    h.span.children('Provisioning'),
-                    h.span.class('tabular-nums').children(String(launches.length))
-                  ),
-                h.ul
-                  .attr('aria-label', 'Launches')
-                  .class('flex flex-col border-t')
-                  .children(
-                    launches.map(launch =>
-                      LaunchCard(h, launch, launchesNow, model.dismissing.has(launch.id))
-                    )
+                    list.needsYou.length === 0
+                      ? h.p
+                          .class('text-muted-foreground px-3 py-10 text-center lg:hidden')
+                          .children('Nothing needs you.')
+                      : h.ul
+                          .attr('aria-label', 'Sessions')
+                          .class('border-t')
+                          .children(
+                            list.needsYou.map(row =>
+                              AgentCard(h, context, row, row.row.id === cursor)
+                            )
+                          )
                   )
               ),
-          h.section
-            .attr('aria-label', 'Need you')
-            .class(cn(launches.length > 0 && list.needsYou.length > 0 && 'mt-3'))
-            .children(
-              list.needsYou.length === 0
-                ? h.p
-                    .class('text-muted-foreground px-3 py-10 text-center lg:hidden')
-                    .children('Nothing needs you.')
-                : h.ul
-                    .attr('aria-label', 'Sessions')
-                    .class('border-t')
-                    .children(
-                      list.needsYou.map(row => AgentCard(h, context, row, row.row.id === cursor))
-                    )
-            )
-        ),
-      AgentsDock(h, context, list, model.openSection ?? undefined, cursor)
-    ),
-    h.section
-      .attr('aria-label', 'Session')
-      .class(
-        cn(
-          'bg-background flex min-h-0 min-w-0 flex-1 flex-col',
-          selected === undefined
-            ? 'max-lg:hidden'
-            : 'max-lg:fixed max-lg:inset-0 max-lg:z-30 max-lg:pb-[env(safe-area-inset-bottom)]'
+            AgentsDock(h, context, list, model.openSection ?? undefined, cursor)
+          ),
+      h.section
+        .attr('aria-label', 'Session')
+        .class(
+          cn(
+            'bg-background flex min-h-0 min-w-0 flex-1 flex-col',
+            selected === undefined
+              ? 'max-lg:hidden'
+              : 'max-lg:fixed max-lg:inset-0 max-lg:z-30 max-lg:pb-[env(safe-area-inset-bottom)]'
+          )
         )
-      )
-      .children(
-        selected === undefined
-          ? EmptyPane(h, list.needsYou.length === 0, state)
-          : SessionPanel(h, {
-              props: {
-                sessionID: selected,
-                item: item ?? null,
-                pr:
-                  item?.worktree === undefined
-                    ? null
-                    : (worktreeAt(state.launcherList, item.row.directory)?.pr ?? null),
-                listed: Array.from(view.rows.keys()),
-                done: doneOtherThan(view, selected),
-                keys: {
-                  keymap: state.keymap,
-                  installed: model.appWindow.standalone || model.appWindow.overlay,
-                  mac: h.props.mac,
-                  leader: model.leaderAt !== null
+        .children(
+          selected === undefined
+            ? !model.phone && EmptyPane(h, list.needsYou.length === 0, state)
+            : SessionPanel(h, {
+                props: {
+                  sessionID: selected,
+                  item: item ?? null,
+                  pr:
+                    item?.worktree === undefined
+                      ? null
+                      : (worktreeAt(state.launcherList, item.row.directory)?.pr ?? null),
+                  listed: Array.from(view.rows.keys()),
+                  done: doneOtherThan(view, selected),
+                  keys: {
+                    keymap: state.keymap,
+                    installed: model.appWindow.standalone || model.appWindow.overlay,
+                    mac: h.props.mac,
+                    leader: model.leaderAt !== null
+                  },
+                  phone: model.phone,
+                  now
+                },
+                onEmit: {
+                  RequestedClose: () => ShellMessage.RequestedCloseSessionPanel(),
+                  Followed: ({ sessionID }) => ShellMessage.FollowedSessionPanel({ sessionID }),
+                  RequestedDone: ({ sessionID }) => ShellMessage.ClickedDone({ sessionID }),
+                  RequestedSnooze: ({ sessionID }) => ShellMessage.ClickedSnooze({ sessionID }),
+                  RequestedReopen: ({ sessionID }) => ShellMessage.ClickedReopen({ sessionID }),
+                  RequestedCopyLink: ({ sessionID }) =>
+                    ShellMessage.RequestedCopyLink({ sessionID })
                 }
-              },
-              onEmit: {
-                RequestedClose: () => ShellMessage.RequestedCloseSessionPanel(),
-                Followed: ({ sessionID }) => ShellMessage.FollowedSessionPanel({ sessionID }),
-                RequestedDone: ({ sessionID }) => ShellMessage.ClickedDone({ sessionID }),
-                RequestedSnooze: ({ sessionID }) => ShellMessage.ClickedSnooze({ sessionID }),
-                RequestedReopen: ({ sessionID }) => ShellMessage.ClickedReopen({ sessionID })
-              }
-            })
-      ),
-    model.snoozing !== null &&
-      SnoozeDialogLazy(h, {
-        key: model.snoozing,
-        props: {
-          title: snoozing === undefined ? model.snoozing : sessionTitle(snoozing),
-          now,
-          wakeTime: state.wakeTime
-        },
-        onEmit: {
-          Chose: ({ until }) => ShellMessage.ChoseSnoozeDialog({ until }),
-          RequestedClose: () => ShellMessage.RequestedCloseSnoozeDialog()
-        },
-        fallback: () => h.span.attr('hidden', '')
-      })
-  )
-})
+              })
+        ),
+      model.snoozing !== null &&
+        SnoozeDialogLazy(h, {
+          key: model.snoozing,
+          props: {
+            title: snoozing === undefined ? model.snoozing : sessionTitle(snoozing),
+            now,
+            wakeTime: state.wakeTime,
+            phone: model.phone
+          },
+          onEmit: {
+            Chose: ({ until }) => ShellMessage.ChoseSnoozeDialog({ until }),
+            RequestedClose: () => ShellMessage.RequestedCloseSnoozeDialog()
+          },
+          fallback: () => h.span.attr('hidden', '')
+        })
+    )
+  }
+)

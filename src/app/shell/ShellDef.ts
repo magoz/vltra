@@ -5,7 +5,10 @@ import { FollowVltra } from '../queries/FollowVltra.ts'
 import { GetLauncherList } from '../queries/GetLauncherList.ts'
 import { GetHost } from '../queries/GetHost.ts'
 import { GetHostUsage } from '../queries/GetHostUsage.ts'
+import { GetRunSummary } from '../queries/GetRunSummary.ts'
 import { GetSettings } from '../queries/GetSettings.ts'
+import { screenOf } from '../routes.ts'
+import { shellState, summaryArgs } from './ShellState.ts'
 import { GetUsage } from '../queries/GetUsage.ts'
 import {
   AgentsSectionSchema,
@@ -30,7 +33,9 @@ export const ShellDef = Html.component({
     /** A Mac: `⌃` is free there, `⌘` edits (the installed app's chords, the shortcuts' hint). */
     mac: Schema.Boolean,
     /** The host graph's range this browser kept (`vltra.host.range`). */
-    hostRange: HostRange
+    hostRange: HostRange,
+    /** The phone layout as the window measured it before the first paint (`phoneQuery`). */
+    phone: Schema.Boolean
   }),
   model: ShellModel,
   message: ShellMessage,
@@ -45,7 +50,15 @@ export const ShellDef = Html.component({
     launcher: { query: GetLauncherList, args: () => ({}) },
     usage: { query: GetUsage, args: () => ({}) },
     host: { query: GetHost, args: () => ({}) },
-    // Only while the host panel is open; each open reads afresh (`opened`).
+    // The phone's needs-you cards: the latest answer of each finished run they show.
+    summaries: {
+      queryMany: GetRunSummary,
+      args: ({ model, queries }) =>
+        model.phone && screenOf(model.route) === 'agents'
+          ? summaryArgs(shellState(model, queries))
+          : []
+    },
+    // Only while the host panel (or the phone's host sheet) is open; each open reads afresh.
     hostUsage: {
       query: GetHostUsage,
       args: ({ model }) =>

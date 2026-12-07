@@ -17,6 +17,8 @@ import { ScrollIntoView } from '../components/ScrollIntoView.ts'
 import { StateMarker } from '../components/StateMarker.ts'
 import { buttonClass } from '../kit/Button.ts'
 import { cn } from '../kit/ClassNames.ts'
+import { swipeContentClass, swipeGroupClass, swipeRowAttrs } from '../kit/Swipe.ts'
+import type { SwipeSide } from '../kit/Swipe.ts'
 import { AppRoute, withSession } from '../routes.ts'
 import type { DashboardRoute } from '../routes.ts'
 import { ShellMessage } from '../shell/ShellModel.ts'
@@ -142,13 +144,18 @@ export const ReopenButton = (h: H, sessionID: string, className?: string) =>
  * that closes on the right, linked (from the launcher's list, once loaded). Nothing for a
  * repository's primary checkout.
  */
-export const WorktreeLine = (h: H, item: BoardRow, list: LauncherList | undefined) => {
+export const WorktreeLine = (
+  h: H,
+  item: BoardRow,
+  list: LauncherList | undefined,
+  className?: string
+) => {
   if (item.worktree === undefined) return null
 
   const pr = worktreeAt(list, item.row.directory)?.pr
 
   return h.div
-    .class('text-muted-foreground flex items-baseline gap-3 text-xs')
+    .class(cn('text-muted-foreground flex items-baseline gap-3 text-xs', className))
     .children(
       h.span
         .attr('title', item.row.directory)
@@ -157,6 +164,20 @@ export const WorktreeLine = (h: H, item: BoardRow, list: LauncherList | undefine
       pr !== undefined && PrBadge(h, { pr, link: true, className: 'relative z-10 shrink-0' })
     )
 }
+
+/** What a swipe reveals under a row as it moves (`side`: the way it goes). */
+export const SwipeLabel = (h: H, side: SwipeSide, text: string) =>
+  h.div
+    .attr('aria-hidden', 'true')
+    .class(
+      cn(
+        'absolute inset-0 hidden items-center font-semibold',
+        side === 'left'
+          ? 'bg-attention/15 text-attention justify-end pr-5 group-data-[swipe=left]/swipe:flex'
+          : 'bg-accent text-foreground justify-start pl-5 group-data-[swipe=right]/swipe:flex'
+      )
+    )
+    .children(text)
 
 const cardClass =
   'group/card bg-background data-[selected=true]:border-l-attention lg:data-[cursor=true]:outline-attention hover:bg-accent/40 data-[selected=true]:bg-accent/60 relative flex flex-col gap-1 border-b border-l-2 border-l-transparent py-2 pr-3 pl-2.5 lg:data-[cursor=true]:outline lg:data-[cursor=true]:-outline-offset-1'
@@ -174,15 +195,18 @@ export const AgentCard = (h: H, context: RowContext, item: BoardRow, cursor: boo
   const card = h.li
     .key(row.id)
     .attrs({ 'data-session': row.id, 'data-state': row.state, 'data-cursor': String(cursor) })
-    .class('relative shrink-0 overflow-hidden')
+    // A finger swipes a finished row left: Done (the shell's `TrackSwipes`).
+    .attrs(swipeRowAttrs(row.id, { left: finished, right: false }))
+    .class(cn('relative shrink-0 overflow-hidden', swipeGroupClass))
 
   return (cursor ? card.onMount(ScrollIntoView({})) : card).children(
+    finished && SwipeLabel(h, 'left', 'Done'),
     h.div
       .attrs({
         'data-selected': String(row.id === context.selected),
         'data-cursor': String(cursor)
       })
-      .class(cn(cardClass, finished && 'touch-pan-y', 'transition-transform'))
+      .class(cn(cardClass, finished && 'touch-pan-y', swipeContentClass))
       .children(
         h.div.class('text-muted-foreground flex items-baseline gap-2 text-xs').children(
           StateMarker(h, {

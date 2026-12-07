@@ -77,7 +77,8 @@ const changes = (sessions: { readonly writes: Ref.Ref<ReadonlyArray<SessionWrite
  */
 const mountShell = (
   shown: ReadonlyArray<VltraRow> = rows,
-  setup: (vltra: MemoryVltra) => Effect.Effect<void> = () => Effect.void
+  setup: (vltra: MemoryVltra) => Effect.Effect<void> = () => Effect.void,
+  phone = false
 ) =>
   Effect.gen(function* () {
     yield* TestClock.setTime(now)
@@ -98,7 +99,7 @@ const mountShell = (
       harnessOf(
         Layer.mergeAll(vltra.layer, sessions.layer, launches.layer, push.layer, page.layer)
       ),
-      { route, hostRange: '10m' }
+      { route, hostRange: '10m', phone }
     )
 
     const connection = yield* Queue.take(vltra.connections)

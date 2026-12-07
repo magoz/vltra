@@ -3,6 +3,7 @@ import {
   formatWakeTime,
   nextDayFor,
   parseWakeTime,
+  presetText,
   snoozePresets,
   startOfDay,
   wakeText
@@ -13,6 +14,8 @@ import { UiSchema } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { Calendar, Dialog } from 'effect/ui/kit'
 import { buttonClass } from '../kit/Button.ts'
+import { cn } from '../kit/ClassNames.ts'
+import { Sheet, sheetRow } from '../kit/Sheet.ts'
 import { Icon } from '../kit/Icon.ts'
 
 export const WakeTimeSchema = Schema.Struct({ hours: Schema.Number, minutes: Schema.Number })
@@ -33,8 +36,21 @@ const SnoozeDialogMessage = UiSchema.TaggedEnum({
   UpdatedTime: { text: Schema.String },
   BlurredTime: {},
   SubmittedPickDay: {},
+  /** The phone's sheet: from the presets to the calendar. */
+  ClickedPickDay: {},
   RequestedCloseDialog: {}
 })
+
+const SnoozeDialogModel = Schema.Struct({
+  day: Schema.NullOr(DaySchema),
+  month: Schema.NullOr(DaySchema),
+  time: Schema.NullOr(WakeTimeSchema),
+  draft: Schema.NullOr(Schema.String),
+  /** The phone's sheet shows the calendar instead of the presets. */
+  calendar: Schema.Boolean
+})
+
+type SnoozeDialogModel = typeof SnoozeDialogModel.Type
 
 /** A local Date's day as the kit's calendar day (midnight UTC of the same date). */
 const calendarDay = (date: Date) =>
@@ -86,19 +102,16 @@ export const SnoozeDialog = Html.component({
   props: Schema.Struct({
     title: Schema.String,
     now: Schema.Number,
-    wakeTime: WakeTimeSchema
+    wakeTime: WakeTimeSchema,
+    /** The phone's bottom sheet (the Next app's `SnoozeSheet`) instead of the dialog. */
+    phone: Schema.optional(Schema.Boolean)
   }),
-  model: Schema.Struct({
-    day: Schema.NullOr(DaySchema),
-    month: Schema.NullOr(DaySchema),
-    time: Schema.NullOr(WakeTimeSchema),
-    draft: Schema.NullOr(Schema.String)
-  }),
+  model: SnoozeDialogModel,
   message: SnoozeDialogMessage,
   events: SnoozeDialogEvents,
   restore: false
 }).make({
-  init: () => ({ day: null, month: null, time: null, draft: null }),
+  init: () => ({ day: null, month: null, time: null, draft: null, calendar: false }),
   update: {
     ClickedPreset: ($, { until }) => $.emit(SnoozeDialogEvents.Chose({ until })),
     PressedPresetKey: ($, { index }) => {
@@ -109,6 +122,7 @@ export const SnoozeDialog = Html.component({
         : $.emit(SnoozeDialogEvents.Chose({ until: preset.until }))
     },
     PickedCalendarDay: ($, { day }) => $.evolve({ day }),
+    ClickedPickDay: $ => $.evolve({ calendar: true }),
     RequestedMonthCalendar: ($, { month }) => $.evolve({ month }),
     UpdatedTime: ($, { text }) => {
       const time = parseWakeTime(text)
@@ -126,12 +140,48 @@ export const SnoozeDialog = Html.component({
   view: (h, model) => {
     const { now, wakeTime, title } = h.props
     const presets = snoozePresets(now, wakeTime)
-    const at: WakeTime = model.time ?? wakeTime
-    const shownDay = model.day === null ? nextDayFor(now, at) : localDay(model.day)
-    const picked = dayAt(shownDay, at)
-    const ready = picked > now
-    const today = calendarDay(startOfDay(now))
-    const invalid = model.draft !== null && parseWakeTime(model.draft) === undefined
+
+    if (h.props.phone === true) {
+      return Sheet(h, {
+        open: true,
+        title: 'Snooze until',
+        description: title,
+        cancel: true,
+        onRequestedClose: SnoozeDialogMessage.RequestedCloseDialog(),
+        children: [
+          model.calendar &&
+            h.div
+              .class('border-hairline border-b p-4')
+              .children(PickDayForm(h, model, now, wakeTime)),
+          !model.calendar &&
+            h.ul.attr('aria-label', 'When').children(
+              presets.map((preset, index) =>
+                h.li.key(preset.label).children(
+                  h.button
+                    .attr('type', 'button')
+                    .class(cn(sheetRow, index === 0 && 'text-attention'))
+                    .on('click', SnoozeDialogMessage.ClickedPreset({ until: preset.until }))
+                    .children(
+                      h.span.children(preset.label),
+                      h.span
+                        .class(cn('text-[13px]', index > 0 && 'text-muted-foreground'))
+                        .children(presetText(preset.until, now))
+                    )
+                )
+              )
+            ),
+          !model.calendar &&
+            h.button
+              .attr('type', 'button')
+              .class(sheetRow)
+              .on('click', SnoozeDialogMessage.ClickedPickDay())
+              .children(
+                h.span.children('Pick a day and time'),
+                Icon(h, 'chevronRight', 'text-muted-foreground size-4.5 [stroke-width:1.6]')
+              )
+        ]
+      })
+    }
 
     return Dialog(h, {
       props: { open: true },
@@ -188,143 +238,7 @@ export const SnoozeDialog = Html.component({
                       )
                     )
                   ),
-                h.div.class('border-t pt-3').children(
-                  h.form
-                    .attr('aria-label', 'Pick a day and time')
-                    .class('flex flex-col items-center gap-3')
-                    .on('submit', SnoozeDialogMessage.SubmittedPickDay())
-                    .children(
-                      Calendar(h, {
-                        props: {
-                          value: calendarDay(shownDay),
-                          month:
-                            model.month === null
-                              ? calendarDay(startOfDay(now))
-                              : DateTime.makeUnsafe(`${model.month}T00:00:00Z`),
-                          today,
-                          firstDayOfWeek: 1,
-                          locale: 'en-US'
-                        },
-                        onEmit: {
-                          Picked: ({ date }) =>
-                            SnoozeDialogMessage.PickedCalendarDay({ day: dayKey(date) }),
-                          RequestedMonth: ({ month }) =>
-                            SnoozeDialogMessage.RequestedMonthCalendar({ month: dayKey(month) })
-                        },
-                        view: calendar => {
-                          const [month] = calendar.months
-
-                          return calendar
-                            .root(h.div)
-                            .class('w-fit font-mono text-xs')
-                            .children(
-                              h.div.class('relative flex flex-col').children(
-                                h.div
-                                  .class(
-                                    'absolute inset-x-0 top-0 flex items-center justify-between'
-                                  )
-                                  .children(
-                                    calendar
-                                      .previous(h.button)
-                                      .class(navClass)
-                                      .children(Icon(h, 'chevronLeft', 'size-3.5')),
-                                    calendar
-                                      .next(h.button)
-                                      .class(navClass)
-                                      .children(Icon(h, 'chevronRight', 'size-3.5'))
-                                  ),
-                                h.div.class('flex w-full flex-col gap-2').children(
-                                  h.div
-                                    .class('flex h-8 items-center justify-center')
-                                    .children(
-                                      month
-                                        .heading(h.span)
-                                        .class('font-semibold select-none')
-                                        .children(month.title)
-                                    ),
-                                  month
-                                    .grid(h.table)
-                                    .class('border-collapse')
-                                    .children(
-                                      h.thead.children(
-                                        h.tr
-                                          .class('flex')
-                                          .children(
-                                            calendar.weekdays.map((day, index) =>
-                                              calendar
-                                                .weekday({ element: h.th, index })
-                                                .key(day.long)
-                                                .class(
-                                                  'text-muted-foreground w-8 font-normal select-none'
-                                                )
-                                                .children(day.long.slice(0, 2))
-                                            )
-                                          )
-                                      ),
-                                      h.tbody.children(
-                                        month.weeks.map(week =>
-                                          h.tr
-                                            .key(dayKey(week[0] ?? today))
-                                            .class('mt-0.5 flex')
-                                            .children(
-                                              week.map(date =>
-                                                month
-                                                  .cell({ element: h.td, date })
-                                                  .class('size-8 p-0 text-center select-none')
-                                                  .children(
-                                                    month
-                                                      // Past days: not pickable, as React's
-                                                      // `disabled: { before: today }` (earlier
-                                                      // months stay reachable).
-                                                      .day({
-                                                        element: h.button,
-                                                        date,
-                                                        unavailable: DateTime.isLessThan(
-                                                          date,
-                                                          today
-                                                        )
-                                                      })
-                                                      .class(dayClass)
-                                                      .children(
-                                                        String(DateTime.getPartUtc(date, 'day'))
-                                                      )
-                                                  )
-                                              )
-                                            )
-                                        )
-                                      )
-                                    )
-                                )
-                              )
-                            )
-                        }
-                      }),
-                      h.div.class('flex w-full items-center gap-2').children(
-                        h.input
-                          .attrs({
-                            'aria-label': 'Time',
-                            'aria-invalid': invalid ? 'true' : undefined,
-                            inputmode: 'numeric',
-                            autocomplete: 'off',
-                            placeholder: 'HH:MM',
-                            maxlength: '5'
-                          })
-                          .value(model.draft ?? formatWakeTime(at))
-                          .class(inputClass)
-                          .on('input', ({ value }) =>
-                            SnoozeDialogMessage.UpdatedTime({ text: value })
-                          )
-                          .on('blur', SnoozeDialogMessage.BlurredTime()),
-                        h.button
-                          .attr('type', 'submit')
-                          .disabled(!ready)
-                          .class(buttonClass({ variant: 'solid', className: 'flex-1' }))
-                          .children(
-                            ready ? `Snooze until ${wakeText(picked, now)}` : 'Pick a later time'
-                          )
-                      )
-                    )
-                ),
+                h.div.class('border-t pt-3').children(PickDayForm(h, model, now, wakeTime)),
                 h.p
                   .class('text-muted-foreground text-xs')
                   .children(
@@ -336,6 +250,138 @@ export const SnoozeDialog = Html.component({
     })
   }
 })
+
+/** A day of the calendar at a typed time (the wake time unless changed), then Snooze. */
+const PickDayForm = (
+  h: Html.H<typeof SnoozeDialogMessage.Type>,
+  model: SnoozeDialogModel,
+  now: number,
+  wakeTime: WakeTime
+) => {
+  const at: WakeTime = model.time ?? wakeTime
+  const shownDay = model.day === null ? nextDayFor(now, at) : localDay(model.day)
+  const picked = dayAt(shownDay, at)
+  const ready = picked > now
+  const today = calendarDay(startOfDay(now))
+  const invalid = model.draft !== null && parseWakeTime(model.draft) === undefined
+
+  return h.form
+    .attr('aria-label', 'Pick a day and time')
+    .class('flex flex-col items-center gap-3')
+    .on('submit', SnoozeDialogMessage.SubmittedPickDay())
+    .children(
+      Calendar(h, {
+        props: {
+          value: calendarDay(shownDay),
+          month:
+            model.month === null
+              ? calendarDay(startOfDay(now))
+              : DateTime.makeUnsafe(`${model.month}T00:00:00Z`),
+          today,
+          firstDayOfWeek: 1,
+          locale: 'en-US'
+        },
+        onEmit: {
+          Picked: ({ date }) => SnoozeDialogMessage.PickedCalendarDay({ day: dayKey(date) }),
+          RequestedMonth: ({ month }) =>
+            SnoozeDialogMessage.RequestedMonthCalendar({ month: dayKey(month) })
+        },
+        view: calendar => {
+          const [month] = calendar.months
+
+          return calendar
+            .root(h.div)
+            .class('w-fit font-mono text-xs')
+            .children(
+              h.div.class('relative flex flex-col').children(
+                h.div.class('absolute inset-x-0 top-0 flex items-center justify-between').children(
+                  calendar
+                    .previous(h.button)
+                    .class(navClass)
+                    .children(Icon(h, 'chevronLeft', 'size-3.5')),
+                  calendar
+                    .next(h.button)
+                    .class(navClass)
+                    .children(Icon(h, 'chevronRight', 'size-3.5'))
+                ),
+                h.div.class('flex w-full flex-col gap-2').children(
+                  h.div
+                    .class('flex h-8 items-center justify-center')
+                    .children(
+                      month.heading(h.span).class('font-semibold select-none').children(month.title)
+                    ),
+                  month
+                    .grid(h.table)
+                    .class('border-collapse')
+                    .children(
+                      h.thead.children(
+                        h.tr
+                          .class('flex')
+                          .children(
+                            calendar.weekdays.map((day, index) =>
+                              calendar
+                                .weekday({ element: h.th, index })
+                                .key(day.long)
+                                .class('text-muted-foreground w-8 font-normal select-none')
+                                .children(day.long.slice(0, 2))
+                            )
+                          )
+                      ),
+                      h.tbody.children(
+                        month.weeks.map(week =>
+                          h.tr
+                            .key(dayKey(week[0] ?? today))
+                            .class('mt-0.5 flex')
+                            .children(
+                              week.map(date =>
+                                month
+                                  .cell({ element: h.td, date })
+                                  .class('size-8 p-0 text-center select-none')
+                                  .children(
+                                    month
+                                      // Past days: not pickable, as React's
+                                      // `disabled: { before: today }` (earlier
+                                      // months stay reachable).
+                                      .day({
+                                        element: h.button,
+                                        date,
+                                        unavailable: DateTime.isLessThan(date, today)
+                                      })
+                                      .class(dayClass)
+                                      .children(String(DateTime.getPartUtc(date, 'day')))
+                                  )
+                              )
+                            )
+                        )
+                      )
+                    )
+                )
+              )
+            )
+        }
+      }),
+      h.div.class('flex w-full items-center gap-2').children(
+        h.input
+          .attrs({
+            'aria-label': 'Time',
+            'aria-invalid': invalid ? 'true' : undefined,
+            inputmode: 'numeric',
+            autocomplete: 'off',
+            placeholder: 'HH:MM',
+            maxlength: '5'
+          })
+          .value(model.draft ?? formatWakeTime(at))
+          .class(inputClass)
+          .on('input', ({ value }) => SnoozeDialogMessage.UpdatedTime({ text: value }))
+          .on('blur', SnoozeDialogMessage.BlurredTime()),
+        h.button
+          .attr('type', 'submit')
+          .disabled(!ready)
+          .class(buttonClass({ variant: 'solid', className: 'flex-1' }))
+          .children(ready ? `Snooze until ${wakeText(picked, now)}` : 'Pick a later time')
+      )
+    )
+}
 
 /** The instant the picked day and time name (the next day that time comes until one is clicked). */
 const pickedAt = (

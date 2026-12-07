@@ -8,6 +8,7 @@ import { ToastActions } from './kit/ToastAction.ts'
 import { agentsSections } from '#domain/Board'
 import { HostRange } from '#domain/Vltra'
 import { isMac } from './keys/InstalledApp.ts'
+import { phoneQuery } from './page/PhoneLayout.ts'
 import { ShellPage } from './Pages.ts'
 import { AppRoute } from './routes.ts'
 import { hostRangeKey, storedHostRange } from './shell/HostRangeStore.ts'
@@ -26,7 +27,9 @@ export const AppProps = Schema.Struct({
   /** A Mac (`⌃` free, `⌘` edits): the keys' chords. */
   mac: Schema.Boolean,
   /** The host graph's range this browser kept (`vltra.host.range`). */
-  hostRange: HostRange
+  hostRange: HostRange,
+  /** The phone layout, measured before the first paint (`phoneQuery`). */
+  phone: Schema.Boolean
 })
 
 /** The build `index.html` names (the client build writes it; `vite dev` serves `development`). */
@@ -49,7 +52,8 @@ export const appProps = Effect.gen(function* () {
     openSection: sectionOf(stored),
     build: yield* pageBuild,
     mac: isMac(navigator.userAgent),
-    hostRange: storedHostRange(range)
+    hostRange: storedHostRange(range),
+    phone: window.matchMedia(phoneQuery).matches
   }
 })
 
@@ -108,7 +112,8 @@ export const AppNoDeps = Html.component({
                 openSection: h.props.openSection,
                 build: h.props.build,
                 mac: h.props.mac,
-                hostRange: h.props.hostRange
+                hostRange: h.props.hostRange,
+                phone: h.props.phone
               },
               // The launcher comes in its own slice: `+ New session` and `c` / `⌘K` open nothing yet.
               onEmit: { RequestedLauncher: () => undefined },
