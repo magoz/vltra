@@ -68,6 +68,9 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Branch clean-up (leftovers)      | `src/lib/data/vltra/branch-cleanup.ts`, `Repos.branches`            | On GitHub vs only here; deletes checked on the server        |
 | Subscription usage (header)      | `src/lib/services/usage/`, `src/lib/data/vltra/usage.ts`            | Reads `usage`'s `/api/usage`; one pool per provider          |
 | Host load (header, phone meter)  | `src/lib/services/host*/`, `src/lib/data/vltra/host*.ts`            | Sampler, who, ranges; `host-panel.tsx`; `/host`, `/usage`    |
+| Effect UI client (the port)      | `src/app/` (`App.ts`, `routes.ts`, `main.ts`), `vite.config.ts`     | Replaces the Next app; plans/effect-ui-port.md, see below    |
+| Live vltra (client)              | `src/app/queries/FollowVltra.ts`, `src/domain/LiveFeed.ts`          | Stream query over `/api/vltra/events`; reconnect, backoff    |
+| Node server, client files        | `src/server/server.ts`, `client-files.ts`, `opencode-paths.ts`      | API, OpenCode proxy, `dist/client` (`/_app/*` immutable)     |
 | Test doubles                     | `src/lib/**/testing/`                                               | Fake OpenCode / Repos layers, throwaway `opencode serve`     |
 | Conventions                      | `patterns/`                                                         | Effect, TypeScript, testing, long-lived watcher, OpenCode    |
 
@@ -99,6 +102,14 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 - Cache Components: prerendered shell, request-time data behind the smallest `<Suspense>` with
   `await connection()`. Never export `dynamic`/`revalidate`/`fetchCache`/`dynamicParams`.
 - Never call `Service.ensure` (it can spawn a server); the host's service manager owns OpenCode.
+- The Effect UI client (`src/app/`, plans/effect-ui-port.md) follows o-o's client conventions
+  (`node_modules/.ref/o-o/src/app/AGENTS.md`): PascalCase files, relative `.ts` imports plus
+  `#domain/*`, `#queries/*`, `#components/*`; past-tense messages; `<Name>NoDeps` + `<Name>` with
+  `Component.provide`; kit pieces with `cn` (`src/app/kit/ClassNames.ts`). It never imports
+  `src/lib/**`, `src/server/**`, `*.server.*`, Node's platform, the OpenCode client or
+  `web-push` (`platform/vite/client-boundary.ts` fails the build, an oxlint override the editor).
+  Its hashed files live under `/_app/` (OpenCode owns `/assets/`). Tests are Story / Scene / Play
+  in Vitest's `app` project (Node); the Next app stays until the cutover.
 - Code style: no semicolons, single quotes, no trailing commas, 100 columns (oxfmt).
   `DESIGN.md` is excluded from formatting.
 
@@ -118,7 +129,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   every `initial` event, apply other changes in place, reconnect with backoff and on visibility),
   the clock and Handled's undo state.
 - `VltraDashboard` wires server actions, the clock and the URL (`use-vltra-nav.ts`: the tab and
-  the filter, Stats' range; `use-selected-session.ts`: `?session=`; `vltra-href.ts` builds every
+  the filter, Stats' range; `use-selected-session.ts`: `?session=`; `src/domain/VltraHref.ts` builds every
   URL) around `VltraShell` (`vltra-shell.tsx`): the tabs `Agents | Projects | Stats | Settings`
   (`vltra-header.tsx`; on the phone Settings is a drawn gear, lucide's), in
   the desktop header (the `vltra` wordmark first, `components/brand/logo.tsx`, as the title, in
@@ -298,7 +309,7 @@ HOURS`, the answer's range) and on its right the picker (`RangePicker`: `10M · 
   `openSession` (the launcher) pushes Agents with the session, `openProject` (the phone's Projects
   list) pushes a project's page and `closeProject` goes back when it pushed (else replaces).
   `?project=` is Agents' and Stats' filter and, on Projects, the page it shows. `moveTo` in
-  `vltra-href.ts` decides it: given (a project page's Open in Agents, `Enter` on Projects), else
+  `VltraHref.ts` decides it: given (a project page's Open in Agents, `Enter` on Projects), else
   kept between Agents and Stats only: Projects neither takes the filter nor leaves its page as one
   (a page picked there filtering Agents felt like a trap); Settings has none (`hasFilter`). Stats' range (`?range=` / `?from=&to=`) lives only on Stats. `a` / `p` /
   `t` / `,` pick a tab.
@@ -703,8 +714,10 @@ merge-base --is-ancestor`, answers kept; a PR head never fetched here counts as 
   `destructive` red only, hairline borders, no shadows) in pure neutral greys, no warm tint (page
   `#fcfcfc` / `#131313`; dark cards `#1a1a1a`, slightly lifted); light/dark follow the system
   (`prefers-color-scheme`), no toggle. The same page colours are hard-coded in `layout.tsx`
-  (`themeColor`), `manifest.ts` and the icons: change them together.
-- PWA: `app/manifest.ts`, `app/icon.svg`, `app/apple-icon.png`, `public/icon-*.png` (no offline).
+  (`themeColor`), `index.html`, `platform/vite/web-manifest.ts` and the icons, and the tokens
+  in `src/app/styles.css` too: change them together.
+- PWA: `app/manifest.ts` (from `platform/vite/web-manifest.ts`, which the Vite build also writes
+  as `/manifest.webmanifest`), `app/icon.svg`, `app/apple-icon.png`, `public/icon-*.png` (no offline).
   Icons are the wordmark's pixel `v` (sizes as vltra-old's): light on dark for the home screen
   (`#eeeeee` on `#131313`, 29%), rendered from `app/home-screen-icon.svg` with `rsvg-convert`;
   the favicon (`app/icon.svg`) at 42% on transparent, ink following the light/dark scheme; static
@@ -748,8 +761,10 @@ merge-base --is-ancestor`, answers kept; a PR head never fetched here counts as 
 
 ## TESTS
 
-- `pnpm test` runs two Vitest projects: `unit` (jsdom, colocated `*.test.ts(x)` including
-  Testing Library component tests, and the anti-slop/local lint rule suites) and `integration` (`*.integration.test.ts`, node).
+- `pnpm test` runs three Vitest projects: `unit` (jsdom, colocated `*.test.ts(x)` including
+  Testing Library component tests, and the anti-slop/local lint rule suites), `app` (Node:
+  `src/app/**` and `src/domain/**`, Effect UI Story / Scene / Play) and `integration`
+  (`*.integration.test.ts`, node). `pnpm test:unit` runs `unit` and `app`.
 - Effect tests use `@effect/vitest`; backoff/timeouts use `TestClock`. Fake services with typed
   layers (`src/lib/services/opencode/testing/fake-opencode.ts`); `vi.mock` is a lint error.
 - The integration suite starts a real, isolated `opencode serve` (v2.2.6) on a random loopback
@@ -766,8 +781,11 @@ pnpm dev               # portless run next dev (https://vltra.localhost); set OP
 pnpm typecheck         # tsc --noEmit
 pnpm lint              # oxlint, zero warnings
 pnpm format:check      # oxfmt
-pnpm test              # unit + integration (vitest)
+pnpm test              # unit + app + integration (vitest)
 pnpm build             # next build
+pnpm server:dev        # the Node server on 3950 (NODE_ENV=development; OPENCODE_URL to a throwaway)
+pnpm client:dev        # Vite on 3952, proxying /api and OpenCode's paths to server:dev
+pnpm client:build      # the Effect UI client → dist/client + dist/BUILD_ID (the server serves it)
 pnpm verify            # format + typecheck + lint + test + build
 pnpm ship              # build + systemctl --user restart vltra (a service run from this checkout)
 pnpm vltra:import-handled [--dry-run]  # one-off rollout: viewed root runs → handled (never auto-run)

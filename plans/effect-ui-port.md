@@ -31,30 +31,60 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
       live OpenCode's; it peers on effect 4.1.0, allowed with one instance), vitest 5. Renames only.
       Exit: typecheck, lint, format, unit (2072), integration (6, real `opencode serve` 2.2.6) and
       `next build` green. Lands on `main` as its own PR, still on Next.
-- [ ] **1. Server.** The Node server beside Next in the same checkout. Done: - `src/server/opencode-proxy.ts`: streamed bodies both ways, no size cap, cookies, redirects
-      and gzip untouched, `Origin` rewrite, a WebSocket bridge with close codes, 502 when
-      OpenCode is down; tested against a fake OpenCode and a real `opencode serve` (web UI, event
-      stream, a terminal opened by ticket, which goes in the query, no subprotocol). - `src/server/vltra-api/`: every `/api/vltra/*` route as an Effect program over a web
-      `Request` (`reads.ts`, `mutations.ts`, `stats.ts`), mounted by `routes.ts`; the Next route
-      files run the same programs until cutover. - `src/server/server.ts` (`VltraServer`: the routes over one `VltraLayer`, Vltra's own 404s
-      under `/api/vltra/*`) and `src/server/main.ts` (config, build id from `dist/BUILD_ID`,
-      SIGTERM → exit 143 within 3 s, 2 s for open connections); `pnpm server:dev`. Tested
-      against a real `opencode serve`, shutdown with an event stream open included. - `web-push` imported by default export: Node's ESM loader gives a CommonJS package no named
-      exports (Next's bundler hid it).
+- [ ] **1. Server.** The Node server beside Next in the same checkout. Done:
+  - `src/server/opencode-proxy.ts`: streamed bodies both ways, no size cap, cookies, redirects and
+    gzip untouched, `Origin` rewrite, a WebSocket bridge with close codes, 502 when OpenCode is
+    down; tested against a fake OpenCode and a real `opencode serve` (web UI, event stream, a
+    terminal opened by ticket, which goes in the query, no subprotocol).
+  - `src/server/vltra-api/`: every `/api/vltra/*` route as an Effect program over a web `Request`
+    (`reads.ts`, `mutations.ts`, `stats.ts`), mounted by `routes.ts`; the Next route files run the
+    same programs until cutover.
+  - `src/server/server.ts` (`VltraServer`: the routes over one `VltraLayer`, Vltra's own 404s under
+    `/api/vltra/*`) and `src/server/main.ts` (config, build id from `dist/BUILD_ID`, SIGTERM → exit
+    143 within 3 s, 2 s for open connections); `pnpm server:dev`. Tested against a real
+    `opencode serve`, shutdown with an event stream open included.
+  - `web-push` imported by default export: Node's ESM loader gives a CommonJS package no named
+    exports (Next's bundler hid it).
+  - The client build (`src/server/client-files.ts`, phase 2a): `/_app/*` (hashed, never
+    `/assets/`, OpenCode's) immutable and a missing one 404; `dist/client`'s other files (`sw.js`,
+    icons, `manifest.webmanifest`) `no-cache`; `index.html` for extensionless HTML requests only.
+    The API, its 404s and OpenCode's paths win (`openCodePaths` in `opencode-paths.ts`).
 
-      Left: RPC groups for the 15 server actions (with the client services that call them, phase
-              2); static SPA serving (with the client build); a failed upstream WebSocket dial shows as an
-              opened then closed socket (1011), not an HTTP error. The client's Vite build must not use
-              `/assets/` (OpenCode's).
+  Left: RPC groups for the 15 server actions (with the client services that call them, phase 2); a
+  failed upstream WebSocket dial shows as an opened then closed socket (1011), not an HTTP error.
 
-- [ ] **2. Client shell.** Done: the wire contract and the pure projections the client needs
-      moved to `src/domain/` (14 modules, PascalCase: `Vltra.ts` was `types.ts`, `SessionState.ts`
-      was `state.ts`, `Board.ts`, `Keymap.ts`, `ProjectsView.ts`, `StatsView.ts`, `Palette.ts`…),
-      importing only `effect`; the Next app and the server import them as `@/domain/…`. Next:
-      Vite, Tailwind v4 with `globals.css` tokens, `AppRoute` (`?view=`,
-      `?session=`, `?project=`, Stats' range), the live Subscription, the layout split
-      (`usePhoneLayout`), keys and leader, the chat panel (one frame, `showInChat`), toasts. Exit:
-      Agents' frame renders live data with an open chat; keys reach Vltra from inside the chat.
+- [ ] **2. Client shell.** Done:
+  - The wire contract and the pure projections the client needs moved to `src/domain/`
+    (PascalCase: `Vltra.ts` was `types.ts`, `SessionState.ts` was `state.ts`, `Board.ts`,
+    `Keymap.ts`, `ProjectsView.ts`, `StatsView.ts`, `Palette.ts`…), importing only `effect`; the
+    Next app and the server import them as `@/domain/…`. Since: `VltraHref.ts` (was
+    `app/vltra-href.ts`), `CountLine.ts`, `LinkStatus.ts` (out of `app/vltra-header.tsx`) and
+    `LiveFeed.ts` (`followChange`, `reconnectDelay`, `LiveVltraSchema`).
+  - **2a, foundation** (this slice): Vite 8 (`vite.config.ts`, `index.html` → `src/app/main.ts`,
+    `pnpm client:dev` on 3952 proxying `/api` and OpenCode's paths with WebSockets to
+    `pnpm server:dev` on 3950, `pnpm client:build` → `dist/client` + `dist/BUILD_ID`),
+    `@tailwindcss/vite` (`src/app/styles.css`: `globals.css`'s tokens), Effect UI DevTools under
+    `client:dev` (`VLTRA_DEVTOOLS=off` drops the overlay), the client boundary (o-o's Vite plugin
+    in `platform/vite/` and an oxlint override), package imports `#domain/*`, `#queries/*`,
+    `#components/*`, the web manifest shared with Next (`platform/vite/web-manifest.ts`), Vitest's
+    `app` project (Node). In `src/app/`: `AppRoute` (`routes.ts`: `/` with `view`, `project`,
+    `range`, `from`, `to`, `session`; `/projects` → Projects; a catch-all; `dashboardTo` keeps
+    `moveTo`'s rules), the live vltra (`vltra/services/Vltra.ts`, `queries/FollowVltra.ts`: a
+    `Query.StreamService` with `Query.reconnecting`, backoff and reconnect on visibility), `App.ts`
+    (route, 30 s clock, the live query) and the desktop header (`components/VltraHeader.ts`,
+    `HeaderConnection.ts`, `Logo.ts`). Parity: the header is pixel-identical to the Next app's at
+    1440×900, light and dark, left of the host load (screenshots in `/tmp/vltra-parity/`). Checks: typecheck, lint, format,
+    `test:unit` (unit + app, 2108), `test:integration` (15), `client:build` and `next build` green.
+  - 2a left for the next slices: the header's usage line and host load (marked placeholders in
+    `VltraHeader.ts`), each tab's body (`TabBody` placeholders in `App.ts`), the phone (bottom
+    tabs, `ConnectionLine`, the layout split), handled overrides on the counts, reload on deploy
+    (`dist/BUILD_ID` is written; the page does not compare yet), `vite:preloadError` reload once
+    pages are lazy, o-o's `effect@4.2.1.patch` (Toast, VirtualList) once those kit pieces are used.
+
+  Next: the layout split (`usePhoneLayout`), keys and leader, the chat panel (one frame,
+  `showInChat`), toasts. Exit: Agents' frame renders live data with an open chat; keys reach Vltra
+  from inside the chat.
+
 - [ ] **3. Pages.** One PR each, parity screenshots against the running Next app (desktop and phone,
       light and dark): Agents (desktop, phone, snooze, handled/undo) → Launcher (palette, phone) →
       Projects (list, page, retire, clean up, branches) → Settings (push, shortcuts, wake time) →
@@ -73,12 +103,17 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
 
 ## Decisions
 
-| Date       | Decision                                                                                     |
-| ---------- | -------------------------------------------------------------------------------------------- |
-| 2026-12-07 | Runs on Box (Node systemd unit behind Caddy), not Cloudflare                                 |
-| 2026-12-07 | Node 24 + pnpm for the port; the server uses Effect's platform APIs, no Bun-only code        |
-| 2026-12-07 | Bun investigated after the cutover (memory, startup) as a swap of the platform Layer         |
-| 2026-12-07 | o-o's layout: `src/lib`, `src/server`, `src/domain`, `src/app`; `@/` is `src/` then the root |
+| Date       | Decision                                                                                      |
+| ---------- | --------------------------------------------------------------------------------------------- |
+| 2026-12-07 | Runs on Box (Node systemd unit behind Caddy), not Cloudflare                                  |
+| 2026-12-07 | Node 24 + pnpm for the port; the server uses Effect's platform APIs, no Bun-only code         |
+| 2026-12-07 | Bun investigated after the cutover (memory, startup) as a swap of the platform Layer          |
+| 2026-12-07 | o-o's layout: `src/lib`, `src/server`, `src/domain`, `src/app`; `@/` is `src/` then the root  |
+| 2026-12-07 | Parity: very close to the Next app, checked by screenshots of old and new side by side        |
+| 2026-12-07 | Stats: every chart rebuilt (hand-drawn SVG, no Recharts)                                      |
+| 2026-12-07 | Client files under `/_app/` (OpenCode owns `/assets/`); `index.html` for page paths only      |
+| 2026-12-07 | The live vltra is a `Query.StreamService`; the first paint waits for the stream (no SSR seed) |
+| 2026-12-07 | No web fonts: both apps use Tailwind's `font-mono` system stack (`app/layout.tsx` loads none) |
 
 ## After the port
 
@@ -108,7 +143,5 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
 
 ## Open questions
 
-- Parity bar: pixel or behaviour?
-- Stats: keep every chart, or trim?
 - Side-by-side host name?
 - Phase 0 to `main` now?
