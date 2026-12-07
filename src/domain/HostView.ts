@@ -1,6 +1,6 @@
-import { memoryStallLimit } from '@/domain/HostLimits'
-import { homePath } from '@/domain/ProjectsView'
-import { HostRange } from '@/domain/Vltra'
+import { memoryStallLimit } from './HostLimits.ts'
+import { homePath } from './ProjectsView.ts'
+import { HostRange } from './Vltra.ts'
 import type {
   HostBucket,
   HostCommand,
@@ -12,7 +12,7 @@ import type {
   HostSpace,
   HostSpike,
   HostSummary
-} from '@/domain/Vltra'
+} from './Vltra.ts'
 
 // The host's load as the desktop header, its panel and the phone's meter and sheet show it. Pure;
 // the summary comes from `GET /api/vltra/host`, who uses it from `/host/usage` (`use-host.ts`).

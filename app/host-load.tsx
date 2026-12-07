@@ -2,8 +2,8 @@
 
 import { useState } from 'react'
 import { HostFacts, HostPanel, hoverGroups } from '@/app/host-panel'
-import { cpuOverloaded, cpuPercent, memoryHeadline } from '@/app/host-view'
-import { percentText } from '@/app/usage-view'
+import { cpuOverloaded, cpuPercent, memoryHeadline } from '@/domain/HostView'
+import { percentText } from '@/domain/UsageView'
 import { useHostUsage } from '@/app/use-host'
 import { useVltra } from '@/app/vltra-context'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'

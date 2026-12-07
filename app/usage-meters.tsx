@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { HostFacts, HostPanel } from '@/app/host-panel'
-import { cpuOverloaded, cpuPercent, memoryHeadline } from '@/app/host-view'
+import { cpuOverloaded, cpuPercent, memoryHeadline } from '@/domain/HostView'
 import { Cells, labelClass } from '@/app/meter-cells'
 import {
   accountCount,
@@ -12,7 +12,7 @@ import {
   percentText,
   shortAccount,
   usageAccounts
-} from '@/app/usage-view'
+} from '@/domain/UsageView'
 import { useHostSummary, useHostUsage } from '@/app/use-host'
 import { useUsageSummary } from '@/app/use-usage'
 import { useVltra } from '@/app/vltra-context'

@@ -43,8 +43,8 @@ import {
   slotOf,
   spikeText,
   stallNote
-} from '@/app/host-view'
-import type { BarPart, BlockFigure, LegendEntry } from '@/app/host-view'
+} from '@/domain/HostView'
+import type { BarPart, BlockFigure, LegendEntry } from '@/domain/HostView'
 import { labelClass } from '@/app/meter-cells'
 import { isPlainClick } from '@/app/session-row'
 import type { HostUsageState } from '@/app/use-host'

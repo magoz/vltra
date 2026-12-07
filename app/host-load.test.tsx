@@ -7,7 +7,7 @@ import {
   testLocation,
   WithVltra
 } from '@/app/testing/dashboard-fixtures'
-import { clockText } from '@/app/host-view'
+import { clockText } from '@/domain/HostView'
 import {
   busyHost,
   busyUsage,
@@ -16,7 +16,7 @@ import {
   neighbourStallHost,
   quietHost,
   swappingHost
-} from '@/app/testing/host-fixtures'
+} from '@/domain/testing/HostFixtures'
 import { phoneFetch } from '@/app/testing/phone'
 import { now, vltraLive } from '@/app/testing/vltra-scenario'
 import type { HostSummary, HostUsage } from '@/domain/Vltra'

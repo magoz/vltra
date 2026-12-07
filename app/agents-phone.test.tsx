@@ -8,7 +8,7 @@ import {
   neighbourStallHost,
   quietHost,
   swappingHost
-} from '@/app/testing/host-fixtures'
+} from '@/domain/testing/HostFixtures'
 import { phoneFetch, stubPhone, swipe } from '@/app/testing/phone'
 import type { Answers } from '@/app/testing/phone'
 import { hour, now, vltraLive } from '@/app/testing/vltra-scenario'

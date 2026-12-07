@@ -43,15 +43,15 @@ import {
   spaceText,
   stallNote,
   uptimeText
-} from '@/app/host-view'
+} from './HostView.ts'
 import {
   busyHost,
   busyUsage,
   hostHistoryUntil,
   neighbourStallHost,
   swappingHost
-} from '@/app/testing/host-fixtures'
-import type { HostMemoryWaits, HostSummary } from '@/domain/Vltra'
+} from './testing/HostFixtures.ts'
+import type { HostMemoryWaits, HostSummary } from './Vltra.ts'
 
 const gib = 2 ** 30
 

@@ -7,8 +7,8 @@ import {
   percentText,
   shortAccount,
   usageAccounts
-} from '@/app/usage-view'
-import type { UsagePool } from '@/domain/Vltra'
+} from './UsageView.ts'
+import type { UsagePool } from './Vltra.ts'
 
 const pool: UsagePool = {
   provider: 'anthropic',
