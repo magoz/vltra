@@ -1,5 +1,11 @@
 import { defaultSettings } from '#domain/Vltra'
-import type { LauncherList, VltraChange, VltraSettings, VltraSnapshot } from '#domain/Vltra'
+import type {
+  LauncherList,
+  PushSettings,
+  VltraChange,
+  VltraSettings,
+  VltraSnapshot
+} from '#domain/Vltra'
 import { Cause, Effect, Layer, Queue, Ref, Stream } from 'effect'
 import { Vltra, VltraDisconnected } from '../services/Vltra.ts'
 
@@ -21,6 +27,9 @@ export type MemoryVltra = {
   readonly reads: Ref.Ref<number>
   readonly settings: Ref.Ref<VltraSettings>
   readonly launcherList: Ref.Ref<LauncherList>
+  /** The build the server says it serves. */
+  readonly version: Ref.Ref<string>
+  readonly notifications: Ref.Ref<PushSettings>
 }
 
 const disconnected = new VltraDisconnected({ reason: 'down' })
@@ -33,6 +42,8 @@ export const makeMemoryVltra = (initial: VltraSnapshot) =>
     const reads = yield* Ref.make(0)
     const settings = yield* Ref.make(defaultSettings)
     const launcherList = yield* Ref.make<LauncherList>({ generatedAt: 0, entries: [] })
+    const version = yield* Ref.make('build-1')
+    const notifications = yield* Ref.make<PushSettings>({ publicKey: 'BKey', devices: [] })
 
     const service = Vltra.of({
       snapshot: Effect.gen(function* () {
@@ -44,6 +55,8 @@ export const makeMemoryVltra = (initial: VltraSnapshot) =>
       }),
       settings: Ref.get(settings),
       launcherList: Ref.get(launcherList),
+      version: Ref.get(version),
+      notifications: Ref.get(notifications),
       changes: Stream.unwrap(
         Effect.gen(function* () {
           if (yield* Ref.get(down)) return Stream.fail(disconnected)
@@ -67,7 +80,9 @@ export const makeMemoryVltra = (initial: VltraSnapshot) =>
       down,
       reads,
       settings,
-      launcherList
+      launcherList,
+      version,
+      notifications
     }
 
     return memory

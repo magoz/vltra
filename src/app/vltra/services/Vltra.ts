@@ -1,4 +1,10 @@
-import { LauncherList, VltraChange, VltraSettings, VltraSnapshot } from '#domain/Vltra'
+import {
+  LauncherList,
+  PushSettings,
+  VltraChange,
+  VltraSettings,
+  VltraSnapshot
+} from '#domain/Vltra'
 import { Cause, Context, Effect, Layer, Option, Queue, Schema, Stream } from 'effect'
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 
@@ -7,6 +13,8 @@ export class VltraDisconnected extends Schema.TaggedError<VltraDisconnected>()(
   'VltraDisconnected',
   { reason: Schema.String }
 ) {}
+
+const Version = Schema.Struct({ build: Schema.String })
 
 const decodeChange = Schema.decodeUnknownOption(Schema.fromJsonString(VltraChange))
 
@@ -28,6 +36,10 @@ export class Vltra extends Context.Service<
     readonly settings: Effect.Effect<VltraSettings, VltraDisconnected>
     /** The launcher's repos, folders and worktrees, with their PRs (`GET /api/vltra/launcher`). */
     readonly launcherList: Effect.Effect<LauncherList, VltraDisconnected>
+    /** The client build the server serves now (`GET /api/vltra/version`): a deploy changes it. */
+    readonly version: Effect.Effect<string, VltraDisconnected>
+    /** The server's push key and the devices it pushes to (`GET /api/vltra/notifications`). */
+    readonly notifications: Effect.Effect<PushSettings, VltraDisconnected>
   }
 >()('vltra/Vltra') {
   /** Over the page's `HttpClient` and the browser's `EventSource`, on the page's origin. */
@@ -70,7 +82,9 @@ export class Vltra extends Context.Service<
         snapshot: read('/api/vltra', VltraSnapshot),
         changes,
         settings: read('/api/vltra/settings', VltraSettings),
-        launcherList: read('/api/vltra/launcher', LauncherList)
+        launcherList: read('/api/vltra/launcher', LauncherList),
+        version: Effect.map(read('/api/vltra/version', Version), ({ build }) => build),
+        notifications: read('/api/vltra/notifications', PushSettings)
       })
     })
   )
