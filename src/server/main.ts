@@ -16,7 +16,8 @@ const ServerConfig = Config.all({
   openCode: Config.URL('OPENCODE_URL').pipe(Config.withDefault(new URL('http://127.0.0.1:49374')))
 })
 
-// The client build's id (written by its build); `development` without one: never a mismatch.
+// The client build's id (written by its build, with `index.html`'s); `development` without one:
+// never a mismatch.
 const readBuild = Effect.promise(() =>
   readFile(path.join(process.cwd(), 'dist', 'BUILD_ID'), 'utf8').then(
     text => text.trim(),
@@ -31,7 +32,7 @@ const main = Effect.gen(function* () {
   yield* Effect.logInfo(`Vltra on http://${config.host}:${config.port} (build ${build})`)
 
   return yield* Layer.launch(
-    VltraServer({ ...config, build, client: path.join(process.cwd(), 'dist', 'client') })
+    VltraServer({ ...config, build: readBuild, client: path.join(process.cwd(), 'dist', 'client') })
   )
 })
 

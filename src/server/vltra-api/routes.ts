@@ -37,10 +37,10 @@ type VltraRoute = {
 
 /**
  * Every route of the Vltra API (DESIGN.md "Vltra API"): the page's reads and the terminal plugin's
- * JSON mutations, each the same program the Next route file runs. `build` is the build this server
- * runs (`/api/vltra/version`).
+ * JSON mutations, each the same program the Next route file runs. `build` reads the client build
+ * this server serves (`/api/vltra/version`).
  */
-export const vltraRoutes = (build: string): ReadonlyArray<VltraRoute> => [
+export const vltraRoutes = (build: Effect.Effect<string>): ReadonlyArray<VltraRoute> => [
   { method: 'GET', path: '/api/vltra', program: () => snapshotResponse },
   { method: 'GET', path: '/api/vltra/events', program: () => eventsResponse },
   { method: 'GET', path: '/api/vltra/launcher', program: () => launcherResponse },
@@ -103,7 +103,7 @@ export const vltraRoutes = (build: string): ReadonlyArray<VltraRoute> => [
   {
     method: 'GET',
     path: '/api/vltra/version',
-    program: () => Effect.succeed(versionResponse(build))
+    program: () => Effect.map(build, versionResponse)
   }
 ]
 
@@ -115,7 +115,7 @@ const badRequest = Response.json({ error: 'Invalid request' }, { status: 400 })
  * goes out as is (`raw`), so the event stream is never buffered. A browser that goes away
  * interrupts its program (a Stats read stops).
  */
-export const vltraApiRoutes = (build: string) =>
+export const vltraApiRoutes = (build: Effect.Effect<string>) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const router = yield* HttpRouter.HttpRouter

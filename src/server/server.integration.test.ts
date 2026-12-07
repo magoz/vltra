@@ -67,7 +67,7 @@ const startServer = (server: OpenCodeServer, home: string, scope: Scope.Scope) =
         host: '127.0.0.1',
         port: 0,
         openCode: new URL(server.url),
-        build: 'test-build',
+        build: Effect.succeed('test-build'),
         client: writeClientBuild(home)
       }).pipe(Layer.provide(isolated(server, home))),
       scope

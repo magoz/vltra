@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import { NodeHttpClient, NodeHttpServer } from '@effect/platform-node'
 import * as NodeWS from '@effect/platform-node/NodeWS'
 import { Layer } from 'effect'
+import type { Effect } from 'effect'
 import { HttpRouter, HttpServerResponse } from 'effect/http'
 import { VltraLayer } from '@/lib/runtime/vltra-runtime'
 import { clientFilesRoutes } from '@/server/client-files'
@@ -22,8 +23,12 @@ export type ServerOptions = {
   readonly port: number
   /** The OpenCode service the chat's paths are proxied to. */
   readonly openCode: URL
-  /** The build this server runs (`/api/vltra/version`). */
-  readonly build: string
+  /**
+   * The client build it serves (`/api/vltra/version`), read on each ask: a deploy replaces the
+   * files (and the id with them) before the server restarts, so a page that loads the new
+   * `index.html` meanwhile does not reload over and over.
+   */
+  readonly build: Effect.Effect<string>
   /** The client build's folder (`dist/client`), served beside the API. */
   readonly client: string
 }
