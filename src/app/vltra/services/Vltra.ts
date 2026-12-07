@@ -1,11 +1,12 @@
-import { VltraChange, VltraSnapshot } from '#domain/Vltra'
-import { Cause, Context, Data, Effect, Layer, Option, Queue, Schema, Stream } from 'effect'
+import { LauncherList, VltraChange, VltraSettings, VltraSnapshot } from '#domain/Vltra'
+import { Cause, Context, Effect, Layer, Option, Queue, Schema, Stream } from 'effect'
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 
 /** The link to Vltra dropped, or a read failed: the live query reconnects. */
-export class VltraDisconnected extends Data.TaggedError('VltraDisconnected')<{
-  readonly reason: string
-}> {}
+export class VltraDisconnected extends Schema.TaggedError<VltraDisconnected>()(
+  'VltraDisconnected',
+  { reason: Schema.String }
+) {}
 
 const decodeChange = Schema.decodeUnknownOption(Schema.fromJsonString(VltraChange))
 
@@ -23,6 +24,10 @@ export class Vltra extends Context.Service<
      * then each change. Fails when the connection drops; undecodable events are skipped.
      */
     readonly changes: Stream.Stream<VltraChange, VltraDisconnected>
+    /** The user's settings (shortcuts, the snooze wake time), the same on every device. */
+    readonly settings: Effect.Effect<VltraSettings, VltraDisconnected>
+    /** The launcher's repos, folders and worktrees, with their PRs (`GET /api/vltra/launcher`). */
+    readonly launcherList: Effect.Effect<LauncherList, VltraDisconnected>
   }
 >()('vltra/Vltra') {
   /** Over the page's `HttpClient` and the browser's `EventSource`, on the page's origin. */
@@ -31,12 +36,13 @@ export class Vltra extends Context.Service<
     Effect.gen(function* () {
       const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
 
-      const snapshot = HttpClientRequest.get('/api/vltra').pipe(
-        HttpClientRequest.setHeader('cache-control', 'no-store'),
-        client.execute,
-        Effect.flatMap(HttpClientResponse.schemaBodyJson(VltraSnapshot)),
-        Effect.mapError(error => new VltraDisconnected({ reason: error.message }))
-      )
+      const read = <A, I>(path: string, schema: Schema.Codec<A, I>) =>
+        HttpClientRequest.get(path).pipe(
+          HttpClientRequest.setHeader('cache-control', 'no-store'),
+          client.execute,
+          Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)),
+          Effect.mapError(error => new VltraDisconnected({ reason: error.message }))
+        )
 
       const changes = Stream.callback<VltraChange, VltraDisconnected>(queue =>
         Effect.acquireRelease(
@@ -60,7 +66,12 @@ export class Vltra extends Context.Service<
         )
       )
 
-      return Vltra.of({ snapshot, changes })
+      return Vltra.of({
+        snapshot: read('/api/vltra', VltraSnapshot),
+        changes,
+        settings: read('/api/vltra/settings', VltraSettings),
+        launcherList: read('/api/vltra/launcher', LauncherList)
+      })
     })
   )
 }

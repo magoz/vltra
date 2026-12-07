@@ -1,4 +1,5 @@
-import type { VltraChange, VltraSnapshot } from '#domain/Vltra'
+import { defaultSettings } from '#domain/Vltra'
+import type { LauncherList, VltraChange, VltraSettings, VltraSnapshot } from '#domain/Vltra'
 import { Cause, Effect, Layer, Queue, Ref, Stream } from 'effect'
 import { Vltra, VltraDisconnected } from '../services/Vltra.ts'
 
@@ -18,6 +19,8 @@ export type MemoryVltra = {
   readonly down: Ref.Ref<boolean>
   /** How many snapshots were read. */
   readonly reads: Ref.Ref<number>
+  readonly settings: Ref.Ref<VltraSettings>
+  readonly launcherList: Ref.Ref<LauncherList>
 }
 
 const disconnected = new VltraDisconnected({ reason: 'down' })
@@ -28,6 +31,8 @@ export const makeMemoryVltra = (initial: VltraSnapshot) =>
     const snapshot = yield* Ref.make(initial)
     const down = yield* Ref.make(false)
     const reads = yield* Ref.make(0)
+    const settings = yield* Ref.make(defaultSettings)
+    const launcherList = yield* Ref.make<LauncherList>({ generatedAt: 0, entries: [] })
 
     const service = Vltra.of({
       snapshot: Effect.gen(function* () {
@@ -37,6 +42,8 @@ export const makeMemoryVltra = (initial: VltraSnapshot) =>
 
         return yield* Ref.get(snapshot)
       }),
+      settings: Ref.get(settings),
+      launcherList: Ref.get(launcherList),
       changes: Stream.unwrap(
         Effect.gen(function* () {
           if (yield* Ref.get(down)) return Stream.fail(disconnected)
@@ -58,7 +65,9 @@ export const makeMemoryVltra = (initial: VltraSnapshot) =>
       connections,
       snapshot,
       down,
-      reads
+      reads,
+      settings,
+      launcherList
     }
 
     return memory
