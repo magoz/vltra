@@ -4,33 +4,10 @@ import * as NodeWS from '@effect/platform-node/NodeWS'
 import { Layer } from 'effect'
 import { HttpRouter, HttpServerResponse } from 'effect/http'
 import { VltraLayer } from '@/lib/runtime/vltra-runtime'
+import { clientFilesRoutes } from '@/server/client-files'
+import { openCodePaths } from '@/server/opencode-paths'
 import { openCodeProxyRoutes } from '@/server/opencode-proxy'
 import { vltraApiRoutes } from '@/server/vltra-api/routes'
-
-/**
- * OpenCode's root paths (its built `index.html`, chunks and `public/`, v2.2.6), proxied to the
- * service so the chat iframe is same-origin (DESIGN.md "Session panel"). The same list as
- * `proxy.ts`'s matcher (Next reads that one statically) until the Next app goes; `/api/vltra/*`
- * is Vltra's.
- */
-export const openCodePaths: ReadonlyArray<HttpRouter.PathInput> = [
-  '/api/*',
-  '/auth',
-  '/auth/*',
-  '/server/*',
-  '/session/*',
-  '/new-session',
-  '/settings',
-  '/settings/*',
-  '/btw/*',
-  '/_server/*',
-  '/_assets/*',
-  '/assets/*',
-  '/icons/*',
-  '/site.webmanifest',
-  '/oc-theme-preload.js',
-  '/ghostty-vt.wasm'
-]
 
 // An unknown Vltra API path is Vltra's 404, never OpenCode's (`/api/*` would take it).
 const vltraNotFound = HttpRouter.add(
@@ -46,13 +23,19 @@ export type ServerOptions = {
   readonly openCode: URL
   /** The build this server runs (`/api/vltra/version`). */
   readonly build: string
+  /** The client build's folder (`dist/client`), served beside the API. */
+  readonly client: string
 }
 
-/** The routes: the Vltra API on the runtime's services, the OpenCode proxy, Vltra's 404s. */
-export const serverRoutes = (options: Pick<ServerOptions, 'openCode' | 'build'>) =>
+/**
+ * The routes: the Vltra API on the runtime's services, the OpenCode proxy, Vltra's 404s, and the
+ * client's files for every other path.
+ */
+export const serverRoutes = (options: Pick<ServerOptions, 'openCode' | 'build' | 'client'>) =>
   Layer.mergeAll(
     vltraApiRoutes(options.build),
     vltraNotFound,
+    clientFilesRoutes(options.client),
     openCodeProxyRoutes(options.openCode, openCodePaths).pipe(
       Layer.provide([NodeHttpClient.layerUndici, NodeWS.layerWebSocketConstructor])
     )

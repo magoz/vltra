@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from '@effect/vitest'
@@ -42,6 +42,21 @@ const isolated = (server: OpenCodeServer, home: string) =>
     })
   )
 
+const clientPage = '<!doctype html><title>vltra client</title><div id="app"></div>'
+
+/** A client build as `pnpm client:build` writes it: the page, a hashed chunk, `public/`'s files. */
+const writeClientBuild = (home: string) => {
+  const client = path.join(home, 'client')
+
+  mkdirSync(path.join(client, '_app'), { recursive: true })
+  writeFileSync(path.join(client, 'index.html'), clientPage)
+  writeFileSync(path.join(client, '_app', 'index-abc123.js'), 'console.log("vltra")')
+  writeFileSync(path.join(client, 'sw.js'), '// vltra service worker')
+  writeFileSync(path.join(client, 'manifest.webmanifest'), '{"name":"Vltra"}')
+
+  return client
+}
+
 /** Starts the server on a free port in `scope`; returns its origin. */
 const startServer = (server: OpenCodeServer, home: string, scope: Scope.Scope) =>
   Effect.gen(function* () {
@@ -50,7 +65,8 @@ const startServer = (server: OpenCodeServer, home: string, scope: Scope.Scope) =
         host: '127.0.0.1',
         port: 0,
         openCode: new URL(server.url),
-        build: 'test-build'
+        build: 'test-build',
+        client: writeClientBuild(home)
       }).pipe(Layer.provide(isolated(server, home))),
       scope
     )
@@ -142,6 +158,48 @@ describe.skipIf(!binary.available)('Vltra server against a real opencode serve',
       const unknown = yield* fetchFrom(at('/api/vltra/nope'))
 
       expect([unknown.status, yield* textOf(unknown)]).toEqual([404, '{"error":"Not found"}'])
+
+      // The client: the page for page paths, its hashed files cached for good, `public/`'s files
+      // revalidated; never for the API, OpenCode's paths or a missing file.
+      const asPage = { headers: { accept: 'text/html' } }
+
+      for (const page of ['/', '/?view=projects&session=ses_1', '/projects', '/some/deep/link']) {
+        const response = yield* fetchFrom(at(page), asPage)
+
+        expect([page, response.status, yield* textOf(response)]).toEqual([page, 200, clientPage])
+        expect(response.headers.get('cache-control')).toBe('no-cache')
+      }
+
+      const chunk = yield* fetchFrom(at('/_app/index-abc123.js'))
+
+      expect([chunk.status, yield* textOf(chunk)]).toEqual([200, 'console.log("vltra")'])
+      expect(chunk.headers.get('content-type')).toContain('text/javascript')
+      expect(chunk.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
+
+      for (const missing of ['/_app/index-gone.js', '/_app/gone', '/gone.png']) {
+        const response = yield* fetchFrom(at(missing), asPage)
+
+        expect([missing, response.status]).toEqual([missing, 404])
+      }
+
+      const worker = yield* fetchFrom(at('/sw.js'))
+
+      expect([worker.status, yield* textOf(worker)]).toEqual([200, '// vltra service worker'])
+      expect(worker.headers.get('cache-control')).toBe('no-cache')
+
+      const manifest = yield* fetchFrom(at('/manifest.webmanifest'))
+
+      expect(manifest.headers.get('content-type')).toBe('application/manifest+json')
+      expect(yield* textOf(manifest)).toBe('{"name":"Vltra"}')
+
+      const apiAsPage = yield* fetchFrom(at('/api/vltra/nope'), asPage)
+
+      expect([apiAsPage.status, yield* textOf(apiAsPage)]).toEqual([404, '{"error":"Not found"}'])
+
+      // OpenCode's `/assets/` stays OpenCode's: never the client's page.
+      const openCodeAsset = yield* fetchFrom(at('/assets/nope.js'), asPage)
+
+      expect(yield* textOf(openCodeAsset)).not.toBe(clientPage)
 
       // OpenCode's web UI, same-origin.
       const authorization = `Basic ${btoa(`opencode:${openCode.password}`)}`

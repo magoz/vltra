@@ -30,7 +30,9 @@ const main = Effect.gen(function* () {
 
   yield* Effect.logInfo(`Vltra on http://${config.host}:${config.port} (build ${build})`)
 
-  return yield* Layer.launch(VltraServer({ ...config, build }))
+  return yield* Layer.launch(
+    VltraServer({ ...config, build, client: path.join(process.cwd(), 'dist', 'client') })
+  )
 })
 
 let received: ShutdownSignal | undefined
