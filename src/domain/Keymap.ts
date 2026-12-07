@@ -7,7 +7,7 @@
 // `1`–`9` (the Nth session) are fixed; `⌘1`–`⌘9` / `Ctrl+1`–`Ctrl+9` stay the browser's (its
 // tabs). Pure.
 
-import { Data } from 'effect'
+import { Data, Schema } from 'effect'
 
 /** Actions on a key (no modifiers; Shift only as part of the character, like `?`). */
 export const keyActions = [
@@ -97,6 +97,15 @@ export type Keymap = {
   readonly keys: Readonly<Record<KeyAction, string>>
   readonly chords: Readonly<Record<ChordAction, string>>
 }
+
+/** How long the leader waits for its key (OpenCode's and GitHub's 1.5 s). */
+export const leaderTimeout = 1500
+
+/** A resolved keymap as data (a prop, a mount's args). */
+export const KeymapSchema = Schema.Struct({
+  keys: Schema.Record(Schema.Literals(keyActions), Schema.String),
+  chords: Schema.Record(Schema.Literals(chordActions), Schema.String)
+})
 
 export const isKeyAction = (action: string): action is KeyAction =>
   keyActions.some(known => known === action)

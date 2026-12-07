@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeActions, TestDashboard } from '@/app/testing/dashboard-fixtures'
 import type { ActionCall } from '@/app/testing/dashboard-fixtures'
 import { vltraLive, now } from '@/app/testing/vltra-scenario'
-import { deviceLabel, keyBytes } from '@/app/use-push'
+import { deviceLabel, keyBytes } from '@/domain/PushDevice'
 import type { PushDevice } from '@/domain/Vltra'
 
 const publicKey = 'BFakeKey'
