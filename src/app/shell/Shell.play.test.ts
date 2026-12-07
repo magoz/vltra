@@ -356,6 +356,13 @@ layer(shellPlatform(), { buildPerTest: true })('Shell keys and page', it => {
       yield* play.focus(hostTrigger)
       yield* play.expect(HtmlLocator.role('list', { name: 'Who' })).toExist()
       assert.deepStrictEqual(yield* Ref.get(vltra.hostUsageReads), ['10m', '10m', '10m'])
+
+      // Dropped on close: a later open never shows the last answer, even when its read fails.
+      yield* play.blur(hostTrigger)
+      yield* Ref.set(vltra.hostUsage, undefined)
+      yield* play.focus(hostTrigger)
+      yield* play.expect(Locator.text('Unavailable', { exact: true })).toExist()
+      yield* play.expect(HtmlLocator.role('list', { name: 'Who' })).toBeAbsent()
     })
   )
 
