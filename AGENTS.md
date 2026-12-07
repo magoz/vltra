@@ -72,6 +72,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Live vltra (client)              | `src/app/queries/FollowVltra.ts`, `src/domain/LiveFeed.ts`          | Stream query over `/api/vltra/events`; reconnect, backoff    |
 | Browser RPCs (`/api/rpc`)        | `src/domain/SessionRpcs.ts`, `src/server/rpc/`, `src/app/rpc/`      | Same origin + JSON; handlers `*-rpc-handlers.server.ts`      |
 | Agents tab (client)              | `src/app/shell/Shell.ts`, `src/app/agents/`, `src/app/sessions/`    | Overrides, toasts, keys; chat frame `sessions/ChatFrame.ts`  |
+| Usage line, host load (client)   | `src/app/components/UsageLine.ts`, `HostLoad.ts`, `HostPanel.ts`    | The shell's queries `GetUsage`, `GetHost`, `GetHostUsage`    |
 | Node server, client files        | `src/server/server.ts`, `client-files.ts`, `opencode-paths.ts`      | API, OpenCode proxy, `dist/client` (`/_app/*` immutable)     |
 | Test doubles                     | `src/lib/**/testing/`                                               | Fake OpenCode / Repos layers, throwaway `opencode serve`     |
 | Conventions                      | `patterns/`                                                         | Effect, TypeScript, testing, long-lived watcher, OpenCode    |
@@ -136,7 +137,11 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   module state, `trackInput` from `main.ts`); the shell acts in the chat through `OpenChat`. The
   shell loads lazily (`src/app/Pages.ts`, with the dialogs): `App.ts` never imports it. A deploy is
   noticed by `index.html`'s `vltra-build` (the client build writes it) against
-  `/api/vltra/version`, read from `dist/BUILD_ID` on each ask.
+  `/api/vltra/version`, read from `dist/BUILD_ID` on each ask. The header's usage line and host
+  load are the shell's queries (`GetUsage` every minute, `GetHost` every 10 s, `GetHostUsage` only
+  while the host panel is open, its args carrying the open count so a close drops the answer); the
+  graph's range is `vltra.host.range` (`shell/HostRangeStore.ts`, read in `appProps`). Kit
+  tooltips draw their popup's content only while open (as Base UI unmounted it).
 - Code style: no semicolons, single quotes, no trailing commas, 100 columns (oxfmt).
   `DESIGN.md` is excluded from formatting.
 
@@ -196,7 +201,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   than one account), the account count (or the one's name) and first reset, twenty cells, then a
   row per account window (the email's local part, window, ten cells, %, reset; 10% or less red;
   logged-out accounts last, dimmed, and named in red under them). Formatting is shared with the
-  desktop in `usage-view.ts` (`percentText`, `isLow`, `filledCells`, `usageAccounts`); the cells
+  desktop in `src/domain/UsageView.ts` (`percentText`, `isLow`, `filledCells`, `usageAccounts`); the cells
   are `meter-cells.tsx` (`Cells`, `labelClass`).
 - Host load (desktop header, after the usage line and a hairline, `HostLoad` in `host-load.tsx`;
   kept under 84rem, where two short figures still fit beside the count line): the machine
@@ -326,7 +331,7 @@ HOURS`, the answer's range) and on its right the picker (`RangePicker`: `10M · 
   always the range's axis: with less of it sampled (no saved history) the bars sit right
   with `since 13:40` by the label (no date: the day's too); last, only with leftovers, one
   narrow line (`CleanupLine`): `~5 GB to clean up` (rough: `<1 GB`, else whole GB),
-  a muted cell per GB (20 at most), `8 leftovers`, the list in its `title`. Formatting in `host-view.ts`. Phone:
+  a muted cell per GB (20 at most), `8 leftovers`, the list in its `title`. Formatting in `src/domain/HostView.ts`. Phone:
   a fourth column in `UsageMeters`, `CPU`, its % and ten cells; while OpenCode or Vltra stall
   (`memoryStalled`) the figure is the swap one in red (`79% swap`; the cells stay the CPU's); a tap
   opens its own sheet (the hostname and `HostFacts`, `HostPanel` with every group, its middle scrolling within
@@ -731,7 +736,7 @@ merge-base --is-ancestor`, answers kept; a PR head never fetched here counts as 
   recording fakes (`app/testing/dashboard-fixtures.tsx`:
   `WithVltra` for one card, `TestDashboard` for the whole dashboard with the URL in state, read
   back with `testLocation()`; `vltra-scenario.ts` is the shared vltra; `phone.ts` lays the page
-  out for the phone, `stubPhone`, and answers its reads, `phoneFetch`, usage, host load and run summaries; `host-fixtures.ts` the host's).
+  out for the phone, `stubPhone`, and answers its reads, `phoneFetch`, usage, host load and run summaries; `src/domain/testing/HostFixtures.ts` the host's).
 - Opening a session's panel marks its latest run viewed in OpenCode when it is unread there
   (`viewed` missing or `< idle`; its unread dots only, never Vltra state). Only the phone's
   needs-you cards show answer excerpts: `GET /api/vltra/sessions/:id/summary?idle=` (answer

@@ -129,14 +129,35 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
     opened by key, by click and after `i` (the focus where the old app leaves it), the leader then a
     key from the composer, Escape twice, `reconnecting…`, light and dark; the update toast in the
     new app only (Next's dev client reloads on a server restart, so the old one cannot be shown).
+  - **2d, the header's usage line and host load (desktop)**: Enter on a focused link or button is
+    that control's, cursor or not (`Page.controlFocus` → `KeyContext.controlFocused`; the leader's
+    Enter stays Vltra's). `HostView.ts`, `UsageView.ts` and the host fixtures moved to `src/domain/`
+    (`testing/HostFixtures.ts`). `Vltra` reads `usage`, `host` and `hostUsage(range)`; the shell's
+    queries `GetUsage` (every minute), `GetHost` (10 s) and `GetHostUsage` (10 s, args only while
+    the panel is open, with its open count, so each open reads afresh and a close drops the answer);
+    hidden until loaded, a failed read keeps the last (`AsyncResult.value`); nothing on `503`.
+    `components/UsageLine.ts` (its pools' tooltips its own), `HostLoad.ts` (open, range and the
+    read the shell's; its middle's `scrolled` its own) and `HostPanel.ts` (view functions: facts,
+    bars, legends, the table, idle, services, the graph with spikes, the picker, the cleanup line),
+    hand-drawn, on ui-kit's `Tooltip` (hoverable; the popup drawn only while open). The range in
+    `vltra.host.range` (`shell/HostRangeStore.ts`: read before the shell loads, saved by
+    `SaveHostRange`, other tabs' through `Page.storageChanges`); a session link pushes Agents with
+    it. Tests: Plays for the line, the load and panel (the Next app's `vltra-header.test.tsx` usage
+    cases and `host-load.test.tsx`), the shell's Play (header, reads while open, range, session
+    link). Bundle: the shell 170 → 204 kB (69 kB gzipped). Parity (`/tmp/vltra-parity/2d/`, a fake
+    `usage` dashboard on loopback, the host's states as fixture answers routed in the browser):
+    the header normal, low quota, logged out, CPU overloaded, memory stalled and under 84rem; the
+    Codex and a logged-out Claude pool on hover; the panel on 10M · 30M · 1H · 24H with real
+    samples; light and dark. Apart: the live figures of the two servers' own samplers, and the
+    popup's fade-out (it goes at once).
   - Left: the launcher (its own slice: `c`, `⌘K`, `+ New session` emit `RequestedLauncher`), the
     other tabs (their keys: Projects' `j` / `k`, Stats' `[` / `]`, `e` beside their split), the
-    phone, the header's usage line and host load.
+    phone (its usage meters and host sheet).
 
 - [ ] **3. Pages.** One PR each, parity screenshots against the running Next app (desktop and phone,
       light and dark): Agents (desktop, phone, snooze, handled/undo) → Launcher (palette, phone) →
       Projects (list, page, retire, clean up, branches) → Settings (push, shortcuts, wake time) →
-      header (usage, host load) → host panel → Stats. Exit: every DESIGN.md behaviour of the page
+      Stats (the header's usage line, host load and panel: 2d). Exit: every DESIGN.md behaviour of the page
       holds; differences listed for the owner.
 - [ ] **4. Side by side.** A second unit (`vltra-next`, port 3941, its own Caddy name) runs the new
       app against the live OpenCode. Handled markers live in OpenCode, so both agree. Its own push,
@@ -166,6 +187,8 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
 | 2026-12-07 | Icons inline SVG with lucide's paths (not o-o's masks), for pixel parity with the Next app    |
 | 2026-12-07 | Toasts read in sans as sonner's did (its `font-family` beat the Next `Toaster`'s `font-mono`) |
 | 2026-12-07 | `Sessions` is provided by the shell, so its children (the panel) and tests share one          |
+| 2026-12-07 | Tooltips draw their popup's content only while open (Base UI's unmount); no fade-out          |
+| 2026-12-07 | The header's usage and host reads are the shell's queries; who uses the host only while open  |
 
 ## After the port
 
