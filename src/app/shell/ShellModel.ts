@@ -80,7 +80,9 @@ export const ShellModel = Schema.Struct({
   /** A deploy is waiting for the page to hide (the user might be typing): its toast shows. */
   updateWaiting: Schema.Boolean,
   /** Launches whose dismissal is on its way (their × waits). */
-  dismissing: Schema.ReadonlySet(Schema.String)
+  dismissing: Schema.ReadonlySet(Schema.String),
+  /** The keyboard's focus is on a link or a button: Enter is that control's. */
+  controlFocused: Schema.Boolean
 })
 
 export type ShellModel = typeof ShellModel.Type
@@ -134,6 +136,7 @@ export const ShellMessage = UiSchema.TaggedEnum({
   HidPage: {},
   OpenedNotification: { url: Schema.String },
   ChangedStoredSection: { section: Schema.NullOr(AgentsSectionSchema) },
+  MovedFocus: { onControl: Schema.Boolean },
   ClickedDismissLaunch: { id: Schema.String },
   SucceededDismissLaunch: { id: Schema.String },
   FailedDismissLaunch: { id: Schema.String, message: Schema.String },

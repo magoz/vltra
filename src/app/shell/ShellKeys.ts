@@ -41,6 +41,8 @@ export type KeyContext = {
   readonly mac: boolean
   /** When the leader was pressed, if it waits. */
   readonly leaderAt: number | null
+  /** The keyboard's focus is on a link or a button, which Enter activates. */
+  readonly controlFocused: boolean
 }
 
 const fixedKeys = new Map<string, ShellKey>([
@@ -126,6 +128,9 @@ export const keyMessage = (
   const action = fixedKeys.get(press.key) ?? actionForKey(context.keymap, press.key)
 
   if (!claimed && press.editable && action !== 'escape') return undefined
+
+  // Enter on a focused link or button activates it (the leader's Enter is Vltra's).
+  if (!claimed && action === 'enter' && context.controlFocused) return undefined
 
   if (action === 'shorterRange' || action === 'longerRange') return undefined
 

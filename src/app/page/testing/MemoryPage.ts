@@ -6,6 +6,7 @@ export const makeMemoryPage = Effect.gen(function* () {
   const reloads = yield* Ref.make(0)
   const busy = yield* Ref.make(false)
   const changes = yield* PubSub.unbounded<{ readonly key: string; readonly value: string | null }>()
+  const focus = yield* PubSub.unbounded<boolean>()
 
   const layer = Layer.succeed(
     Page,
@@ -16,7 +17,8 @@ export const makeMemoryPage = Effect.gen(function* () {
         Stream.fromPubSub(changes).pipe(
           Stream.filter(change => change.key === key),
           Stream.map(change => change.value)
-        )
+        ),
+      controlFocus: Stream.fromPubSub(focus)
     })
   )
 
@@ -25,6 +27,8 @@ export const makeMemoryPage = Effect.gen(function* () {
     reloads,
     busy,
     /** Another tab stores `value` under `key`. */
-    store: (key: string, value: string | null) => PubSub.publish(changes, { key, value })
+    store: (key: string, value: string | null) => PubSub.publish(changes, { key, value }),
+    /** The keyboard's focus moves onto a control (`true`) or off one. */
+    focusControl: (onControl: boolean) => PubSub.publish(focus, onControl)
   }
 })

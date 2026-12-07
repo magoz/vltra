@@ -28,6 +28,7 @@ const contextAt = (
   installed: false,
   mac: false,
   leaderAt: null,
+  controlFocused: false,
   ...options
 })
 
@@ -84,6 +85,15 @@ describe('pressedKeyMessage', () => {
     })
 
     expect(pressedKeyMessage(onHeader, press('Enter'))).toEqual(key('enter'))
+
+    // Enter on a focused link or button is that control's, cursor or not; after the leader,
+    // Vltra's.
+    const onControl = { ...onHeader, controlFocused: true }
+
+    expect(pressedKeyMessage(onControl, press('Enter'))).toBeUndefined()
+    expect(
+      capturedKeyMessage({ ...onControl, leaderAt: 0 }, press('Enter', { timeStamp: 100 }))
+    ).toEqual(key('enter'))
   })
 
   it('the chat keys (i, u, d, G) only with a session open', () => {

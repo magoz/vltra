@@ -86,6 +86,7 @@ export const shellAt = (url: string, fields: Partial<ShellModel> = {}): ShellMod
   linked: true,
   updateWaiting: false,
   dismissing: new Set(),
+  controlFocused: false,
   ...fields
 })
 

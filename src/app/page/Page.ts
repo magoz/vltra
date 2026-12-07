@@ -1,5 +1,8 @@
 import { Context, Effect, Layer, Queue, Stream } from 'effect'
 
+/** What Enter activates when focused (the Next app's `use-keys.ts` `isControl`). */
+const controlSelector = 'a, button, summary, [role="button"], [role="tab"]'
+
 /**
  * The browser window as the shell needs it beyond rendering: a reload (a deploy), whether the user
  * might be typing (a reload would lose it), and the localStorage changes other tabs make. A
@@ -16,6 +19,11 @@ export class Page extends Context.Service<
     readonly busy: Effect.Effect<boolean>
     /** The values another tab stores under `key` (`null` when it removes it). */
     readonly storageChanges: (key: string) => Stream.Stream<string | null>
+    /**
+     * Whether the keyboard's focus is on a control (a link, a button), each time it moves: Enter
+     * there is the control's, not the page's.
+     */
+    readonly controlFocus: Stream.Stream<boolean>
   }
 >()('page/Page') {
   static readonly layerBrowser = Layer.succeed(
@@ -50,7 +58,29 @@ export class Page extends Context.Service<
             }),
             onStorage => Effect.sync(() => window.removeEventListener('storage', onStorage))
           )
+        ),
+      controlFocus: Stream.callback<boolean>(queue =>
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            const onFocus = () => {
+              // After `focusout` the next element is not focused yet: read it once it is.
+              window.setTimeout(() => {
+                Queue.offerUnsafe(queue, document.activeElement?.closest(controlSelector) != null)
+              })
+            }
+
+            document.addEventListener('focusin', onFocus)
+            document.addEventListener('focusout', onFocus)
+
+            return onFocus
+          }),
+          onFocus =>
+            Effect.sync(() => {
+              document.removeEventListener('focusin', onFocus)
+              document.removeEventListener('focusout', onFocus)
+            })
         )
+      )
     })
   )
 }

@@ -202,6 +202,24 @@ layer(shellPlatform(), { buildPerTest: true })('Shell keys and page', it => {
     })
   )
 
+  it.effect('Enter on a focused link or button is that control’s, cursor or not', () =>
+    Effect.gen(function* () {
+      const { play, page } = yield* mounted
+
+      // j past the last needs-me row: the cursor on the Working header.
+      for (const _ of [1, 2, 3, 4]) yield* play.press('j')
+
+      yield* page.focusControl(true)
+      yield* play.press('Enter')
+      yield* play.expectIgnored()
+      yield* play.expect(card('ses_busy')).toBeAbsent()
+
+      yield* page.focusControl(false)
+      yield* play.press('Enter')
+      yield* play.expect(card('ses_busy')).toExist()
+    })
+  )
+
   it.effect('a deploy while idle reloads; while typing, a toast offers Reload', () =>
     Effect.gen(function* () {
       const { play, vltra, page, connection } = yield* mounted

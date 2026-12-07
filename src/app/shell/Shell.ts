@@ -674,7 +674,8 @@ export const ShellNoDeps = ShellDef.make({
       appWindow: { standalone: false, overlay: false },
       linked: false,
       updateWaiting: false,
-      dismissing: new Set()
+      dismissing: new Set(),
+      controlFocused: false
     }).run(RefreshPush.make({})),
   update: {
     ChangedRoute: ($, { route }) =>
@@ -811,6 +812,7 @@ export const ShellNoDeps = ShellDef.make({
       })
     },
     ChangedStoredSection: ($, { section }) => $.evolve({ openSection: section }),
+    MovedFocus: ($, { onControl }) => $.evolve({ controlFocused: onControl }),
     ClickedDismissLaunch: ($, { id }) =>
       $.evolve({ dismissing: current => new Set([...current, id]) }).run(
         DismissLaunch.make({ id })
@@ -914,7 +916,8 @@ export const ShellNoDeps = ShellDef.make({
       screen: screenOf($.model.route),
       installed: $.model.appWindow.standalone || $.model.appWindow.overlay,
       mac: $.props.mac,
-      leaderAt: $.model.leaderAt
+      leaderAt: $.model.leaderAt,
+      controlFocused: $.model.controlFocused
     }
 
     return [
@@ -977,6 +980,20 @@ export const ShellNoDeps = ShellDef.make({
             const push = yield* BrowserPush
 
             return push.opened.pipe(Stream.map(url => ShellMessage.OpenedNotification({ url })))
+          })
+        )
+      ),
+      // Where the keyboard's focus is: Enter on a link or a button is that control's.
+      Subscription.make(
+        'control-focus',
+        Stream.unwrap(
+          Effect.gen(function* () {
+            const page = yield* Page
+
+            return page.controlFocus.pipe(
+              Stream.changes,
+              Stream.map(onControl => ShellMessage.MovedFocus({ onControl }))
+            )
           })
         )
       ),
