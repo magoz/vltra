@@ -1,4 +1,4 @@
-import type { LauncherEntry, LauncherWorktree } from '@/lib/data/vltra/types'
+import type { LauncherEntry, LauncherWorktree } from './Vltra.ts'
 
 // The launcher palette's rows: repositories and their worktrees, fuzzy-filtered by what was typed;
 // and how the phone's launcher folds and marks them. Pure.

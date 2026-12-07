@@ -10,7 +10,7 @@ import {
 } from '@/lib/data/vltra/launches'
 import { VltraStore, makeVltraStore } from '@/lib/data/vltra/store'
 import { webUrl } from '@/lib/data/vltra/testing/fixtures'
-import type { RepoCheckout } from '@/lib/data/vltra/types'
+import type { RepoCheckout } from '@/domain/Vltra'
 import { makeFakeOpenCode } from '@/lib/services/opencode/testing/fake-opencode'
 import { makeFakeRepos } from '@/lib/services/repos/testing/fake-repos'
 import { Watcher, WatcherUnavailableError } from '@/lib/services/watcher/service'

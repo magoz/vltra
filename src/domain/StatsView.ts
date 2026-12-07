@@ -1,5 +1,5 @@
-import { otherProjectID, projectKey, projectName } from '@/lib/data/vltra/board'
-import type { LiveVltra } from '@/lib/data/vltra/board'
+import { otherProjectID, projectKey, projectName } from './Board.ts'
+import type { LiveVltra } from './Board.ts'
 import type {
   VltraRow,
   HourActivity,
@@ -10,7 +10,7 @@ import type {
   PromptsByProject,
   StatsReport,
   TokenCounts
-} from '@/lib/data/vltra/types'
+} from './Vltra.ts'
 
 // The Stats tab's charts, from a `StatsReport` (OpenCode's numbers), the live vltra (Vltra's own
 // session list: sessions started, how runs ended) and GitHub's merged pull requests. Pure, so it

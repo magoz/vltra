@@ -4,7 +4,7 @@ import { OpenCodeEvent } from '@opencode/protocol/groups/event'
 import { WorktreeError } from '@opencode/protocol/groups/worktree'
 import { Session, SessionMessage } from '@opencode/client/effect'
 import { Effect, Option, Schema } from 'effect'
-import { VltraEvent, OpenCodeSignal } from '@/lib/data/vltra/events'
+import { VltraEvent, OpenCodeSignal } from '@/domain/VltraEvent'
 import {
   vltraHandled,
   latestRunEnd,

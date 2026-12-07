@@ -1,6 +1,6 @@
 import { Context, Schema } from 'effect'
 import type { Effect } from 'effect'
-import type { VltraSettings } from '@/lib/data/vltra/types'
+import type { VltraSettings } from '@/domain/Vltra'
 
 /** The settings file could not be written (the new settings are kept in memory meanwhile). */
 export class SettingsStoreError extends Schema.TaggedError<SettingsStoreError>()(

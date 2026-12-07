@@ -12,7 +12,7 @@ import type {
   SessionMessage
 } from '@opencode/client/effect'
 import { Info as ServiceInfo } from '@opencode/client/effect/service'
-import { VltraEvent, OpenCodeSignal } from '@/lib/data/vltra/events'
+import { VltraEvent, OpenCodeSignal } from '@/domain/VltraEvent'
 import type { ResolvedLocation, VltraMarker } from '@/lib/services/opencode/service'
 import type {
   FileChange,
@@ -30,7 +30,7 @@ import type {
   TokenCounts,
   Transcript,
   TranscriptEntry
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 
 // OpenCode (v2.0.20 schema) → Vltra domain types. Everything OpenCode-shaped stops here.
 

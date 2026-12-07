@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest'
 import { Effect, Fiber, Layer, Option } from 'effect'
 import { TestClock } from 'effect/testing'
-import { busySessions, latestSessionIn } from '@/lib/data/vltra/checkouts'
+import { busySessions, latestSessionIn } from '@/domain/Checkouts'
 import {
   buildLauncher,
   loadLauncher,
@@ -11,12 +11,12 @@ import {
   retireWorktree,
   suggestBranch
 } from '@/lib/data/vltra/launcher'
-import { fromSnapshot } from '@/lib/data/vltra/model'
-import type { OpenCodeSnapshot } from '@/lib/data/vltra/model'
+import { fromSnapshot } from '@/domain/VltraModel'
+import type { OpenCodeSnapshot } from '@/domain/VltraModel'
 import { buildRows } from '@/lib/data/vltra/snapshot'
 import { VltraStore, makeVltraStore } from '@/lib/data/vltra/store'
 import { baseTime, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
-import type { RepoCheckout } from '@/lib/data/vltra/types'
+import type { RepoCheckout } from '@/domain/Vltra'
 import { makeFakeDirectories } from '@/lib/services/directories/testing/fake-directories'
 import { makeFakeDocker } from '@/lib/services/docker/testing/fake-docker'
 import type { FakeDocker } from '@/lib/services/docker/testing/fake-docker'

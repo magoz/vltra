@@ -12,8 +12,8 @@ import {
   leaderLabel,
   resolveKeymap,
   shortcutLabel
-} from '@/lib/data/vltra/keymap'
-import type { ChordEvent, KeymapOverrides } from '@/lib/data/vltra/keymap'
+} from './Keymap.ts'
+import type { ChordEvent, KeymapOverrides } from './Keymap.ts'
 
 const chord = (code: string, key: string, mods: Partial<ChordEvent> = {}): ChordEvent => ({
   code,

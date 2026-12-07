@@ -8,8 +8,8 @@ import { VltraActionResult } from '@/app/vltra-action-result'
 import type { VltraActionValue } from '@/app/vltra-action-result'
 import { settled, useVltraActions } from '@/app/vltra-actions'
 import type { VltraActions } from '@/app/vltra-actions'
-import { PushSettings } from '@/lib/data/vltra/types'
-import type { PushDevice } from '@/lib/data/vltra/types'
+import { PushSettings } from '@/domain/Vltra'
+import type { PushDevice } from '@/domain/Vltra'
 import { BrowserSubscription } from '@/lib/services/push/service'
 
 // This browser's side of Vltra's notifications (DESIGN.md "Notifications"): the service worker

@@ -58,7 +58,7 @@ import type {
   HostServices,
   HostSummary,
   HostUsage
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 // The host panel (design "B · By session"): CPU and memory as one bar each split by kind, then

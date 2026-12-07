@@ -22,10 +22,10 @@ import { useKeys } from '@/app/use-keys'
 import { usePhoneLayout } from '@/app/use-phone-layout'
 import { PrBadge } from '@/app/worktree-badges'
 import { Button } from '@/components/ui/button'
-import { boardRow } from '@/lib/data/vltra/board'
-import type { BoardRow } from '@/lib/data/vltra/board'
-import { worktreeAt } from '@/lib/data/vltra/checkouts'
-import { canMarkDone, isWaiting } from '@/lib/data/vltra/state'
+import { boardRow } from '@/domain/Board'
+import type { BoardRow } from '@/domain/Board'
+import { worktreeAt } from '@/domain/Checkouts'
+import { canMarkDone, isWaiting } from '@/domain/SessionState'
 
 /**
  * Opening a session's panel marks its latest run viewed in OpenCode (its own unread dots). Vltra

@@ -1,11 +1,11 @@
-import { statsPeriodParams } from '@/lib/data/vltra/stats-period'
-import type { StatsPeriod } from '@/lib/data/vltra/stats-period'
+import { statsPeriodParams } from '@/domain/StatsPeriod'
+import type { StatsPeriod } from '@/domain/StatsPeriod'
 
 // The dashboard is one page, `/`: the tab in `?view=` (Agents, the default, so no param;
 // `projects`; `stats`; `settings`), the open session (`?session=<id>`, kept across tabs), the
 // project (`?project=<id>`: the filter of Agents and Stats, the project whose page Projects shows)
 // and Stats' range
-// (`?range=` or `?from=&to=`, `stats-period.ts`; Stats only). One route on purpose: Cache
+// (`?range=` or `?from=&to=`, `StatsPeriod.ts`; Stats only). One route on purpose: Cache
 // Components keeps up to three visited routes mounted in hidden `<Activity>` boundaries, so a
 // second route kept a hidden copy of the other page (with its own OpenCode chat) alive and
 // restored its stale state on return.

@@ -1,7 +1,7 @@
 import { Option, Schema } from 'effect'
-import { memoryStallLimit } from '@/lib/data/vltra/host-limits'
-import { HostRange } from '@/lib/data/vltra/types'
-import type { HostBucket, HostHistory, HostSpike } from '@/lib/data/vltra/types'
+import { memoryStallLimit } from './HostLimits.ts'
+import { HostRange } from './Vltra.ts'
+import type { HostBucket, HostHistory, HostSpike } from './Vltra.ts'
 
 // The sampler's history (DESIGN.md "Host"): the last hour as one compact point per sample, the
 // last 24 hours as one per minute, kept in memory (and in a file, so a restart keeps them), and

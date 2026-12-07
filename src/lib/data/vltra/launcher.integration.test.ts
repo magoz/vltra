@@ -14,7 +14,7 @@ import {
 } from '@/lib/data/vltra/launcher'
 import { Launches, LaunchesLive } from '@/lib/data/vltra/launches'
 import { VltraStore, VltraStoreLive } from '@/lib/data/vltra/store'
-import type { Launch } from '@/lib/data/vltra/types'
+import type { Launch } from '@/domain/Vltra'
 import { VltraWatcherLive } from '@/lib/data/vltra/watcher'
 import type { WatcherOptions } from '@/lib/data/vltra/watcher'
 import { DirectoriesLive } from '@/lib/services/directories/live-layer'

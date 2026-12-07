@@ -2,7 +2,7 @@
 
 import { Option, Schema } from 'effect'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import { LauncherList } from '@/lib/data/vltra/types'
+import { LauncherList } from '@/domain/Vltra'
 
 const decodeList = Schema.decodeUnknownOption(Schema.fromJsonString(LauncherList))
 

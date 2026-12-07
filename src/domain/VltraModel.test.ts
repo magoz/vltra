@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@effect/vitest'
 import { Schema } from 'effect'
-import { VltraEvent } from '@/lib/data/vltra/events'
+import { VltraEvent } from './VltraEvent.ts'
 import {
   applyEvent,
   applyEvents,
@@ -10,11 +10,11 @@ import {
   sessionDirectories,
   snapshotDirectories,
   uncheckedDirectories
-} from '@/lib/data/vltra/model'
-import type { VltraModel, TrackedSession } from '@/lib/data/vltra/model'
-import { ownState } from '@/lib/data/vltra/state'
+} from './VltraModel.ts'
+import type { VltraModel, TrackedSession } from './VltraModel.ts'
+import { ownState } from './SessionState.ts'
 import { baseTime, sessionRecord } from '@/lib/data/vltra/testing/fixtures'
-import type { VltraState, InterruptReason, Outcome, SessionRecord } from '@/lib/data/vltra/types'
+import type { VltraState, InterruptReason, Outcome, SessionRecord } from './Vltra.ts'
 import { emptySnapshot } from '@/lib/services/opencode/testing/fake-opencode'
 
 const id = 'ses_1'

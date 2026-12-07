@@ -25,9 +25,9 @@ import {
   SheetTitle,
   sheetRow
 } from '@/components/ui/sheet'
-import { localBranches } from '@/lib/data/vltra/projects-view'
-import type { ProjectSummary } from '@/lib/data/vltra/projects-view'
-import type { LeftoverBranch } from '@/lib/data/vltra/types'
+import { localBranches } from '@/domain/ProjectsView'
+import type { ProjectSummary } from '@/domain/ProjectsView'
+import type { LeftoverBranch } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 // Branches only on this machine (DESIGN.md "Launcher and worktrees" → Branches): leftover local

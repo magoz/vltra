@@ -1,14 +1,9 @@
-import { sessionProjects } from '@/lib/data/vltra/board'
-import type { BoardRow, LiveVltra, SessionProject } from '@/lib/data/vltra/board'
-import { busySessions, isWithin } from '@/lib/data/vltra/checkouts'
-import { fuzzyScore, worktreeName } from '@/lib/data/vltra/palette'
-import { isSnoozed, isStuck } from '@/lib/data/vltra/state'
-import type {
-  LauncherEntry,
-  LauncherList,
-  LauncherWorktree,
-  LeftoverBranch
-} from '@/lib/data/vltra/types'
+import { sessionProjects } from './Board.ts'
+import type { BoardRow, LiveVltra, SessionProject } from './Board.ts'
+import { busySessions, isWithin } from './Checkouts.ts'
+import { fuzzyScore, worktreeName } from './Palette.ts'
+import { isSnoozed, isStuck } from './SessionState.ts'
+import type { LauncherEntry, LauncherList, LauncherWorktree, LeftoverBranch } from './Vltra.ts'
 
 // The Projects tab (DESIGN.md "Clients" → Web): a list of projects and the selected one's page.
 // A project is OpenCode's (its sessions, `sessionProjects`) joined with the launcher's repository

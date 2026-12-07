@@ -19,7 +19,7 @@ import {
 } from '@/app/testing/host-fixtures'
 import { phoneFetch } from '@/app/testing/phone'
 import { now, vltraLive } from '@/app/testing/vltra-scenario'
-import type { HostSummary, HostUsage } from '@/lib/data/vltra/types'
+import type { HostSummary, HostUsage } from '@/domain/Vltra'
 
 afterEach(() => {
   cleanup()

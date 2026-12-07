@@ -8,9 +8,9 @@ import { ResnoozeButton, UnsnoozeButton } from '@/app/snooze-dialog'
 import { wakeText } from '@/app/snooze-time'
 import { sessionTitle } from '@/app/vltra-format'
 import { useVltra } from '@/app/vltra-context'
-import { agentsSections } from '@/lib/data/vltra/board'
-import type { AgentsList, AgentsSection, BoardRow } from '@/lib/data/vltra/board'
-import { isStuck } from '@/lib/data/vltra/state'
+import { agentsSections } from '@/domain/Board'
+import type { AgentsList, AgentsSection, BoardRow } from '@/domain/Board'
+import { isStuck } from '@/domain/SessionState'
 import { cn } from '@/lib/utils'
 
 export const sectionNames: Readonly<Record<AgentsSection, string>> = {

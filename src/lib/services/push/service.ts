@@ -1,6 +1,6 @@
 import { Context, Schema } from 'effect'
 import type { Effect } from 'effect'
-import type { PushDevice } from '@/lib/data/vltra/types'
+import type { PushDevice } from '@/domain/Vltra'
 
 /** A browser's push subscription, as `PushSubscription.toJSON()` gives it (the parts sent with). */
 const Key = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(200))

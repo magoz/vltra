@@ -1,4 +1,4 @@
-import type { UsagePool, UsageReading, UsageWindow } from '@/lib/data/vltra/types'
+import type { UsagePool, UsageReading, UsageWindow } from '@/domain/Vltra'
 
 // The subscription quotas as the desktop's usage line and the phone's meters and sheet show them.
 // Pure; the reading comes from `GET /api/vltra/usage` (`use-usage.ts`).

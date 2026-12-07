@@ -1,5 +1,5 @@
-import { rangeBuckets } from '@/lib/data/vltra/host-history'
-import type { HostHistory, HostRange, HostSummary, HostUsage } from '@/lib/data/vltra/types'
+import { rangeBuckets } from '@/domain/HostHistory'
+import type { HostHistory, HostRange, HostSummary, HostUsage } from '@/domain/Vltra'
 
 // The host's load as `GET /api/vltra/host` and `/host/usage` answer it in component tests.
 

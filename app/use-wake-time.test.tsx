@@ -5,8 +5,8 @@ import { fakeActions } from '@/app/testing/dashboard-fixtures'
 import { SettingsProvider } from '@/app/use-settings'
 import { useWakeTime } from '@/app/use-wake-time'
 import { VltraActionsProvider } from '@/app/vltra-actions'
-import { defaultSettings } from '@/lib/data/vltra/types'
-import type { VltraSettings } from '@/lib/data/vltra/types'
+import { defaultSettings } from '@/domain/Vltra'
+import type { VltraSettings } from '@/domain/Vltra'
 
 function Probe() {
   const [time, save] = useWakeTime()

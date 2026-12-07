@@ -14,11 +14,11 @@ import {
   sessionsById
 } from '@/lib/data/vltra/host-usage'
 import type { ScopeSample } from '@/lib/data/vltra/host-usage'
-import { fromSnapshot } from '@/lib/data/vltra/model'
-import type { OpenCodeSnapshot } from '@/lib/data/vltra/model'
+import { fromSnapshot } from '@/domain/VltraModel'
+import type { OpenCodeSnapshot } from '@/domain/VltraModel'
 import { buildRows } from '@/lib/data/vltra/snapshot'
 import { baseTime, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
-import type { HostCommand, RepoCheckout } from '@/lib/data/vltra/types'
+import type { HostCommand, RepoCheckout } from '@/domain/Vltra'
 import { scopeReading } from '@/lib/services/host/testing/fake-host'
 import { emptySnapshot } from '@/lib/services/opencode/testing/fake-opencode'
 

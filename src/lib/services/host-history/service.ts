@@ -1,6 +1,6 @@
 import { Context, Schema } from 'effect'
 import type { Effect } from 'effect'
-import type { HistorySeries } from '@/lib/data/vltra/host-history'
+import type { HistorySeries } from '@/domain/HostHistory'
 
 /** The host history file could not be written (the history stays in memory meanwhile). */
 export class HostHistoryStoreError extends Schema.TaggedError<HostHistoryStoreError>()(

@@ -2,7 +2,7 @@ import { fireEvent } from '@testing-library/react'
 import { vi } from 'vitest'
 import { launcherList, now } from '@/app/testing/vltra-scenario'
 import { phoneQuery } from '@/app/use-phone-layout'
-import { hostRangeParam } from '@/lib/data/vltra/host-history'
+import { hostRangeParam } from '@/domain/HostHistory'
 import type {
   HostHistory,
   HostRange,
@@ -10,7 +10,7 @@ import type {
   HostUsage,
   LauncherList,
   UsageSummary
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 
 // The phone for component tests: jsdom applies no media queries, so `usePhoneLayout` reads a
 // stubbed `matchMedia`, and the phone's reads (usage, run summaries) a stubbed `fetch`.

@@ -8,7 +8,7 @@ import {
   nameToBranch,
   parseSuggestion,
   suggestionPrompt
-} from '@/lib/data/vltra/branch'
+} from './Branch.ts'
 
 describe('branchToName', () => {
   it('encodes `/` as `--` and round-trips', () => {

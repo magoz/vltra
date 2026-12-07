@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { Option, Schema } from 'effect'
-import type { PullRequest, WorktreeOwner } from '@/lib/data/vltra/types'
+import type { PullRequest, WorktreeOwner } from '@/domain/Vltra'
 
 // Pure readers for what git, gh and the dotfiles plugin write. Everything shaped by them stops
 // here.

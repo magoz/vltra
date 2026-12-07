@@ -1,8 +1,8 @@
 import { describe, expect, it } from '@effect/vitest'
-import { VltraEvent } from '@/lib/data/vltra/events'
-import { applyEvent, fromSnapshot } from '@/lib/data/vltra/model'
-import type { OpenCodeSnapshot, VltraModel } from '@/lib/data/vltra/model'
-import { buildAgentsList, fromSnapshot as liveFromSnapshot } from '@/lib/data/vltra/board'
+import { VltraEvent } from '@/domain/VltraEvent'
+import { applyEvent, fromSnapshot } from '@/domain/VltraModel'
+import type { OpenCodeSnapshot, VltraModel } from '@/domain/VltraModel'
+import { buildAgentsList, fromSnapshot as liveFromSnapshot } from '@/domain/Board'
 import { buildRows, buildSnapshot } from '@/lib/data/vltra/snapshot'
 import {
   canMarkDone,
@@ -13,7 +13,7 @@ import {
   quietAfter,
   servicesOf,
   waitingOn
-} from '@/lib/data/vltra/state'
+} from '@/domain/SessionState'
 import {
   baseTime,
   runningShell,
@@ -21,7 +21,7 @@ import {
   sessionRecord,
   webUrl
 } from '@/lib/data/vltra/testing/fixtures'
-import type { RunningShell, RunningWatch, VltraRow } from '@/lib/data/vltra/types'
+import type { RunningShell, RunningWatch, VltraRow } from '@/domain/Vltra'
 import { emptySnapshot } from '@/lib/services/opencode/testing/fake-opencode'
 
 // A run that ends while something will wake its agent (a background script, an `until` watch)

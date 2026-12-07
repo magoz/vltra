@@ -23,10 +23,10 @@ import { useLauncherList } from '@/app/use-launcher-list'
 import { useOpenFromNotification, usePushRefresh } from '@/app/use-push'
 import { HostContext, useHost } from '@/app/use-host'
 import { UsageContext, useUsage } from '@/app/use-usage'
-import { needsYouList, withOverrides } from '@/lib/data/vltra/board'
-import type { LiveVltra } from '@/lib/data/vltra/board'
-import { countRows } from '@/lib/data/vltra/state'
-import type { Launch } from '@/lib/data/vltra/types'
+import { needsYouList, withOverrides } from '@/domain/Board'
+import type { LiveVltra } from '@/domain/Board'
+import { countRows } from '@/domain/SessionState'
+import type { Launch } from '@/domain/Vltra'
 
 /** A launch started from this page, opened once ready unless the user moved on meanwhile. */
 type AwaitedLaunch = {

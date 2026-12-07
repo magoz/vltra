@@ -1,5 +1,5 @@
 import { Clock, Effect, Option } from 'effect'
-import { hostHistory } from '@/lib/data/vltra/host-history'
+import { hostHistory } from '@/domain/HostHistory'
 import { HostSampler } from '@/lib/data/vltra/host-sampler'
 import { hostUsage } from '@/lib/data/vltra/host-usage'
 import { snapshotRows } from '@/lib/data/vltra/snapshot'
@@ -10,7 +10,7 @@ import type {
   HostRange,
   HostSummary,
   HostUsage
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 import { Host } from '@/lib/services/host/service'
 import type { CgroupReading, HostReading, Pressure } from '@/lib/services/host/service'
 

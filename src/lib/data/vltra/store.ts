@@ -11,10 +11,10 @@ import {
 } from 'effect'
 import type { Scope } from 'effect'
 import { diffSnapshots, initialChange } from '@/lib/data/vltra/change'
-import { emptyModel } from '@/lib/data/vltra/model'
-import type { VltraModel } from '@/lib/data/vltra/model'
+import { emptyModel } from '@/domain/VltraModel'
+import type { VltraModel } from '@/domain/VltraModel'
 import { buildSnapshot } from '@/lib/data/vltra/snapshot'
-import type { VltraChange, VltraConnection, VltraSnapshot, Launch } from '@/lib/data/vltra/types'
+import type { VltraChange, VltraConnection, VltraSnapshot, Launch } from '@/domain/Vltra'
 
 /**
  * The watcher's current view: connection status, model, the launcher's launches, and their

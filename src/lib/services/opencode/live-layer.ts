@@ -23,14 +23,14 @@ import {
   Stream
 } from 'effect'
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http'
-import type { OpenCodeSnapshot } from '@/lib/data/vltra/model'
+import type { OpenCodeSnapshot } from '@/domain/VltraModel'
 import type {
   PendingForm,
   PendingPermission,
   RunningShell,
   RunningWatch,
   SessionRecord
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 import {
   branchModel,
   endpointOverride,

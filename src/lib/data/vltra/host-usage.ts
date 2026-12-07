@@ -1,4 +1,4 @@
-import { isWithin } from '@/lib/data/vltra/checkouts'
+import { isWithin } from '@/domain/Checkouts'
 import { testDatabaseLabels } from '@/lib/data/vltra/test-databases'
 import type {
   HostCommand,
@@ -11,7 +11,7 @@ import type {
   RepoCheckout,
   VltraChildRow,
   VltraRow
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 import { isBrowser } from '@/lib/services/host/proc'
 import type { ScopeReading, ScopeRole } from '@/lib/services/host/service'
 

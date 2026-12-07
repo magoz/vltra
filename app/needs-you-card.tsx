@@ -12,9 +12,9 @@ import { useSwipe } from '@/app/use-swipe'
 import { sessionTitle } from '@/app/vltra-format'
 import { useVltra } from '@/app/vltra-context'
 import { Button } from '@/components/ui/button'
-import type { BoardRow } from '@/lib/data/vltra/board'
-import { shortcutLabel } from '@/lib/data/vltra/keymap'
-import { canMarkDone, isWaiting } from '@/lib/data/vltra/state'
+import type { BoardRow } from '@/domain/Board'
+import { shortcutLabel } from '@/domain/Keymap'
+import { canMarkDone, isWaiting } from '@/domain/SessionState'
 import { cn } from '@/lib/utils'
 
 /** The card's two actions: 38px tall, half the card each (one alone takes it all). */

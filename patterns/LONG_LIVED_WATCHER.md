@@ -71,7 +71,7 @@ once per process, across reconnects:
 `counts.stuck` (working rows retrying or quiet for `quietAfter`, 10 minutes) changes with time
 alone. `VltraWatcherLive` therefore re-projects the snapshot every `recount` (1 minute), and
 `diffSnapshots` publishes a `vltra.changed` when only counts changed. Clients that render "quiet
-Nm" recompute it from `activityAt` with the exported helpers in `state.ts`.
+Nm" recompute it from `activityAt` with the exported helpers in `src/domain/SessionState.ts`.
 
 ## SSE fan-out
 

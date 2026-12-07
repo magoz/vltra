@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isHelpKey, isLauncherKey, isLeaderKey } from '@/app/command-keys'
-import { defaultKeymap, resolveKeymap } from '@/lib/data/vltra/keymap'
+import { defaultKeymap, resolveKeymap } from '@/domain/Keymap'
 
 const chord = (
   code: string,

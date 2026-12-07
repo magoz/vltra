@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest'
-import { VltraEvent } from '@/lib/data/vltra/events'
-import { applyEvent, emptyModel, fromSnapshot } from '@/lib/data/vltra/model'
-import type { VltraModel } from '@/lib/data/vltra/model'
+import { VltraEvent } from '@/domain/VltraEvent'
+import { applyEvent, emptyModel, fromSnapshot } from '@/domain/VltraModel'
+import type { VltraModel } from '@/domain/VltraModel'
 import {
   Attention,
   attentionBetween,
@@ -13,7 +13,7 @@ import {
 import type { Notice } from '@/lib/data/vltra/notify'
 import { buildSnapshot } from '@/lib/data/vltra/snapshot'
 import { baseTime, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
-import type { VltraConnection, VltraSnapshot, SessionRecord } from '@/lib/data/vltra/types'
+import type { VltraConnection, VltraSnapshot, SessionRecord } from '@/domain/Vltra'
 import { emptySnapshot } from '@/lib/services/opencode/testing/fake-opencode'
 
 const connection: VltraConnection = { status: 'connected', since: baseTime, failures: 0 }

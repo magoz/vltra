@@ -18,7 +18,7 @@ import type {
   UsagePool,
   UsageSummary,
   UsageWindow
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 type LinkStatus = {

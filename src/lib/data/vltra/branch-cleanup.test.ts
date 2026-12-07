@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest'
 import { Effect, Option } from 'effect'
 import { deleteBranches, deletionRefusal, onlyHereText } from '@/lib/data/vltra/branch-cleanup'
-import type { LeftoverBranch } from '@/lib/data/vltra/types'
+import type { LeftoverBranch } from '@/domain/Vltra'
 import type { RepoBranches } from '@/lib/services/repos/service'
 import { makeFakeRepos } from '@/lib/services/repos/testing/fake-repos'
 

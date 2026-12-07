@@ -15,9 +15,9 @@ import {
   resetShortcut,
   shortcutLabel,
   shortcutLabels
-} from '@/lib/data/vltra/keymap'
-import { Rebind } from '@/lib/data/vltra/keymap'
-import type { ShortcutAction } from '@/lib/data/vltra/keymap'
+} from '@/domain/Keymap'
+import { Rebind } from '@/domain/Keymap'
+import type { ShortcutAction } from '@/domain/Keymap'
 import { cn } from '@/lib/utils'
 
 /** Keys that only modify; recording waits for the key they come with. */

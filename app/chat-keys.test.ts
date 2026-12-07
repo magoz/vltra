@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { forwardChatKeys } from '@/app/chat-keys'
 import { awaitNextKey, clearAwaitedKey } from '@/app/leader-keys'
-import { defaultKeymap } from '@/lib/data/vltra/keymap'
+import { defaultKeymap } from '@/domain/Keymap'
 
 /** A same-origin chat frame, and the keys that reached Vltra's document and the chat's own. */
 const setup = () => {

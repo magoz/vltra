@@ -1,8 +1,8 @@
 import { describe, expect, it } from '@effect/vitest'
 import { DateTime, Deferred, Effect, Fiber, Layer, Option, Schema } from 'effect'
 import * as TestClock from 'effect/testing/TestClock'
-import { fromSnapshot } from '@/lib/data/vltra/model'
-import type { OpenCodeSnapshot } from '@/lib/data/vltra/model'
+import { fromSnapshot } from '@/domain/VltraModel'
+import type { OpenCodeSnapshot } from '@/domain/VltraModel'
 import {
   noActivity,
   periodWindow,
@@ -17,11 +17,11 @@ import {
   statsUnit
 } from '@/lib/data/vltra/stats'
 import { buildSnapshot } from '@/lib/data/vltra/snapshot'
-import { StatsPeriod } from '@/lib/data/vltra/stats-period'
+import { StatsPeriod } from '@/domain/StatsPeriod'
 import { makeVltraStore, VltraStore } from '@/lib/data/vltra/store'
 import { sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
-import { HoursRead, HoursTooLong } from '@/lib/data/vltra/types'
-import type { SessionStats } from '@/lib/data/vltra/types'
+import { HoursRead, HoursTooLong } from '@/domain/Vltra'
+import type { SessionStats } from '@/domain/Vltra'
 import { emptySnapshot, makeFakeOpenCode } from '@/lib/services/opencode/testing/fake-opencode'
 import type { FakeCall, FakeOpenCode } from '@/lib/services/opencode/testing/fake-opencode'
 import { OpenCodeRejectedError } from '@/lib/services/opencode/errors'

@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@effect/vitest'
-import { fromSnapshot } from '@/lib/data/vltra/model'
-import type { VltraModel, TrackedSession } from '@/lib/data/vltra/model'
+import { fromSnapshot } from './VltraModel.ts'
+import type { VltraModel, TrackedSession } from './VltraModel.ts'
 import { buildRows } from '@/lib/data/vltra/snapshot'
 import {
   activeAt,
@@ -13,10 +13,10 @@ import {
   ownState,
   quietAfter,
   rollUpState
-} from '@/lib/data/vltra/state'
+} from './SessionState.ts'
 import { baseTime, sessionRecord, trackedSession, webUrl } from '@/lib/data/vltra/testing/fixtures'
-import { vltraStatePriority } from '@/lib/data/vltra/types'
-import type { VltraRow, VltraState, Outcome, SessionRecord } from '@/lib/data/vltra/types'
+import { vltraStatePriority } from './Vltra.ts'
+import type { VltraRow, VltraState, Outcome, SessionRecord } from './Vltra.ts'
 import { emptySnapshot } from '@/lib/services/opencode/testing/fake-opencode'
 
 /** Where Vltra's markers stand relative to the latest run (`idle = baseTime + 10`). */

@@ -11,7 +11,7 @@ import {
   OpenCheckoutInput
 } from '@/lib/data/vltra/launcher'
 import { Launches } from '@/lib/data/vltra/launches'
-import { EmptyRequest } from '@/lib/data/vltra/types'
+import { EmptyRequest } from '@/domain/Vltra'
 import type {
   ApiFailure,
   HandledResult,
@@ -19,7 +19,7 @@ import type {
   LaunchStarted,
   OpenedCheckout,
   ReopenResult
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 
 // The terminal plugin's mutations (DESIGN.md "Vltra API"): the web's server actions as JSON
 // routes, with the same Effects, input Schemas, same-origin check and messages. Each takes the

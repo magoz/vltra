@@ -43,9 +43,9 @@ import {
   useStatsProjects
 } from '@/app/use-stats'
 import type { StatsState } from '@/app/use-stats'
-import type { LiveVltra } from '@/lib/data/vltra/board'
-import { calendarDayParts, StatsPeriod, statsPresets } from '@/lib/data/vltra/stats-period'
-import type { StatsPreset } from '@/lib/data/vltra/stats-period'
+import type { LiveVltra } from '@/domain/Board'
+import { calendarDayParts, StatsPeriod, statsPresets } from '@/domain/StatsPeriod'
+import type { StatsPreset } from '@/domain/StatsPeriod'
 import {
   cacheHitRatio,
   changePercent,
@@ -79,10 +79,10 @@ import {
   tokensByModel,
   toolCalls,
   toolFailureRate
-} from '@/lib/data/vltra/stats-view'
-import type { HourGrid, SeriesChart } from '@/lib/data/vltra/stats-view'
-import { HoursRead } from '@/lib/data/vltra/types'
-import type { MergedPulls, PromptsByProject, StatsHours, StatsReport } from '@/lib/data/vltra/types'
+} from '@/domain/StatsView'
+import type { HourGrid, SeriesChart } from '@/domain/StatsView'
+import { HoursRead } from '@/domain/Vltra'
+import type { MergedPulls, PromptsByProject, StatsHours, StatsReport } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 const presetLabels: Readonly<Record<StatsPreset, string>> = {

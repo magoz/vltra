@@ -6,8 +6,8 @@ import {
   servicesOf,
   waitingOn,
   watchDueAt
-} from '@/lib/data/vltra/state'
-import type { VltraRow, SessionActivity, SessionWait } from '@/lib/data/vltra/types'
+} from '@/domain/SessionState'
+import type { VltraRow, SessionActivity, SessionWait } from '@/domain/Vltra'
 
 // Display formatting for the dashboard. Pure; times are epoch milliseconds.
 

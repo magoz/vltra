@@ -1,12 +1,12 @@
 import { describe, expect, it } from '@effect/vitest'
 import { diffSnapshots, initialChange } from '@/lib/data/vltra/change'
-import { VltraEvent } from '@/lib/data/vltra/events'
-import { applyEvent, fromSnapshot } from '@/lib/data/vltra/model'
-import type { VltraModel } from '@/lib/data/vltra/model'
+import { VltraEvent } from '@/domain/VltraEvent'
+import { applyEvent, fromSnapshot } from '@/domain/VltraModel'
+import type { VltraModel } from '@/domain/VltraModel'
 import { buildSnapshot } from '@/lib/data/vltra/snapshot'
-import { quietAfter } from '@/lib/data/vltra/state'
+import { quietAfter } from '@/domain/SessionState'
 import { baseTime, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
-import type { VltraConnection } from '@/lib/data/vltra/types'
+import type { VltraConnection } from '@/domain/Vltra'
 import { emptySnapshot } from '@/lib/services/opencode/testing/fake-opencode'
 
 const connected: VltraConnection = { status: 'connected', since: baseTime, failures: 0 }

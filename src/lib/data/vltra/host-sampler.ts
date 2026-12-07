@@ -5,12 +5,12 @@ import {
   rollMinutes,
   rounded,
   topCommands
-} from '@/lib/data/vltra/host-history'
-import type { HistoryPoint, HistorySeries } from '@/lib/data/vltra/host-history'
+} from '@/domain/HostHistory'
+import type { HistoryPoint, HistorySeries } from '@/domain/HostHistory'
 import { dockerId, sampledLabels, scopeLabel } from '@/lib/data/vltra/host-usage'
 import type { HostSampleInput, ScopeSample } from '@/lib/data/vltra/host-usage'
 import { VltraStore } from '@/lib/data/vltra/store'
-import type { RepoCheckout } from '@/lib/data/vltra/types'
+import type { RepoCheckout } from '@/domain/Vltra'
 import { Docker } from '@/lib/services/docker/service'
 import { HostHistoryFile } from '@/lib/services/host-history/service'
 import { Host } from '@/lib/services/host/service'

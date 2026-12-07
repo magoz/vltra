@@ -4,7 +4,7 @@ import type { NextRequest } from 'next/server'
 import { runStatsResponse } from '@/app/api/vltra/stats/run-stats-response'
 import { statsResponse } from '@/server/vltra-api/stats'
 import { Stats } from '@/lib/data/vltra/stats'
-import { StatsHours } from '@/lib/data/vltra/types'
+import { StatsHours } from '@/domain/Vltra'
 
 /**
  * Prompts per hour for the Stats tab's time-of-day charts (same query as `/api/vltra/stats`), or

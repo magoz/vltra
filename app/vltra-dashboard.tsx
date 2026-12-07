@@ -27,7 +27,7 @@ import { useSelectedSession } from '@/app/use-selected-session'
 import { PhoneLayoutProvider } from '@/app/use-phone-layout'
 import { SettingsProvider } from '@/app/use-settings'
 import { Toaster } from '@/components/ui/sonner'
-import type { VltraSettings, VltraSnapshot } from '@/lib/data/vltra/types'
+import type { VltraSettings, VltraSnapshot } from '@/domain/Vltra'
 
 const serverActions: VltraActions = {
   markHandled: markHandledAction,

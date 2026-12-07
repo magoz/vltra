@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { Effect, Layer, Predicate, Schema } from 'effect'
-import { emptySeries, HistoryPoint } from '@/lib/data/vltra/host-history'
-import type { HistorySeries, MinutePoint } from '@/lib/data/vltra/host-history'
+import { emptySeries, HistoryPoint } from '@/domain/HostHistory'
+import type { HistorySeries, MinutePoint } from '@/domain/HostHistory'
 import { HostHistoryFile, HostHistoryStoreError } from '@/lib/services/host-history/service'
 import { stateFilePath, writeStateFileSync } from '@/lib/services/state-files'
 

@@ -14,9 +14,9 @@ import { sessionHref, useVltra } from '@/app/vltra-context'
 import { ReopenButton } from '@/app/handled-button'
 import { wakeText } from '@/app/snooze-time'
 import { StateMarker } from '@/app/state-marker'
-import type { BoardRow } from '@/lib/data/vltra/board'
-import { isSnoozed, isWaiting } from '@/lib/data/vltra/state'
-import type { VltraRow } from '@/lib/data/vltra/types'
+import type { BoardRow } from '@/domain/Board'
+import { isSnoozed, isWaiting } from '@/domain/SessionState'
+import type { VltraRow } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 // The pieces both pages build sessions from: the link that opens the session, the age, the fact

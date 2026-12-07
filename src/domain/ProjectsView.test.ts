@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest'
-import { fromSnapshot, otherProjectID } from '@/lib/data/vltra/board'
-import type { BoardRow, LiveVltra } from '@/lib/data/vltra/board'
-import { fromSnapshot as modelFromSnapshot } from '@/lib/data/vltra/model'
+import { fromSnapshot, otherProjectID } from './Board.ts'
+import type { BoardRow, LiveVltra } from './Board.ts'
+import { fromSnapshot as modelFromSnapshot } from './VltraModel.ts'
 import {
   buildProjectList,
   cleanupCandidates,
@@ -21,8 +21,8 @@ import {
   projectMeta,
   quietWindow,
   stageLines
-} from '@/lib/data/vltra/projects-view'
-import type { ProjectList, ProjectSummary } from '@/lib/data/vltra/projects-view'
+} from './ProjectsView.ts'
+import type { ProjectList, ProjectSummary } from './ProjectsView.ts'
 import { buildSnapshot } from '@/lib/data/vltra/snapshot'
 import { baseTime, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
 import type {
@@ -32,7 +32,7 @@ import type {
   PullRequest,
   SessionRecord,
   SessionTally
-} from '@/lib/data/vltra/types'
+} from './Vltra.ts'
 import { emptySnapshot } from '@/lib/services/opencode/testing/fake-opencode'
 
 const hour = 60 * 60 * 1000

@@ -1,4 +1,4 @@
-import { canMarkDone, countRows, isSnoozed, isStuck } from '@/lib/data/vltra/state'
+import { canMarkDone, countRows, isSnoozed, isStuck } from './SessionState.ts'
 import type {
   VltraChange,
   VltraConnection,
@@ -8,12 +8,12 @@ import type {
   VltraState,
   Launch,
   WorktreeKind
-} from '@/lib/data/vltra/types'
+} from './Vltra.ts'
 
 // The dashboard's client-side view of the vltra: a flat row map kept live from `vltra.changed`
 // events, and what the pages derive from it (DESIGN.md "Clients"): the Agents tab (the needs-me
 // list, then its Working, Snoozed and Done sections) and the projects with sessions (Projects
-// builds its list and pages on them in `projects-view.ts`). Pure, so it runs (and is tested)
+// builds its list and pages on them in `ProjectsView.ts`). Pure, so it runs (and is tested)
 // anywhere.
 
 export type ProjectInfo = { readonly name: string; readonly directory: string }

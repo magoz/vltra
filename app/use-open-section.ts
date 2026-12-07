@@ -1,8 +1,8 @@
 'use client'
 
 import { useCallback, useSyncExternalStore } from 'react'
-import { agentsSections } from '@/lib/data/vltra/board'
-import type { AgentsSection } from '@/lib/data/vltra/board'
+import { agentsSections } from '@/domain/Board'
+import type { AgentsSection } from '@/domain/Board'
 
 // Which of the Agents tab's docked sections is open (at most one), kept in this browser.
 

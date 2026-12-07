@@ -19,9 +19,9 @@ import {
   AlertDialogTrigger
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { busySessions, isWithin } from '@/lib/data/vltra/checkouts'
-import { worktreeName } from '@/lib/data/vltra/palette'
-import type { LauncherWorktree, RetiredWorktree, TestDatabases } from '@/lib/data/vltra/types'
+import { busySessions, isWithin } from '@/domain/Checkouts'
+import { worktreeName } from '@/domain/Palette'
+import type { LauncherWorktree, RetiredWorktree, TestDatabases } from '@/domain/Vltra'
 
 /** Why Retire is disabled: sessions there still work or wait on me. */
 export const busyReason = (count: number) =>

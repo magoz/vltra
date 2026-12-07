@@ -1,6 +1,6 @@
 import { Console, Effect, Option } from 'effect'
 import { withConnection } from '@/lib/data/vltra/actions'
-import type { SessionRecord } from '@/lib/data/vltra/types'
+import type { SessionRecord } from '@/domain/Vltra'
 
 // The one-off rollout of the attention model (DESIGN.md "Session state", Rollout): every root
 // session whose latest run was already viewed in OpenCode (`viewed >= idle`) and has no handled

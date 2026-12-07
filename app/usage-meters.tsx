@@ -24,7 +24,7 @@ import {
   SheetHeader,
   SheetTitle
 } from '@/components/ui/sheet'
-import type { HostSummary, UsagePool, UsageWindow } from '@/lib/data/vltra/types'
+import type { HostSummary, UsagePool, UsageWindow } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 /** When the pool's first window resets, `2d`; nothing once past or unknown. */

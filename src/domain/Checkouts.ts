@@ -1,9 +1,4 @@
-import type {
-  VltraChildRow,
-  VltraRow,
-  LauncherList,
-  LauncherWorktree
-} from '@/lib/data/vltra/types'
+import type { VltraChildRow, VltraRow, LauncherList, LauncherWorktree } from './Vltra.ts'
 
 // Which sessions belong to a checkout (a repository's primary or a worktree), for the launcher
 // and the Projects page. Pure and free of Node APIs, so the browser uses it too.

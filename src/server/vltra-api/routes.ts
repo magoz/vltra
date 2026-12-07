@@ -24,7 +24,7 @@ import {
 import { statsResponse } from '@/server/vltra-api/stats'
 import { GitHubStats } from '@/lib/data/vltra/github-stats'
 import { Stats } from '@/lib/data/vltra/stats'
-import { MergedPulls, PromptsByProject, StatsHours, StatsReport } from '@/lib/data/vltra/types'
+import { MergedPulls, PromptsByProject, StatsHours, StatsReport } from '@/domain/Vltra'
 
 /** A Vltra API route's program: the web request and its path's `:id`, answered with a `Response`. */
 type Program = (request: Request, id: string) => Effect.Effect<Response, never, VltraServices>

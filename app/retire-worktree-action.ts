@@ -5,7 +5,7 @@ import { headers } from 'next/headers'
 import { VltraActionValue, toActionResult } from '@/app/vltra-action-result'
 import { requireSameOrigin } from '@/server/http/same-origin'
 import { retireWorktree, RetireWorktreeInput } from '@/lib/data/vltra/launcher'
-import type { RetiredWorktree } from '@/lib/data/vltra/types'
+import type { RetiredWorktree } from '@/domain/Vltra'
 import { runVltra } from '@/lib/runtime/vltra-runtime'
 
 /**

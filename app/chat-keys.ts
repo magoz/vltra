@@ -7,8 +7,8 @@ import { isHelpKey, isLauncherKey, isLeaderKey } from '@/app/command-keys'
 import { isInstalledApp, isMac } from '@/app/installed-app'
 import { awaitedKey } from '@/app/leader-keys'
 import { useKeymap } from '@/app/use-settings'
-import { isAppChord } from '@/lib/data/vltra/keymap'
-import type { Keymap } from '@/lib/data/vltra/keymap'
+import { isAppChord } from '@/domain/Keymap'
+import type { Keymap } from '@/domain/Keymap'
 
 /** Typing in a field of the chat (OpenCode's composer, a search box). */
 const typingSelector = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])'

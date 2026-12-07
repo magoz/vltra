@@ -1,9 +1,9 @@
 import type { Session } from '@opencode/client/effect'
 import { Clock, Deferred, Effect, Layer, Option, Queue, Ref, Stream } from 'effect'
 import type { Cause } from 'effect'
-import { VltraEvent, OpenCodeSignal } from '@/lib/data/vltra/events'
+import { VltraEvent, OpenCodeSignal } from '@/domain/VltraEvent'
 import { noActivity } from '@/lib/data/vltra/stats'
-import type { OpenCodeSnapshot } from '@/lib/data/vltra/model'
+import type { OpenCodeSnapshot } from '@/domain/VltraModel'
 import type {
   FileChange,
   InterruptReason,
@@ -12,7 +12,7 @@ import type {
   SessionStats,
   Snooze,
   Transcript
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 import {
   OpenCodeRequestError,
   OpenCodeUnavailableError,

@@ -1,9 +1,9 @@
-import { actionForChord } from '@/lib/data/vltra/keymap'
-import type { Keymap } from '@/lib/data/vltra/keymap'
+import { actionForChord } from '@/domain/Keymap'
+import type { Keymap } from '@/domain/Keymap'
 
 // Vltra's `⌘` chords (or `Ctrl`), which work while you type, in the OpenCode chat too: the leader
 // (`⌘G`: the next key is Vltra's, `leader-keys.ts`), the launcher (`⌘K`) and the shortcuts (`⌘/`),
-// each the user's (`keymap.ts`). Every other action is the leader then a key. `⌘1`–`⌘9` /
+// each the user's (`Keymap.ts`). Every other action is the leader then a key. `⌘1`–`⌘9` /
 // `Ctrl+1`–`Ctrl+9` stay the browser's (its tabs), as web apps leave them.
 
 /** A key pressed in a dialog (the launcher, a confirmation), which owns the keyboard. */

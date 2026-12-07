@@ -17,15 +17,15 @@ import {
   paletteItems,
   placeTarget,
   worktreeName
-} from '@/lib/data/vltra/palette'
-import type { PaletteItem } from '@/lib/data/vltra/palette'
+} from '@/domain/Palette'
+import type { PaletteItem } from '@/domain/Palette'
 import type {
   LauncherEntry,
   LauncherList,
   LauncherRepo,
   LauncherWorktree,
   SessionTally
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 // The launcher on the phone (DESIGN.md "Launcher and worktrees"), a screen of its own instead of

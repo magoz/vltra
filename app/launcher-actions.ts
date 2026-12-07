@@ -5,10 +5,10 @@ import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { settled, useVltraActions } from '@/app/vltra-actions'
 import { useVltra } from '@/app/vltra-context'
-import { branchToName, fallbackBranch } from '@/lib/data/vltra/branch'
-import { placeDirectory, placeName } from '@/lib/data/vltra/palette'
-import type { PaletteItem } from '@/lib/data/vltra/palette'
-import type { BranchSuggestion, LauncherRepo } from '@/lib/data/vltra/types'
+import { branchToName, fallbackBranch } from '@/domain/Branch'
+import { placeDirectory, placeName } from '@/domain/Palette'
+import type { PaletteItem } from '@/domain/Palette'
+import type { BranchSuggestion, LauncherRepo } from '@/domain/Vltra'
 
 // What the launcher's two steps do, shared by the desktop palette and the phone's screen: a new
 // session in a checkout, and the new-worktree form (task, suggested branch, Create).

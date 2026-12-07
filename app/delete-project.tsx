@@ -16,8 +16,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
-import { busyStates } from '@/lib/data/vltra/checkouts'
-import type { ProjectSummary } from '@/lib/data/vltra/projects-view'
+import { busyStates } from '@/domain/Checkouts'
+import type { ProjectSummary } from '@/domain/ProjectsView'
 
 /**
  * Why a project cannot be deleted, if it cannot: it has no sessions to delete, or some are

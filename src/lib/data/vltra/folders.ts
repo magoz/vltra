@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
-import { VltraEvent } from '@/lib/data/vltra/events'
-import { applyEvent } from '@/lib/data/vltra/model'
+import { VltraEvent } from '@/domain/VltraEvent'
+import { applyEvent } from '@/domain/VltraModel'
 import { VltraStore } from '@/lib/data/vltra/store'
 import { Directories } from '@/lib/services/directories/service'
 

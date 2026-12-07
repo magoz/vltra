@@ -13,8 +13,8 @@ import {
   remember,
   rollMinutes,
   spikes
-} from '@/lib/data/vltra/host-history'
-import type { BucketTotals, HistoryPoint, MinutePoint } from '@/lib/data/vltra/host-history'
+} from './HostHistory.ts'
+import type { BucketTotals, HistoryPoint, MinutePoint } from './HostHistory.ts'
 
 const minute = 60_000
 

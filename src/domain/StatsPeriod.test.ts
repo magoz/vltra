@@ -6,7 +6,7 @@ import {
   StatsPeriod,
   statsPeriodOf,
   statsPeriodParams
-} from '@/lib/data/vltra/stats-period'
+} from './StatsPeriod.ts'
 
 const query = (value: string) => new URLSearchParams(value)
 

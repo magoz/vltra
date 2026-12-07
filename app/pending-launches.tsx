@@ -7,7 +7,7 @@ import { settled, useVltraActions } from '@/app/vltra-actions'
 import { useVltra } from '@/app/vltra-context'
 import { elapsedText } from '@/app/vltra-format'
 import { Button } from '@/components/ui/button'
-import type { Launch } from '@/lib/data/vltra/types'
+import type { Launch } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 /**

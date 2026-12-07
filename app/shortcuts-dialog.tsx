@@ -4,8 +4,8 @@ import { isInstalledApp, isMac } from '@/app/installed-app'
 import { useKeymap } from '@/app/use-settings'
 import type { VltraScreen } from '@/app/vltra-href'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { leaderLabel, shortcutLabel } from '@/lib/data/vltra/keymap'
-import type { Keymap, ShortcutAction } from '@/lib/data/vltra/keymap'
+import { leaderLabel, shortcutLabel } from '@/domain/Keymap'
+import type { Keymap, ShortcutAction } from '@/domain/Keymap'
 
 type KeyHint = { readonly keys: string; readonly label: string }
 

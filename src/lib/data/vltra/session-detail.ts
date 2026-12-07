@@ -2,7 +2,7 @@ import { Cache, Context, Data, Effect, Exit, Layer, Option, Schema } from 'effec
 import { withConnection } from '@/lib/data/vltra/actions'
 import { sessionFolderGone } from '@/lib/data/vltra/folders'
 import { VltraStore } from '@/lib/data/vltra/store'
-import type { ChangeTotals, FileChange, SessionSummary } from '@/lib/data/vltra/types'
+import type { ChangeTotals, FileChange, SessionSummary } from '@/domain/Vltra'
 import { Directories } from '@/lib/services/directories/service'
 import type { OpenCodeRequestError, OpenCodeUnavailableError } from '@/lib/services/opencode/errors'
 import { OpenCode } from '@/lib/services/opencode/service'

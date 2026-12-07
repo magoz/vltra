@@ -1,5 +1,5 @@
 import { snapshotRows } from '@/lib/data/vltra/snapshot'
-import type { VltraChange, VltraRow, VltraSnapshot } from '@/lib/data/vltra/types'
+import type { VltraChange, VltraRow, VltraSnapshot } from '@/domain/Vltra'
 
 // Rows are immutable once projected, and each snapshot is diffed twice (as `next`, then as
 // `previous`): serialise every row once. With every session loaded this halves the diff.

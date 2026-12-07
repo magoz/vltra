@@ -1,9 +1,9 @@
 import path from 'node:path'
 import { Clock, Effect, Option, Schema } from 'effect'
 import { withConnection } from '@/lib/data/vltra/actions'
-import { Branch, fallbackBranch, parseSuggestion, suggestionPrompt } from '@/lib/data/vltra/branch'
+import { Branch, fallbackBranch, parseSuggestion, suggestionPrompt } from '@/domain/Branch'
 import { branchAfterRetire } from '@/lib/data/vltra/branch-cleanup'
-import { busySessions, isWithin, latestSessionIn } from '@/lib/data/vltra/checkouts'
+import { busySessions, isWithin, latestSessionIn } from '@/domain/Checkouts'
 import { NotACheckoutError, RetireRefusedError } from '@/lib/data/vltra/errors'
 import { folderGone } from '@/lib/data/vltra/folders'
 import { snapshotRows } from '@/lib/data/vltra/snapshot'
@@ -23,7 +23,7 @@ import type {
   RepoCheckout,
   RetiredWorktree,
   SessionTally
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 import { Repos } from '@/lib/services/repos/service'
 import type { CheckoutInfo } from '@/lib/services/repos/service'
 import { Worktrees } from '@/lib/services/worktrees/service'

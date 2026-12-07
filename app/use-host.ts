@@ -3,7 +3,7 @@
 import { Option, Schema } from 'effect'
 import { createContext, useContext, useEffect, useState } from 'react'
 import { useHostRange } from '@/app/use-host-range'
-import { HostSummary, HostUsage } from '@/lib/data/vltra/types'
+import { HostSummary, HostUsage } from '@/domain/Vltra'
 
 const decodeSummary = Schema.decodeUnknownOption(Schema.fromJsonString(HostSummary))
 

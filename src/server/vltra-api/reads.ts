@@ -1,6 +1,6 @@
 import { Effect, Option, Schema, Stream } from 'effect'
 import { loadHostSummary, loadHostUsage } from '@/lib/data/vltra/host'
-import { hostRangeParam } from '@/lib/data/vltra/host-history'
+import { hostRangeParam } from '@/domain/HostHistory'
 import { loadLauncher, suggestBranch, SuggestBranchInput } from '@/lib/data/vltra/launcher'
 import { loadPushSettings } from '@/lib/data/vltra/push'
 import { SessionSummaries, SessionSummaryInput } from '@/lib/data/vltra/session-detail'
@@ -17,7 +17,7 @@ import {
   VltraChange,
   VltraSettings,
   VltraSnapshot
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 import { loadUsage } from '@/lib/data/vltra/usage'
 import { readJsonRequest } from '@/server/vltra-api/json-request'
 import { toReadResponse } from '@/server/vltra-api/read-response'

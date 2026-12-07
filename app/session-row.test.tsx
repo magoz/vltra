@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ProjectRow } from '@/app/session-row'
 import { fakeActions, itemFor, rowFrom, WithVltra } from '@/app/testing/dashboard-fixtures'
 import { baseTime, sessionRecord } from '@/lib/data/vltra/testing/fixtures'
-import type { VltraRow, PendingForm } from '@/lib/data/vltra/types'
+import type { VltraRow, PendingForm } from '@/domain/Vltra'
 
 const now = baseTime + 5 * 60 * 1000
 

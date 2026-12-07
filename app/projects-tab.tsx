@@ -16,8 +16,8 @@ import {
   defaultStage,
   findProjects,
   listedProjects
-} from '@/lib/data/vltra/projects-view'
-import type { ProjectList, ProjectSummary, WorktreeStage } from '@/lib/data/vltra/projects-view'
+} from '@/domain/ProjectsView'
+import type { ProjectList, ProjectSummary, WorktreeStage } from '@/domain/ProjectsView'
 
 // The Projects tab (DESIGN.md "Clients" → Web): a list of projects and the selected one's page,
 // `?project=` naming it. Desktop: the list in a column, the page beside it (the first project

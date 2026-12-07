@@ -1,6 +1,6 @@
 import { Data, Duration, Match } from 'effect'
-import { boardRow, fromSnapshot } from '@/lib/data/vltra/board'
-import type { VltraRow, VltraSnapshot } from '@/lib/data/vltra/types'
+import { boardRow, fromSnapshot } from '@/domain/Board'
+import type { VltraRow, VltraSnapshot } from '@/domain/Vltra'
 import type { PushMessage } from '@/lib/services/push/service'
 
 // What Vltra notifies about (DESIGN.md "Notifications"), as pure functions of two snapshots: a

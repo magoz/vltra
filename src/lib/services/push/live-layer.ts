@@ -4,7 +4,7 @@ import { Clock, Effect, Layer, Option, Ref, Schema, Semaphore } from 'effect'
 // A CommonJS package: Node's ESM loader (the Node server) gives only its default export.
 import webPush from 'web-push'
 import { openCodeWebUrl } from '@/lib/data/vltra/store'
-import type { PushDevice } from '@/lib/data/vltra/types'
+import type { PushDevice } from '@/domain/Vltra'
 import {
   BrowserSubscription,
   Push,

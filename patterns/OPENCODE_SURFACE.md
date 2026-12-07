@@ -77,7 +77,7 @@ The launcher (`src/lib/data/vltra/launcher.ts`, `launches.ts`) adds these, each 
   response headers after 5 minutes, so worktree calls use their own client
   (`NodeHttpClient.makeUndici`, which leaves time limits to `Effect.timeout`: 35 minutes for
   create, 21 for remove, matching the plugin's bounds). Vltra sends `name =
-branch.replaceAll('/', '--')` (`branch.ts`; the plugin decodes `--` back to `/`).
+branch.replaceAll('/', '--')` (`Branch.ts`; the plugin decodes `--` back to `/`).
 - OpenCode's **default `git` strategy** (no plugin, e.g. the integration server) ignores the
   branch: it checks out a **detached** worktree at `$XDG_DATA_HOME/opencode/worktree/<id>/<name>`
   and suffixes a colliding name (`feat--x-2`) instead of refusing.

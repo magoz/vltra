@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { Clock, Config, Context, Duration, Effect, Layer, Match, Option, Result } from 'effect'
-import { branchToName } from '@/lib/data/vltra/branch'
+import { branchToName } from '@/domain/Branch'
 import {
   LaunchInProgressError,
   LaunchNotFoundError,
@@ -8,7 +8,7 @@ import {
 } from '@/lib/data/vltra/errors'
 import type { LaunchInput } from '@/lib/data/vltra/launcher'
 import { VltraStore } from '@/lib/data/vltra/store'
-import type { Launch } from '@/lib/data/vltra/types'
+import type { Launch } from '@/domain/Vltra'
 import { OpenCodeInvalidInputError, OpenCodeUnavailableError } from '@/lib/services/opencode/errors'
 import type { OpenCodeRequestError } from '@/lib/services/opencode/errors'
 import { sanitizeMessage } from '@/lib/services/opencode/mapping'

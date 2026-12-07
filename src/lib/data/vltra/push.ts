@@ -1,5 +1,5 @@
 import { Effect, Schema } from 'effect'
-import type { PushSettings } from '@/lib/data/vltra/types'
+import type { PushSettings } from '@/domain/Vltra'
 import { BrowserSubscription, Push } from '@/lib/services/push/service'
 
 // Settings' notifications (DESIGN.md "Notifications"): turn a browser on or off, test it, list

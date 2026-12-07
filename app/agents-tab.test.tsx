@@ -4,7 +4,7 @@ import { pressKey, pressLeader } from '@/app/testing/keys'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
 import type { NavCall } from '@/app/testing/dashboard-fixtures'
 import { vltraLive, now, rowIDs } from '@/app/testing/vltra-scenario'
-import type { LiveVltra } from '@/lib/data/vltra/board'
+import type { LiveVltra } from '@/domain/Board'
 
 const renderAgents = (
   options: {

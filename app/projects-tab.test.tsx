@@ -16,7 +16,7 @@ import {
 } from '@/app/testing/vltra-scenario'
 import { VltraActionResult } from '@/app/vltra-action-result'
 import type { VltraActions } from '@/app/vltra-actions'
-import type { LauncherList } from '@/lib/data/vltra/types'
+import type { LauncherList } from '@/domain/Vltra'
 
 const vltra = '/home/me/dev/repos/vltra'
 

@@ -1,6 +1,6 @@
 import { readFile, rename } from 'node:fs/promises'
 import { Effect, Layer, Option, Predicate, Ref, Schema, Semaphore } from 'effect'
-import { defaultSettings, VltraSettings } from '@/lib/data/vltra/types'
+import { defaultSettings, VltraSettings } from '@/domain/Vltra'
 import { Settings, SettingsStoreError } from '@/lib/services/settings/service'
 import { stateFilePath, writeStateFile } from '@/lib/services/state-files'
 

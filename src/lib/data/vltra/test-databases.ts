@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { Effect, Option } from 'effect'
-import { isWithin } from '@/lib/data/vltra/checkouts'
-import type { TestDatabases } from '@/lib/data/vltra/types'
+import { isWithin } from '@/domain/Checkouts'
+import type { TestDatabases } from '@/domain/Vltra'
 import { Docker } from '@/lib/services/docker/service'
 import type { DockerRemoveError, DockerUnavailableError } from '@/lib/services/docker/service'
 

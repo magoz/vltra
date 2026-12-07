@@ -4,7 +4,7 @@ import { fakeActions, TestDashboard } from '@/app/testing/dashboard-fixtures'
 import type { ActionCall } from '@/app/testing/dashboard-fixtures'
 import { vltraLive, now } from '@/app/testing/vltra-scenario'
 import { deviceLabel, keyBytes } from '@/app/use-push'
-import type { PushDevice } from '@/lib/data/vltra/types'
+import type { PushDevice } from '@/domain/Vltra'
 
 const publicKey = 'BFakeKey'
 

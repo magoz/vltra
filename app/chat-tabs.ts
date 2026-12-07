@@ -4,7 +4,7 @@ import { Option, Schema } from 'effect'
 import { useEffect } from 'react'
 import type { RefObject } from 'react'
 import { useVltra } from '@/app/vltra-context'
-import type { VltraRow } from '@/lib/data/vltra/types'
+import type { VltraRow } from '@/domain/Vltra'
 
 /**
  * OpenCode's own window event for sessions whose tabs are gone (v2.0.22

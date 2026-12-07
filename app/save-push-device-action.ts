@@ -5,7 +5,7 @@ import { headers } from 'next/headers'
 import { VltraActionValue, toActionResult } from '@/app/vltra-action-result'
 import { requireSameOrigin } from '@/server/http/same-origin'
 import { savePushDevice, SavePushDeviceInput } from '@/lib/data/vltra/push'
-import type { PushDevice } from '@/lib/data/vltra/types'
+import type { PushDevice } from '@/domain/Vltra'
 import { runVltra } from '@/lib/runtime/vltra-runtime'
 
 /** Turn notifications on for this browser (or refresh its subscription): its device. */

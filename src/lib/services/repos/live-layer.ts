@@ -17,7 +17,7 @@ import {
   Stream
 } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import type { LeftoverBranch, RepoCheckout, RepoWorktree } from '@/lib/data/vltra/types'
+import type { LeftoverBranch, RepoCheckout, RepoWorktree } from '@/domain/Vltra'
 import {
   ancestryChecks,
   defaultBranchOf,

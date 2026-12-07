@@ -13,8 +13,8 @@ import {
   launcherList,
   now
 } from '@/app/testing/vltra-scenario'
-import type { LiveVltra } from '@/lib/data/vltra/board'
-import type { Launch } from '@/lib/data/vltra/types'
+import type { LiveVltra } from '@/domain/Board'
+import type { Launch } from '@/domain/Vltra'
 
 const vltra = '/home/me/dev/repos/vltra'
 

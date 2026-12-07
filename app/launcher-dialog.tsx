@@ -14,9 +14,9 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { paletteItems, placeName, worktreeName } from '@/lib/data/vltra/palette'
-import type { PaletteItem } from '@/lib/data/vltra/palette'
-import type { LauncherList, LauncherRepo, SessionTally } from '@/lib/data/vltra/types'
+import { paletteItems, placeName, worktreeName } from '@/domain/Palette'
+import type { PaletteItem } from '@/domain/Palette'
+import type { LauncherList, LauncherRepo, SessionTally } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 const isField = (target: EventTarget) =>

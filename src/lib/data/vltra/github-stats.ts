@@ -8,7 +8,7 @@ import {
   Stats
 } from '@/lib/data/vltra/stats'
 import type { StatsError, StatsQuery } from '@/lib/data/vltra/stats'
-import type { MergedPulls } from '@/lib/data/vltra/types'
+import type { MergedPulls } from '@/domain/Vltra'
 import { GitHub } from '@/lib/services/github/service'
 import type { GitHubUnavailableError, MergeWindow } from '@/lib/services/github/service'
 

@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import type { UsagePool, UsageReading, UsageSummary } from '@/lib/data/vltra/types'
+import type { UsagePool, UsageReading, UsageSummary } from '@/domain/Vltra'
 import { Usage } from '@/lib/services/usage/service'
 import type { QuotaAccount, QuotaWindow } from '@/lib/services/usage/service'
 

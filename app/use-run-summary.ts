@@ -2,7 +2,7 @@
 
 import { Option, Schema } from 'effect'
 import { useEffect, useState } from 'react'
-import { SessionSummary } from '@/lib/data/vltra/types'
+import { SessionSummary } from '@/domain/Vltra'
 
 // The latest answer of a finished run, for the phone's needs-you cards: the run summary the
 // terminal plugin's page reads (`GET /api/vltra/sessions/:id/summary?idle=`).

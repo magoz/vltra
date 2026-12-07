@@ -1,5 +1,5 @@
 import { Clock, Duration, Effect, Layer, Option, Queue, Ref, Schedule, Stream } from 'effect'
-import { eventSessionID, VltraEvent, OpenCodeSignal } from '@/lib/data/vltra/events'
+import { eventSessionID, VltraEvent, OpenCodeSignal } from '@/domain/VltraEvent'
 import {
   applyEvent,
   fromSnapshot,
@@ -8,13 +8,13 @@ import {
   sessionDirectories,
   snapshotDirectories,
   uncheckedDirectories
-} from '@/lib/data/vltra/model'
-import type { VltraModel, OpenCodeSnapshot, TrackedSession } from '@/lib/data/vltra/model'
+} from '@/domain/VltraModel'
+import type { VltraModel, OpenCodeSnapshot, TrackedSession } from '@/domain/VltraModel'
 import { isRoot } from '@/lib/data/vltra/snapshot'
-import { isHandled } from '@/lib/data/vltra/state'
+import { isHandled } from '@/domain/SessionState'
 import { VltraStore } from '@/lib/data/vltra/store'
 import type { VltraView } from '@/lib/data/vltra/store'
-import type { VltraConnection, InterruptReason, SessionRecord } from '@/lib/data/vltra/types'
+import type { VltraConnection, InterruptReason, SessionRecord } from '@/domain/Vltra'
 import { Directories } from '@/lib/services/directories/service'
 import { OpenCodeRequestError } from '@/lib/services/opencode/errors'
 import { OpenCode } from '@/lib/services/opencode/service'

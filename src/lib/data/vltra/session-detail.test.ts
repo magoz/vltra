@@ -1,10 +1,10 @@
 import { describe, expect, it } from '@effect/vitest'
 import { Effect, Layer } from 'effect'
 import { SessionSummaries, SessionSummariesLive, totals } from '@/lib/data/vltra/session-detail'
-import { fromSnapshot } from '@/lib/data/vltra/model'
+import { fromSnapshot } from '@/domain/VltraModel'
 import { VltraStore, makeVltraStore } from '@/lib/data/vltra/store'
 import { baseTime, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
-import type { FileChange, Transcript } from '@/lib/data/vltra/types'
+import type { FileChange, Transcript } from '@/domain/Vltra'
 import {
   makeFakeDirectories,
   presentDirectories

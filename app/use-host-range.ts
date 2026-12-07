@@ -1,8 +1,8 @@
 'use client'
 
 import { useCallback, useSyncExternalStore } from 'react'
-import { defaultHostRange, hostRangeParam } from '@/lib/data/vltra/host-history'
-import type { HostRange } from '@/lib/data/vltra/types'
+import { defaultHostRange, hostRangeParam } from '@/domain/HostHistory'
+import type { HostRange } from '@/domain/Vltra'
 
 // The host panel graph's range (`10m`, `30m`, `1h`, `24h`), kept in this browser: the header's panel and
 // the phone's sheet read the same choice.

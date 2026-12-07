@@ -5,7 +5,7 @@ import { diffSnapshots } from '@/lib/data/vltra/change'
 import { InProcessBackendLive, Launches, makeLaunches } from '@/lib/data/vltra/launches'
 import { VltraStore, makeVltraStore } from '@/lib/data/vltra/store'
 import { webUrl } from '@/lib/data/vltra/testing/fixtures'
-import type { RepoCheckout } from '@/lib/data/vltra/types'
+import type { RepoCheckout } from '@/domain/Vltra'
 import {
   OpenCodeRejectedError,
   OpenCodeRequestError,

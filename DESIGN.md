@@ -154,7 +154,7 @@ events; on any disconnect, repeat. Pin OpenCode 2.0.20 and test against a real
   `/api/vltra/launches/:id/dismiss`), same rules and same-origin check as the web's server
   actions (the plugin sends Vltra's own `Origin`). Vltra stays the only writer of
   `metadata.vltra`.
-- Mutation routes (`app/api/vltra/mutations.ts`; schemas in `src/lib/data/vltra/types.ts`, bodies
+- Mutation routes (`app/api/vltra/mutations.ts`; schemas in `src/domain/Vltra.ts`, bodies
   `LaunchInput` / `OpenCheckoutInput` in `launcher.ts`): `POST`, `Content-Type: application/json`
   and same-origin, `cache-control: no-store`.
   - `/api/vltra/sessions/:id/handled` `{}` → `{ sessionID, outcome: 'handled' | 'already-handled' }`

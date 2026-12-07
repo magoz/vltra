@@ -1,5 +1,5 @@
-import type { TrackedSession } from '@/lib/data/vltra/model'
-import type { RunningShell, RunningWatch, SessionRecord } from '@/lib/data/vltra/types'
+import type { TrackedSession } from '@/domain/VltraModel'
+import type { RunningShell, RunningWatch, SessionRecord } from '@/domain/Vltra'
 
 // Small builders for Vltra domain values in tests.
 

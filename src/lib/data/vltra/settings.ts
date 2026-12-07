@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { VltraSettings } from '@/lib/data/vltra/types'
+import { VltraSettings } from '@/domain/Vltra'
 import { Settings } from '@/lib/services/settings/service'
 
 // Settings' shortcuts and snooze wake time (DESIGN.md "Settings"), one set for every device: the

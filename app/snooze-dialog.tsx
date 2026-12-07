@@ -32,7 +32,7 @@ import {
   SheetTitle,
   sheetRow
 } from '@/components/ui/sheet'
-import { shortcutLabel } from '@/lib/data/vltra/keymap'
+import { shortcutLabel } from '@/domain/Keymap'
 import { cn } from '@/lib/utils'
 
 /** Opens the snooze picker for a session. */

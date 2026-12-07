@@ -43,11 +43,15 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
       exports (Next's bundler hid it).
 
       Left: RPC groups for the 15 server actions (with the client services that call them, phase
-          2); static SPA serving (with the client build); a failed upstream WebSocket dial shows as an
-          opened then closed socket (1011), not an HTTP error. The client's Vite build must not use
-          `/assets/` (OpenCode's).
+              2); static SPA serving (with the client build); a failed upstream WebSocket dial shows as an
+              opened then closed socket (1011), not an HTTP error. The client's Vite build must not use
+              `/assets/` (OpenCode's).
 
-- [ ] **2. Client shell.** Vite, Tailwind v4 with `globals.css` tokens, `AppRoute` (`?view=`,
+- [ ] **2. Client shell.** Done: the wire contract and the pure projections the client needs
+      moved to `src/domain/` (14 modules, PascalCase: `Vltra.ts` was `types.ts`, `SessionState.ts`
+      was `state.ts`, `Board.ts`, `Keymap.ts`, `ProjectsView.ts`, `StatsView.ts`, `Palette.ts`…),
+      importing only `effect`; the Next app and the server import them as `@/domain/…`. Next:
+      Vite, Tailwind v4 with `globals.css` tokens, `AppRoute` (`?view=`,
       `?session=`, `?project=`, Stats' range), the live Subscription, the layout split
       (`usePhoneLayout`), keys and leader, the chat panel (one frame, `showInChat`), toasts. Exit:
       Agents' frame renders live data with an open chat; keys reach Vltra from inside the chat.
@@ -90,6 +94,9 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
 - One client stack with o-o; Effect UI DevTools an agent can read and drive; Node tests, no jsdom.
 
 ## Risks
+
+- A flaky React test: `app/use-reload-on-deploy.test.tsx` can leave a `sonner` timer firing after
+  jsdom's teardown (1 in 4 full runs, every test passing); it goes with React.
 
 - Effect UI is unstable (`@stability unstable`): pin `effect`, read its source when the guide is
   silent, track workarounds as o-o's `docs/upstream.md` does.

@@ -31,8 +31,8 @@ import {
   placeOf,
   stageLines,
   worktreeStages
-} from '@/lib/data/vltra/projects-view'
-import type { ProjectSummary, WorktreeLine, WorktreeStage } from '@/lib/data/vltra/projects-view'
+} from '@/domain/ProjectsView'
+import type { ProjectSummary, WorktreeLine, WorktreeStage } from '@/domain/ProjectsView'
 import { cn } from '@/lib/utils'
 
 // A project's page (DESIGN.md "Clients" → Web, Projects): what is going on (Now), its worktrees by

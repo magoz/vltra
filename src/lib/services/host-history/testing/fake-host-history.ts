@@ -1,6 +1,6 @@
 import { Effect, Layer, Ref } from 'effect'
-import { emptySeries } from '@/lib/data/vltra/host-history'
-import type { HistorySeries } from '@/lib/data/vltra/host-history'
+import { emptySeries } from '@/domain/HostHistory'
+import type { HistorySeries } from '@/domain/HostHistory'
 import { HostHistoryFile } from '@/lib/services/host-history/service'
 
 export type FakeHostHistoryFile = {

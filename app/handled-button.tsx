@@ -3,7 +3,7 @@
 import { useHandled } from '@/app/use-handled'
 import { useKeymap } from '@/app/use-settings'
 import { Button } from '@/components/ui/button'
-import { shortcutLabel } from '@/lib/data/vltra/keymap'
+import { shortcutLabel } from '@/domain/Keymap'
 import { cn } from '@/lib/utils'
 
 /**

@@ -1,9 +1,9 @@
 import { describe, expect, it } from '@effect/vitest'
-import { fromSnapshot } from '@/lib/data/vltra/model'
-import type { OpenCodeSnapshot } from '@/lib/data/vltra/model'
+import { fromSnapshot } from '@/domain/VltraModel'
+import type { OpenCodeSnapshot } from '@/domain/VltraModel'
 import { buildRows, buildSnapshot, snapshotRows } from '@/lib/data/vltra/snapshot'
 import { baseTime, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
-import type { VltraConnection } from '@/lib/data/vltra/types'
+import type { VltraConnection } from '@/domain/Vltra'
 import { emptySnapshot } from '@/lib/services/opencode/testing/fake-opencode'
 
 const connection: VltraConnection = { status: 'connected', since: baseTime, failures: 0 }

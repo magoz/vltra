@@ -2,7 +2,7 @@ import { Effect, Schema } from 'effect'
 import { StatsQueryParams } from '@/lib/data/vltra/stats'
 import type { StatsError, StatsQuery } from '@/lib/data/vltra/stats'
 import type { StatsRangeError } from '@/lib/data/vltra/errors'
-import { statsPeriodOf } from '@/lib/data/vltra/stats-period'
+import { statsPeriodOf } from '@/domain/StatsPeriod'
 import type { GitHubUnavailableError } from '@/lib/services/github/service'
 
 const noStore = { 'cache-control': 'no-store' }

@@ -14,13 +14,13 @@ import {
   sessionProjects,
   withOverrides,
   worktreeLabel
-} from '@/lib/data/vltra/board'
-import type { AgentsList, BoardRow, LiveVltra } from '@/lib/data/vltra/board'
-import { worktreeAt } from '@/lib/data/vltra/checkouts'
-import { fromSnapshot as modelFromSnapshot } from '@/lib/data/vltra/model'
-import type { OpenCodeSnapshot } from '@/lib/data/vltra/model'
+} from './Board.ts'
+import type { AgentsList, BoardRow, LiveVltra } from './Board.ts'
+import { worktreeAt } from './Checkouts.ts'
+import { fromSnapshot as modelFromSnapshot } from './VltraModel.ts'
+import type { OpenCodeSnapshot } from './VltraModel.ts'
 import { buildSnapshot } from '@/lib/data/vltra/snapshot'
-import { countRows, quietAfter } from '@/lib/data/vltra/state'
+import { countRows, quietAfter } from './SessionState.ts'
 import { baseTime, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
 import type {
   VltraConnection,
@@ -30,7 +30,7 @@ import type {
   LauncherList,
   PullRequest,
   SessionRecord
-} from '@/lib/data/vltra/types'
+} from './Vltra.ts'
 import { emptySnapshot } from '@/lib/services/opencode/testing/fake-opencode'
 
 const connection: VltraConnection = { status: 'connected', since: baseTime, failures: 0 }

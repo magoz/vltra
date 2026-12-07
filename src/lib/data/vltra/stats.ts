@@ -12,11 +12,11 @@ import {
   Schema
 } from 'effect'
 import { StatsRangeError } from '@/lib/data/vltra/errors'
-import { calendarDayParts, StatsPeriod } from '@/lib/data/vltra/stats-period'
-import { projectSeriesLimit } from '@/lib/data/vltra/stats-view'
-import type { StatsPreset } from '@/lib/data/vltra/stats-period'
+import { calendarDayParts, StatsPeriod } from '@/domain/StatsPeriod'
+import { projectSeriesLimit } from '@/domain/StatsView'
+import type { StatsPreset } from '@/domain/StatsPeriod'
 import { VltraStore } from '@/lib/data/vltra/store'
-import { HoursRead, HoursTooLong } from '@/lib/data/vltra/types'
+import { HoursRead, HoursTooLong } from '@/domain/Vltra'
 import type {
   ModelUsage,
   PromptsByProject,
@@ -32,7 +32,7 @@ import type {
   ToolTotals,
   ToolUsage,
   VltraSnapshot
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 import type { OpenCodeRequestError, OpenCodeUnavailableError } from '@/lib/services/opencode/errors'
 import { OpenCode } from '@/lib/services/opencode/service'
 import type {
@@ -56,7 +56,7 @@ export const TimeZoneName = Schema.String.check(
 
 const Id = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(200))
 
-/** The query besides the period (`stats-period.ts`): the time zone and an OpenCode project. */
+/** The query besides the period (`StatsPeriod.ts`): the time zone and an OpenCode project. */
 export const StatsQueryParams = Schema.Struct({
   timezone: TimeZoneName,
   project: Schema.optional(Id)

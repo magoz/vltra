@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, describe, expect, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import type { HistoryPoint, HistorySeries, MinutePoint } from '@/lib/data/vltra/host-history'
+import type { HistoryPoint, HistorySeries, MinutePoint } from '@/domain/HostHistory'
 import { makeHostHistoryFile } from '@/lib/services/host-history/live-layer'
 
 // Real files under a private temp directory.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest'
-import { fromSnapshot, otherProjectID } from '@/lib/data/vltra/board'
-import type { LiveVltra } from '@/lib/data/vltra/board'
-import { fromSnapshot as modelFromSnapshot } from '@/lib/data/vltra/model'
+import { fromSnapshot, otherProjectID } from './Board.ts'
+import type { LiveVltra } from './Board.ts'
+import { fromSnapshot as modelFromSnapshot } from './VltraModel.ts'
 import { buildSnapshot } from '@/lib/data/vltra/snapshot'
 import { noActivity, sumStats } from '@/lib/data/vltra/stats'
 import {
@@ -38,7 +38,7 @@ import {
   yearWeeks,
   tokensByModel,
   toolCalls
-} from '@/lib/data/vltra/stats-view'
+} from './StatsView.ts'
 import { baseTime, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
 import type {
   MergedPullRequest,
@@ -47,7 +47,7 @@ import type {
   SessionRecord,
   StatsBucket,
   StatsReport
-} from '@/lib/data/vltra/types'
+} from './Vltra.ts'
 import { emptySnapshot } from '@/lib/services/opencode/testing/fake-opencode'
 
 const hour = 60 * 60 * 1000

@@ -32,9 +32,9 @@ import {
   keptText,
   oldBranches,
   stageLines
-} from '@/lib/data/vltra/projects-view'
-import type { ProjectSummary, WorktreeLine, WorktreeStage } from '@/lib/data/vltra/projects-view'
-import type { BranchOutcome, LeftoverBranch, TestDatabases } from '@/lib/data/vltra/types'
+} from '@/domain/ProjectsView'
+import type { ProjectSummary, WorktreeLine, WorktreeStage } from '@/domain/ProjectsView'
+import type { BranchOutcome, LeftoverBranch, TestDatabases } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 // Clean up (DESIGN.md "Launcher and worktrees" → Retire): one place to retire a project's merged

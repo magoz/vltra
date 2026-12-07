@@ -11,7 +11,7 @@ import type {
   SessionActivity,
   SessionRecord,
   Snooze
-} from '@/lib/data/vltra/types'
+} from './Vltra.ts'
 
 /**
  * Vltra's view of the OpenCode events it cares about, already decoded and narrowed at the

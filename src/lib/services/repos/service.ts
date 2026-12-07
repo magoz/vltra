@@ -5,7 +5,7 @@ import type {
   PullRequest,
   RepoCheckout,
   WorktreeOwner
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 
 /** One checkout as git sees it (`Repos.inspect`). Paths are canonical (real). */
 export type CheckoutInfo = {

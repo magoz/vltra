@@ -15,7 +15,7 @@ import {
   ComboboxTrigger,
   ComboboxValue
 } from '@/components/ui/combobox'
-import { projectName, sessionProjects } from '@/lib/data/vltra/board'
+import { projectName, sessionProjects } from '@/domain/Board'
 import { cn } from '@/lib/utils'
 
 /** What the page's `/` key reaches: opening the picker with its search field focused. */

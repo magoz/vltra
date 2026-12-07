@@ -1,4 +1,4 @@
-import type { VltraState } from '@/lib/data/vltra/types'
+import type { VltraState } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 const stateNames: Readonly<Record<VltraState, string>> = {

@@ -6,7 +6,7 @@ import { cardGrid, StatsCard, tileGrid, wide } from '@/app/stats-card'
 import { CalendarHeatmap, HourHeatmap } from '@/app/stats-heatmaps'
 import { browserTimeZone } from '@/app/use-stats'
 import { Skeleton } from '@/components/ui/skeleton'
-import { hourGrid, yearWeeks } from '@/lib/data/vltra/stats-view'
+import { hourGrid, yearWeeks } from '@/domain/StatsView'
 
 // The Stats tab before its numbers arrive: the same tiles and cards (titles, order, sizes) as the
 // loaded page, so nothing moves when they fill in. No chart library: the tab's lazy chunk shows it

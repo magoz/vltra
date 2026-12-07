@@ -4,7 +4,7 @@ import type { NextRequest } from 'next/server'
 import { runStatsResponse } from '@/app/api/vltra/stats/run-stats-response'
 import { statsResponse } from '@/server/vltra-api/stats'
 import { GitHubStats } from '@/lib/data/vltra/github-stats'
-import { MergedPulls } from '@/lib/data/vltra/types'
+import { MergedPulls } from '@/domain/Vltra'
 
 /**
  * The user's pull requests merged in the range, any repository (same range as `/api/vltra/stats`;

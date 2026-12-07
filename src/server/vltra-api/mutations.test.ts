@@ -19,12 +19,12 @@ import {
   SessionNotFinishedError
 } from '@/lib/data/vltra/errors'
 import { InProcessBackendLive, Launches, makeLaunches } from '@/lib/data/vltra/launches'
-import { fromSnapshot } from '@/lib/data/vltra/model'
-import type { OpenCodeSnapshot } from '@/lib/data/vltra/model'
+import { fromSnapshot } from '@/domain/VltraModel'
+import type { OpenCodeSnapshot } from '@/domain/VltraModel'
 import { VltraStore, makeVltraStore } from '@/lib/data/vltra/store'
 import { baseTime, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
-import { ApiFailure, LaunchStarted } from '@/lib/data/vltra/types'
-import type { RepoCheckout } from '@/lib/data/vltra/types'
+import { ApiFailure, LaunchStarted } from '@/domain/Vltra'
+import type { RepoCheckout } from '@/domain/Vltra'
 import { makeFakeDirectories } from '@/lib/services/directories/testing/fake-directories'
 import {
   OpenCodeInvalidInputError,

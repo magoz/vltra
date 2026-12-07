@@ -11,8 +11,8 @@ import {
   unsnooze
 } from '@/lib/data/vltra/actions'
 import { ProjectBusyError } from '@/lib/data/vltra/errors'
-import { fromSnapshot } from '@/lib/data/vltra/model'
-import type { OpenCodeSnapshot } from '@/lib/data/vltra/model'
+import { fromSnapshot } from '@/domain/VltraModel'
+import type { OpenCodeSnapshot } from '@/domain/VltraModel'
 import { VltraStore, makeVltraStore } from '@/lib/data/vltra/store'
 import { baseTime, runningShell, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
 import { snapshotRows } from '@/lib/data/vltra/snapshot'

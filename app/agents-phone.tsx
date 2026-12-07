@@ -16,10 +16,10 @@ import { servingText, sessionTitle, stuckText, waitText } from '@/app/vltra-form
 import { useVltra } from '@/app/vltra-context'
 import { needYouCount, needYouText, showsWorking, workingDetail } from '@/app/vltra-header'
 import { Logo } from '@/components/brand/logo'
-import { projectCounts } from '@/lib/data/vltra/board'
-import type { AgentsList, AgentsSection, BoardRow } from '@/lib/data/vltra/board'
-import { isWaiting } from '@/lib/data/vltra/state'
-import type { Launch, VltraCounts } from '@/lib/data/vltra/types'
+import { projectCounts } from '@/domain/Board'
+import type { AgentsList, AgentsSection, BoardRow } from '@/domain/Board'
+import { isWaiting } from '@/domain/SessionState'
+import type { Launch, VltraCounts } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 // The Agents tab on the phone, one scrolling page: what needs you is the headline, then usage,

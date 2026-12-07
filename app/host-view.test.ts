@@ -51,7 +51,7 @@ import {
   neighbourStallHost,
   swappingHost
 } from '@/app/testing/host-fixtures'
-import type { HostMemoryWaits, HostSummary } from '@/lib/data/vltra/types'
+import type { HostMemoryWaits, HostSummary } from '@/domain/Vltra'
 
 const gib = 2 ** 30
 

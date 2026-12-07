@@ -10,7 +10,7 @@ import {
   topOf
 } from '@/lib/data/vltra/host-sampler'
 import type { HostSample } from '@/lib/data/vltra/host-sampler'
-import type { HistoryPoint, HistorySeries, MinutePoint } from '@/lib/data/vltra/host-history'
+import type { HistoryPoint, HistorySeries, MinutePoint } from '@/domain/HostHistory'
 import { VltraStore, makeVltraStore } from '@/lib/data/vltra/store'
 import { webUrl } from '@/lib/data/vltra/testing/fixtures'
 import { makeFakeDocker } from '@/lib/services/docker/testing/fake-docker'

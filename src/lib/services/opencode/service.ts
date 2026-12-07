@@ -1,7 +1,7 @@
 import { Context } from 'effect'
 import type { Effect, Option, Stream } from 'effect'
-import type { OpenCodeSignal } from '@/lib/data/vltra/events'
-import type { OpenCodeSnapshot } from '@/lib/data/vltra/model'
+import type { OpenCodeSignal } from '@/domain/VltraEvent'
+import type { OpenCodeSnapshot } from '@/domain/VltraModel'
 import type {
   FileChange,
   InterruptReason,
@@ -11,7 +11,7 @@ import type {
   SessionStats,
   Snooze,
   Transcript
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 import type {
   OpenCodeInvalidInputError,
   OpenCodeRejectedError,

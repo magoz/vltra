@@ -1,5 +1,5 @@
 import { Effect, Layer, Option, Ref } from 'effect'
-import type { PullRequest, RepoCheckout } from '@/lib/data/vltra/types'
+import type { PullRequest, RepoCheckout } from '@/domain/Vltra'
 import { BranchDeleteError, GitFetchError, Repos } from '@/lib/services/repos/service'
 import type { CheckoutInfo, RepoBranches } from '@/lib/services/repos/service'
 

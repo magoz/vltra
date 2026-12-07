@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, describe, expect, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { defaultSettings } from '@/lib/data/vltra/types'
+import { defaultSettings } from '@/domain/Vltra'
 import { makeSettings } from '@/lib/services/settings/live-layer'
 
 // Real files under a private temp directory.

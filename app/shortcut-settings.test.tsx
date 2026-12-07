@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { pressKey } from '@/app/testing/keys'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
 import { vltraLive, now } from '@/app/testing/vltra-scenario'
-import { defaultSettings } from '@/lib/data/vltra/types'
-import type { VltraSettings } from '@/lib/data/vltra/types'
+import { defaultSettings } from '@/domain/Vltra'
+import type { VltraSettings } from '@/domain/Vltra'
 
 const renderSettings = (settings: VltraSettings = defaultSettings) => {
   const actions = fakeActions()

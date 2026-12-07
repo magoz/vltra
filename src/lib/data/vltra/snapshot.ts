@@ -1,6 +1,6 @@
 import { sessionLinks } from '@/lib/data/vltra/links'
-import { isFolderGone } from '@/lib/data/vltra/model'
-import type { VltraModel, TrackedSession } from '@/lib/data/vltra/model'
+import { isFolderGone } from '@/domain/VltraModel'
+import type { VltraModel, TrackedSession } from '@/domain/VltraModel'
 import {
   activeAt,
   compareStates,
@@ -9,7 +9,7 @@ import {
   isHandled,
   ownState,
   rollUpState
-} from '@/lib/data/vltra/state'
+} from '@/domain/SessionState'
 import type {
   VltraChildRow,
   VltraConnection,
@@ -25,7 +25,7 @@ import type {
   SessionService,
   SessionWait,
   WorktreeKind
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 
 export type SnapshotOptions = {
   readonly connection: VltraConnection

@@ -7,7 +7,7 @@ import { percentText } from '@/app/usage-view'
 import { useHostUsage } from '@/app/use-host'
 import { useVltra } from '@/app/vltra-context'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import type { HostSummary } from '@/lib/data/vltra/types'
+import type { HostSummary } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 /** `CPU 93%`, red once every core is busy. */

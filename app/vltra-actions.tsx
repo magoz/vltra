@@ -29,7 +29,7 @@ import type {
   PushDevice,
   RetiredWorktree,
   VltraSettings
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 
 /** The mutations the dashboard can run; the server actions in production, fakes in tests. */
 export type VltraActions = {

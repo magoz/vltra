@@ -20,11 +20,11 @@ import {
   SheetTitle,
   sheetRow
 } from '@/components/ui/sheet'
-import type { BoardRow } from '@/lib/data/vltra/board'
-import { worktreeAt } from '@/lib/data/vltra/checkouts'
-import { shortcutLabel } from '@/lib/data/vltra/keymap'
-import { canMarkDone, isWaiting } from '@/lib/data/vltra/state'
-import type { VltraRow } from '@/lib/data/vltra/types'
+import type { BoardRow } from '@/domain/Board'
+import { worktreeAt } from '@/domain/Checkouts'
+import { shortcutLabel } from '@/domain/Keymap'
+import { canMarkDone, isWaiting } from '@/domain/SessionState'
+import type { VltraRow } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 /** The state as one word for the bar: `waiting` and `failed` say more than the state's name. */

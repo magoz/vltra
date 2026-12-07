@@ -1,5 +1,5 @@
-import type { TrackedSession } from '@/lib/data/vltra/model'
-import { vltraStatePriority } from '@/lib/data/vltra/types'
+import type { TrackedSession } from './VltraModel.ts'
+import { vltraStatePriority } from './Vltra.ts'
 import type {
   VltraChildRow,
   VltraCounts,
@@ -8,7 +8,7 @@ import type {
   SessionRecord,
   SessionService,
   SessionWait
-} from '@/lib/data/vltra/types'
+} from './Vltra.ts'
 
 /** A working session with no step/tool/text activity for this long is quiet (stuck). */
 export const quietAfter = 10 * 60 * 1000

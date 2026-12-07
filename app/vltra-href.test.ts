@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { vltraHref, moveTo, screenOf } from '@/app/vltra-href'
 import type { VltraPlace } from '@/app/vltra-href'
-import { StatsPeriod } from '@/lib/data/vltra/stats-period'
+import { StatsPeriod } from '@/domain/StatsPeriod'
 
 describe('vltra URLs', () => {
   it('reads the tab from ?view=: projects, stats or settings, else Agents', () => {

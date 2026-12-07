@@ -3,8 +3,8 @@
 import { useEffect, useRef } from 'react'
 import { isClaimed } from '@/app/leader-keys'
 import { useKeymap } from '@/app/use-settings'
-import { actionForKey, sessionDigit } from '@/lib/data/vltra/keymap'
-import type { KeyAction } from '@/lib/data/vltra/keymap'
+import { actionForKey, sessionDigit } from '@/domain/Keymap'
+import type { KeyAction } from '@/domain/Keymap'
 
 /**
  * The dashboard's keys (desktop). Each page binds its own actions; the shell binds the tabs, `new`,

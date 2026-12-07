@@ -1,12 +1,12 @@
 import { describe, expect, it } from '@effect/vitest'
 import { Duration, Effect, Layer } from 'effect'
 import * as TestClock from 'effect/testing/TestClock'
-import { VltraEvent, OpenCodeSignal } from '@/lib/data/vltra/events'
+import { VltraEvent, OpenCodeSignal } from '@/domain/VltraEvent'
 import { snapshotRows } from '@/lib/data/vltra/snapshot'
-import { quietAfter } from '@/lib/data/vltra/state'
+import { quietAfter } from '@/domain/SessionState'
 import { VltraStore, makeVltraStore } from '@/lib/data/vltra/store'
 import { baseTime, runningWatch, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
-import type { InterruptReason } from '@/lib/data/vltra/types'
+import type { InterruptReason } from '@/domain/Vltra'
 import { defaultWatcherOptions, VltraWatcherLive } from '@/lib/data/vltra/watcher'
 import {
   makeFakeDirectories,

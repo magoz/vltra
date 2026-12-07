@@ -2,8 +2,8 @@
 
 import { Option, Schema } from 'effect'
 import { useEffect, useMemo, useState } from 'react'
-import { StatsPeriod, statsPeriodParams } from '@/lib/data/vltra/stats-period'
-import { MergedPulls, PromptsByProject, StatsHours, StatsReport } from '@/lib/data/vltra/types'
+import { StatsPeriod, statsPeriodParams } from '@/domain/StatsPeriod'
+import { MergedPulls, PromptsByProject, StatsHours, StatsReport } from '@/domain/Vltra'
 
 const decodeReport = Schema.decodeUnknownOption(Schema.fromJsonString(StatsReport))
 

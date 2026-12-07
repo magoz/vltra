@@ -6,8 +6,8 @@ import {
   paletteItems,
   placeTarget,
   worktreeName
-} from '@/lib/data/vltra/palette'
-import type { LauncherEntry, LauncherWorktree } from '@/lib/data/vltra/types'
+} from './Palette.ts'
+import type { LauncherEntry, LauncherWorktree } from './Vltra.ts'
 
 const tally = { blocked: 0, working: 0, finished: 0, handled: 0 }
 

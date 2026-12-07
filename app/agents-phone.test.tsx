@@ -14,8 +14,8 @@ import type { Answers } from '@/app/testing/phone'
 import { hour, now, vltraLive } from '@/app/testing/vltra-scenario'
 import { defaultWakeTime, presetText, snoozePresets } from '@/app/snooze-time'
 import { swipeDistance } from '@/app/use-swipe'
-import type { LiveVltra } from '@/lib/data/vltra/board'
-import type { HostSummary, HostUsage, VltraRow } from '@/lib/data/vltra/types'
+import type { LiveVltra } from '@/domain/Board'
+import type { HostSummary, HostUsage, VltraRow } from '@/domain/Vltra'
 
 const renderPhone = (
   options: {

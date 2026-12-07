@@ -1,5 +1,5 @@
-import { VltraEvent } from '@/lib/data/vltra/events'
-import { isHandled } from '@/lib/data/vltra/state'
+import { VltraEvent } from './VltraEvent.ts'
+import { isHandled } from './SessionState.ts'
 import type {
   InterruptReason,
   PendingForm,
@@ -10,7 +10,7 @@ import type {
   RunningWatch,
   SessionActivity,
   SessionRecord
-} from '@/lib/data/vltra/types'
+} from './Vltra.ts'
 
 /** A session plus the live execution facts that only the event stream carries. */
 export type TrackedSession = {

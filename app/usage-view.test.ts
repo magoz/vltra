@@ -8,7 +8,7 @@ import {
   shortAccount,
   usageAccounts
 } from '@/app/usage-view'
-import type { UsagePool } from '@/lib/data/vltra/types'
+import type { UsagePool } from '@/domain/Vltra'
 
 const pool: UsagePool = {
   provider: 'anthropic',

@@ -5,9 +5,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { settled, useVltraActions } from '@/app/vltra-actions'
-import { defaultKeymap, resolveKeymap } from '@/lib/data/vltra/keymap'
-import type { Keymap } from '@/lib/data/vltra/keymap'
-import { defaultSettings, VltraSettings } from '@/lib/data/vltra/types'
+import { defaultKeymap, resolveKeymap } from '@/domain/Keymap'
+import type { Keymap } from '@/domain/Keymap'
+import { defaultSettings, VltraSettings } from '@/domain/Vltra'
 
 // The user's settings (shortcuts, snooze wake time), one set for every device: seeded with the
 // page, read again whenever it comes back to the front (another device may have changed them),

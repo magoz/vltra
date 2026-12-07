@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import { VltraState } from '@/lib/data/vltra/types'
+import { VltraState } from '@/domain/Vltra'
 
 /**
  * Only a finished root session (latest run ended, nothing pending, nothing running) can be marked

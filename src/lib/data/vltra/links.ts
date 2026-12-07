@@ -1,5 +1,5 @@
 import * as Base64Url from 'effect/encoding/Base64Url'
-import type { SessionLinks } from '@/lib/data/vltra/types'
+import type { SessionLinks } from '@/domain/Vltra'
 
 // Every row of every snapshot needs a link; encode the server key once per base URL.
 const prefixes = new WeakMap<URL, string>()

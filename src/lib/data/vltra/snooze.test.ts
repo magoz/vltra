@@ -5,15 +5,15 @@ import {
   needsYouList,
   snoozedList,
   withOverrides
-} from '@/lib/data/vltra/board'
-import type { LiveVltra } from '@/lib/data/vltra/board'
-import { VltraEvent } from '@/lib/data/vltra/events'
-import { applyEvent, fromSnapshot } from '@/lib/data/vltra/model'
-import type { OpenCodeSnapshot, VltraModel } from '@/lib/data/vltra/model'
+} from '@/domain/Board'
+import type { LiveVltra } from '@/domain/Board'
+import { VltraEvent } from '@/domain/VltraEvent'
+import { applyEvent, fromSnapshot } from '@/domain/VltraModel'
+import type { OpenCodeSnapshot, VltraModel } from '@/domain/VltraModel'
 import { buildRows, buildSnapshot } from '@/lib/data/vltra/snapshot'
-import { countRows, isSnoozed } from '@/lib/data/vltra/state'
+import { countRows, isSnoozed } from '@/domain/SessionState'
 import { baseTime, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
-import type { VltraRow } from '@/lib/data/vltra/types'
+import type { VltraRow } from '@/domain/Vltra'
 import { emptySnapshot } from '@/lib/services/opencode/testing/fake-opencode'
 
 // A snooze keeps a finished run out of the needs-me list until a time; the run's own `idle`
