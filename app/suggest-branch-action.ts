@@ -3,7 +3,7 @@
 import { Effect, Schema } from 'effect'
 import { headers } from 'next/headers'
 import { VltraActionValue, toActionResult } from '@/app/vltra-action-result'
-import { requireSameOrigin } from '@/app/same-origin'
+import { requireSameOrigin } from '@/server/http/same-origin'
 import { suggestBranch, SuggestBranchInput } from '@/lib/data/vltra/launcher'
 import type { BranchSuggestion } from '@/lib/data/vltra/types'
 import { runVltra } from '@/lib/runtime/vltra-runtime'

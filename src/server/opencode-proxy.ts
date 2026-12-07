@@ -9,7 +9,7 @@ import {
 } from 'effect/http'
 import type { Headers, HttpServerError } from 'effect/http'
 import * as Socket from 'effect/socket/Socket'
-import { isSameOrigin } from '@/app/same-origin'
+import { isSameOrigin } from '@/server/http/same-origin'
 
 // Serves OpenCode's web UI and API from Vltra's own origin (DESIGN.md "Session panel"), as
 // `proxy.ts` does under Next: bodies stream both ways (the event stream, pasted images, no size

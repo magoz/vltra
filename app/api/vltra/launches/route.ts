@@ -1,4 +1,4 @@
-import { launchResponse } from '@/app/api/vltra/mutations'
+import { launchResponse } from '@/server/vltra-api/mutations'
 import { runVltra } from '@/lib/runtime/vltra-runtime'
 
 /**

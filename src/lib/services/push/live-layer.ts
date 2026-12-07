@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { readFile, rename } from 'node:fs/promises'
 import { Clock, Effect, Layer, Option, Ref, Schema, Semaphore } from 'effect'
-import { generateVAPIDKeys, sendNotification } from 'web-push'
+// A CommonJS package: Node's ESM loader (the Node server) gives only its default export.
+import webPush from 'web-push'
 import { openCodeWebUrl } from '@/lib/data/vltra/store'
 import type { PushDevice } from '@/lib/data/vltra/types'
 import {
@@ -118,7 +119,7 @@ export type PushSender = (
 const timeToLive = 2 * 60 * 60
 
 const webPushSender: PushSender = async (subscription, payload, vapid) => {
-  await sendNotification(subscription, payload, {
+  await webPush.sendNotification(subscription, payload, {
     vapidDetails: vapid,
     TTL: timeToLive,
     urgency: 'high',
@@ -177,7 +178,7 @@ export const makePush = (options: PushOptions) =>
     const existing = yield* readPushFile(options.file)
 
     const initial: PushFile = Option.getOrElse(existing, () => ({
-      vapid: generateVAPIDKeys(),
+      vapid: webPush.generateVAPIDKeys(),
       devices: []
     }))
 

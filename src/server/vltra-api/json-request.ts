@@ -1,5 +1,5 @@
 import { Effect, Schema } from 'effect'
-import { requireSameOrigin } from '@/app/same-origin'
+import { requireSameOrigin } from '@/server/http/same-origin'
 
 /** A mutating route got a body that is not `application/json`. */
 export class NotJsonError extends Schema.TaggedError<NotJsonError>()('NotJsonError', {

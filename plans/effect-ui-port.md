@@ -31,16 +31,22 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
       live OpenCode's; it peers on effect 4.1.0, allowed with one instance), vitest 5. Renames only.
       Exit: typecheck, lint, format, unit (2072), integration (6, real `opencode serve` 2.2.6) and
       `next build` green. Lands on `main` as its own PR, still on Next.
-- [ ] **1. Server.** The Node server beside Next in the same checkout: router, RPC groups for the
-      15 actions, plugin routes, SSE, OpenCode proxy, static SPA serving, shutdown, build id. Spike
-      the proxy first. Done: `src/server/opencode-proxy.ts`, proven by its integration test against a
-      fake OpenCode (event stream unbuffered, 50 MB bodies sized and chunked, cookies byte-equal,
-      redirects and gzip untouched, `Origin` rewrite, WebSocket frames and close codes, 502 when
-      down) and a real `opencode serve` (web UI, event stream, a terminal opened by ticket). The
-      terminal uses a query ticket, no subprotocol. Left: a failed upstream dial shows as an opened
-      then closed socket (1011), not an HTTP error; shutdown with sockets open. Exit:
-      every plugin route's existing test passes against the router; an RPC test per group; proxy
-      tests against a throwaway `opencode serve`.
+- [ ] **1. Server.** The Node server beside Next in the same checkout. Done: - `src/server/opencode-proxy.ts`: streamed bodies both ways, no size cap, cookies, redirects
+      and gzip untouched, `Origin` rewrite, a WebSocket bridge with close codes, 502 when
+      OpenCode is down; tested against a fake OpenCode and a real `opencode serve` (web UI, event
+      stream, a terminal opened by ticket, which goes in the query, no subprotocol). - `src/server/vltra-api/`: every `/api/vltra/*` route as an Effect program over a web
+      `Request` (`reads.ts`, `mutations.ts`, `stats.ts`), mounted by `routes.ts`; the Next route
+      files run the same programs until cutover. - `src/server/server.ts` (`VltraServer`: the routes over one `VltraLayer`, Vltra's own 404s
+      under `/api/vltra/*`) and `src/server/main.ts` (config, build id from `dist/BUILD_ID`,
+      SIGTERM → exit 143 within 3 s, 2 s for open connections); `pnpm server:dev`. Tested
+      against a real `opencode serve`, shutdown with an event stream open included. - `web-push` imported by default export: Node's ESM loader gives a CommonJS package no named
+      exports (Next's bundler hid it).
+
+      Left: RPC groups for the 15 server actions (with the client services that call them, phase
+          2); static SPA serving (with the client build); a failed upstream WebSocket dial shows as an
+          opened then closed socket (1011), not an HTTP error. The client's Vite build must not use
+          `/assets/` (OpenCode's).
+
 - [ ] **2. Client shell.** Vite, Tailwind v4 with `globals.css` tokens, `AppRoute` (`?view=`,
       `?session=`, `?project=`, Stats' range), the live Subscription, the layout split
       (`usePhoneLayout`), keys and leader, the chat panel (one frame, `showInChat`), toasts. Exit:

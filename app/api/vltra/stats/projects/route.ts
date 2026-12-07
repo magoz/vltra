@@ -1,7 +1,8 @@
 import { Effect } from 'effect'
 import { connection } from 'next/server'
 import type { NextRequest } from 'next/server'
-import { runStatsResponse, statsResponse } from '@/app/api/vltra/stats/stats-request'
+import { runStatsResponse } from '@/app/api/vltra/stats/run-stats-response'
+import { statsResponse } from '@/server/vltra-api/stats'
 import { Stats } from '@/lib/data/vltra/stats'
 import { PromptsByProject } from '@/lib/data/vltra/types'
 

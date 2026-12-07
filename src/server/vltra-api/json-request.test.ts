@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { readJsonRequest } from '@/app/api/vltra/json-request'
+import { readJsonRequest } from '@/server/vltra-api/json-request'
 
 const request = (headers: HeadersInit) =>
   new Request('https://vltra.localhost/api/vltra/launcher/branch', {

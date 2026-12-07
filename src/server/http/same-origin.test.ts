@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { isSameOrigin, requireSameOrigin } from '@/app/same-origin'
+import { isSameOrigin, requireSameOrigin } from '@/server/http/same-origin'
 
 const request = (values: Readonly<Record<string, string>>) => new Headers(values)
 

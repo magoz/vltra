@@ -7,10 +7,10 @@ import {
   markHandledResponse,
   openCheckoutResponse,
   reopenResponse
-} from '@/app/api/vltra/mutations'
-import { failureMessage } from '@/app/vltra-action-result'
-import type { VltraActionError } from '@/app/vltra-action-result'
-import { CrossSiteRequestError } from '@/app/same-origin'
+} from '@/server/vltra-api/mutations'
+import { failureMessage } from '@/server/vltra-api/failure'
+import type { VltraActionError } from '@/server/vltra-api/failure'
+import { CrossSiteRequestError } from '@/server/http/same-origin'
 import {
   LaunchInProgressError,
   LaunchNotFoundError,

@@ -1,12 +1,9 @@
-import { Cause, Effect, Exit, Schema } from 'effect'
-import type { NextRequest } from 'next/server'
+import { Effect, Schema } from 'effect'
 import { StatsQueryParams } from '@/lib/data/vltra/stats'
 import type { StatsError, StatsQuery } from '@/lib/data/vltra/stats'
 import type { StatsRangeError } from '@/lib/data/vltra/errors'
 import { statsPeriodOf } from '@/lib/data/vltra/stats-period'
 import type { GitHubUnavailableError } from '@/lib/services/github/service'
-import { runVltraExit } from '@/lib/runtime/vltra-runtime'
-import type { VltraServices } from '@/lib/runtime/vltra-runtime'
 
 const noStore = { 'cache-control': 'no-store' }
 
@@ -22,12 +19,12 @@ export type StatsReadError = StatsError | StatsRangeError | GitHubUnavailableErr
  * status.
  */
 export const statsResponse = <A, I, R>(
-  request: NextRequest,
+  request: Request,
   operation: string,
   read: (query: StatsQuery) => Effect.Effect<A, StatsReadError, R>,
   schema: Schema.Codec<A, I>
 ) => {
-  const params = request.nextUrl.searchParams
+  const params = new URL(request.url).searchParams
 
   return Schema.decodeUnknownEffect(StatsQueryParams)({
     timezone: params.get('tz') ?? 'UTC',
@@ -57,25 +54,4 @@ export const statsResponse = <A, I, R>(
         )
     })
   )
-}
-
-/**
- * Runs a Stats route's response until the browser goes away (`request.signal`): a read it no
- * longer waits for (an aborted refresh, a closed tab) stops instead of keeping OpenCode busy.
- * Identical reads still running for another browser go on (`shareQueries` in `stats.ts`).
- */
-export const runStatsResponse = async (
-  request: NextRequest,
-  response: Effect.Effect<Response, never, VltraServices>
-): Promise<Response> => {
-  const exit = await runVltraExit(response, { signal: request.signal })
-
-  if (Exit.isSuccess(exit)) return exit.value
-
-  // Nobody reads it: the status only shows in logs (nginx's "client closed request").
-  if (request.signal.aborted) return new Response(null, { status: 499 })
-
-  console.error('Stats read failed', Cause.pretty(exit.cause))
-
-  return json({ error: 'Stats failed' }, 500)
 }

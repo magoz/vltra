@@ -1,9 +1,10 @@
 import { connection } from 'next/server'
 import { buildId } from '@/lib/runtime/build-id'
+import { versionResponse } from '@/server/vltra-api/reads'
 
 /** The build this server runs (`{ build }`): an open page reloads when it is not its own. */
 export async function GET() {
   await connection()
 
-  return Response.json({ build: await buildId() }, { headers: { 'cache-control': 'no-store' } })
+  return versionResponse(await buildId())
 }
