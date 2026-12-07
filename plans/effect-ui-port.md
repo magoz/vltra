@@ -50,8 +50,16 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
     icons, `manifest.webmanifest`) `no-cache`; `index.html` for extensionless HTML requests only.
     The API, its 404s and OpenCode's paths win (`openCodePaths` in `opencode-paths.ts`).
 
-  Left: RPC groups for the 15 server actions (with the client services that call them, phase 2); a
-  failed upstream WebSocket dial shows as an opened then closed socket (1011), not an HTTP error.
+  - `POST /api/rpc` (phase 2b, `src/server/rpc/`): Effect RPC over HTTP, JSON, one long-lived
+    `RpcServer.toHttpEffect` of every group; same origin (403) and JSON (415) checked at the route;
+    `rpcCall` answers an expected failure as the group's refusal with `failureMessage`'s words and a
+    defect as a bare `Internal error`. `SessionRpcs` (`src/domain/SessionRpcs.ts`: MarkHandled,
+    Reopen, MarkViewed, Snooze, Unsnooze, the inputs the server actions share), handlers in
+    `src/server/sessions/session-rpc-handlers.server.ts` over the server actions' Effects.
+
+  Left: RPC groups for the other server actions (launcher, retire, branches, settings, push,
+  projects; each with its slice); a failed upstream WebSocket dial shows as an opened then closed
+  socket (1011), not an HTTP error.
 
 - [ ] **2. Client shell.** Done:
   - The wire contract and the pure projections the client needs moved to `src/domain/`
@@ -81,9 +89,30 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
     (`dist/BUILD_ID` is written; the page does not compare yet), `vite:preloadError` reload once
     pages are lazy, o-o's `effect@4.2.1.patch` (Toast, VirtualList) once those kit pieces are used.
 
-  Next: the layout split (`usePhoneLayout`), keys and leader, the chat panel (one frame,
-  `showInChat`), toasts. Exit: Agents' frame renders live data with an open chat; keys reach Vltra
-  from inside the chat.
+  - **2b, Agents on the desktop**: the pure pieces both clients share moved to `src/domain/`
+    (`VltraFormat.ts`, `SnoozeTime.ts`, `ChatRoute.ts`, `AgentsCursor.ts`, `isReopenable`); o-o's
+    `effect@4.2.1.patch` (`patches/`). In `src/app/`: `rpc/AppRpcClient.ts`,
+    `sessions/services/Sessions.ts` (+ `testing/MemorySessions.ts`), `queries/GetSettings.ts` and
+    `GetLauncherList.ts`; kit `Icon` (lucide's paths inline), `Button` (`buttonClass`), `Toast`
+    (o-o's, top right) and `ToastAction`; `components/StateMarker`, `PrBadge`, `ProjectFilter`,
+    `SnoozeDialog`, `ScrollIntoView`; `sessions/ChatFrame.ts` (`RunChatFrame`: one iframe,
+    `showInChat`, follow chat, home closes, done tabs closed, composer focus) and
+    `sessions/components/SessionPanel.ts`;
+    `agents/AgentsTab.ts` and `AgentRows.ts` (fragments of the shell); `shell/` (`Shell.ts`: route,
+    clock, overrides, toasts with Undo, the open session, the keys; `ShellModel`, `ShellDef`,
+    `ShellState`). `App.ts` is the route, the toasts and the shell (or not found). Tests: Story,
+    Scene and Play for the shell, scenes for the panel, the picker and the filter. Parity: the list,
+    a hovered finished row, the dock on each section, an open chat, the snooze picker and a Done
+    toast match the Next app at 1440×900, light and dark (pairs in `/tmp/vltra-parity/2b/`); left
+    apart: live ages, the host load (2a's placeholder) and Next's dev indicator.
+  - 2b left: the failed launch's dismiss × (no RPC yet), the open section's sync across tabs
+    (`storage` events), the launcher behind `+ New session` (the shell emits
+    `RequestedLauncher`), the leader, chat key forwarding and the keyboard's focus hold (2c), the
+    phone, the other tabs, the entry chunk's size (645 kB, 219 kB gzipped; Vite warns past 500 kB:
+    lazy pages will split it).
+
+  Next (2c): the leader, the chat's keys forwarded to Vltra, the focus hold, `u` / `d` / `G` / `i`.
+  Exit: keys reach Vltra from inside the chat.
 
 - [ ] **3. Pages.** One PR each, parity screenshots against the running Next app (desktop and phone,
       light and dark): Agents (desktop, phone, snooze, handled/undo) → Launcher (palette, phone) →
@@ -114,6 +143,10 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
 | 2026-12-07 | Client files under `/_app/` (OpenCode owns `/assets/`); `index.html` for page paths only      |
 | 2026-12-07 | The live vltra is a `Query.StreamService`; the first paint waits for the stream (no SSR seed) |
 | 2026-12-07 | No web fonts: both apps use Tailwind's `font-mono` system stack (`app/layout.tsx` loads none) |
+| 2026-12-07 | Browser writes are Effect RPCs at `/api/rpc`: same origin + JSON, no auth, defects redacted   |
+| 2026-12-07 | Icons inline SVG with lucide's paths (not o-o's masks), for pixel parity with the Next app    |
+| 2026-12-07 | Toasts read in sans as sonner's did (its `font-family` beat the Next `Toaster`'s `font-mono`) |
+| 2026-12-07 | `Sessions` is provided by the shell, so its children (the panel) and tests share one          |
 
 ## After the port
 

@@ -70,6 +70,8 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Host load (header, phone meter)  | `src/lib/services/host*/`, `src/lib/data/vltra/host*.ts`            | Sampler, who, ranges; `host-panel.tsx`; `/host`, `/usage`    |
 | Effect UI client (the port)      | `src/app/` (`App.ts`, `routes.ts`, `main.ts`), `vite.config.ts`     | Replaces the Next app; plans/effect-ui-port.md, see below    |
 | Live vltra (client)              | `src/app/queries/FollowVltra.ts`, `src/domain/LiveFeed.ts`          | Stream query over `/api/vltra/events`; reconnect, backoff    |
+| Browser RPCs (`/api/rpc`)        | `src/domain/SessionRpcs.ts`, `src/server/rpc/`, `src/app/rpc/`      | Same origin + JSON; handlers `*-rpc-handlers.server.ts`      |
+| Agents tab (client)              | `src/app/shell/Shell.ts`, `src/app/agents/`, `src/app/sessions/`    | Overrides, toasts, keys; chat frame `sessions/ChatFrame.ts`  |
 | Node server, client files        | `src/server/server.ts`, `client-files.ts`, `opencode-paths.ts`      | API, OpenCode proxy, `dist/client` (`/_app/*` immutable)     |
 | Test doubles                     | `src/lib/**/testing/`                                               | Fake OpenCode / Repos layers, throwaway `opencode serve`     |
 | Conventions                      | `patterns/`                                                         | Effect, TypeScript, testing, long-lived watcher, OpenCode    |
@@ -110,6 +112,22 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   `web-push` (`platform/vite/client-boundary.ts` fails the build, an oxlint override the editor).
   Its hashed files live under `/_app/` (OpenCode owns `/assets/`). Tests are Story / Scene / Play
   in Vitest's `app` project (Node); the Next app stays until the cutover.
+- The client's writes are Effect RPCs (o-o's `patterns/EFFECT_RPCS.md`), not server actions: one
+  `RpcGroup` per feature in `src/domain/<Feature>Rpcs.ts` (payloads, success, a `Schema.TaggedError`
+  refusal), handlers in `src/server/<feature>/<feature>-rpc-handlers.server.ts` running the server
+  actions' Effects through `rpcCall` (`src/server/rpc/rpc-call.ts`: refusals carry
+  `failureMessage`'s words, defects answer a bare `Internal error`), the group added to `VltraRpcs`
+  in `src/server/rpc/rpc-routes.ts` (`POST /api/rpc`: same origin, else 403; JSON, else 415). The
+  client calls them through a feature service (`src/app/sessions/services/Sessions.ts`:
+  `layerRpc` over `AppRpcClient`, a memory fake in `testing/`) that Commands capture; the shell
+  provides `Sessions` (`shellLayer`), so its children and tests share one.
+- The Effect UI shell (`src/app/shell/Shell.ts`) owns what the tabs share: the route, the clock,
+  the optimistic overrides (`withOverrides`) with their toasts (`ShowToast` / `CloseToast` through
+  ui-kit's `Toaster`, Undo through `ToastActions`), the open session (pushed from a tab with none
+  open, else replaced; `Escape` goes back when it pushed) and Agents' keys (`keyMessage`). Its
+  `update` helpers build a `Plan` (Model + Commands) applied once (`applied`). Writes go through
+  `WriteSession` (queued per session, so an Undo runs after the write it undoes). Icons are lucide's
+  paths drawn inline (`src/app/kit/Icon.ts`), button classes the Next app's (`buttonClass`).
 - Code style: no semicolons, single quotes, no trailing commas, 100 columns (oxfmt).
   `DESIGN.md` is excluded from formatting.
 
