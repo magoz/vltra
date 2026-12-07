@@ -1,0 +1,125 @@
+import { needYouCount, needYouText, showsWorking, workingDetail } from '#domain/CountLine'
+import type { LinkStatus } from '#domain/LinkStatus'
+import type { VltraCounts } from '#domain/Vltra'
+import type { VltraScreen } from '#domain/VltraHref'
+import type { Html } from 'effect/ui/html'
+import { AppRoute, dashboardTo, screenOf } from '../routes.ts'
+import type { DashboardRoute } from '../routes.ts'
+import { HeaderConnection } from './HeaderConnection.ts'
+import { Logo } from './Logo.ts'
+
+/** The tabs, in order (the phone's bottom bar draws the same four). */
+export const tabs: ReadonlyArray<{ readonly screen: VltraScreen; readonly label: string }> = [
+  { screen: 'agents', label: 'Agents' },
+  { screen: 'projects', label: 'Projects' },
+  { screen: 'stats', label: 'Stats' },
+  { screen: 'settings', label: 'Settings' }
+]
+
+const tabClass =
+  'text-muted-foreground hover:text-foreground aria-[current=page]:border-b-foreground aria-[current=page]:text-foreground focus-visible:ring-ring/50 flex items-center border-b-2 border-b-transparent px-3 outline-none focus-visible:ring-[3px] focus-visible:ring-inset'
+
+/**
+ * A link to a tab from `route` (`dashboardTo`: the filter, Stats' range and the open session as
+ * `moveTo` keeps them). A plain anchor: the Router takes a plain click in place (a history entry,
+ * nothing fetched); a new tab or a copy gets the URL.
+ */
+export const TabLink = <M>(h: Html.H<M>, route: DashboardRoute, screen: VltraScreen) =>
+  h.a.attr('href', AppRoute.print(dashboardTo(route, screen)))
+
+const Separator = <M>(h: Html.H<M>) => h.span.class('text-muted-foreground').children(' · ')
+
+/**
+ * The count line: `4 need you · 17 working (5 waiting, 7 subagents) · 2 stuck` (needs me =
+ * blocked + finished; waiting: working rows whose agent only waits; subagents: running now). Each
+ * part shows only when any, so with nothing going on the line is empty.
+ */
+export const CountLine = <M>(h: Html.H<M>, counts: VltraCounts) => {
+  const needMe = needYouCount(counts)
+  const detail = workingDetail(counts)
+
+  const parts = [
+    needMe > 0
+      ? h.span
+          .key('need-me')
+          .class('text-attention font-semibold whitespace-nowrap')
+          .children(`${needMe} ${needYouText(needMe)}`)
+      : undefined,
+    showsWorking(counts)
+      ? h.span
+          .key('working')
+          .class('whitespace-nowrap')
+          .children(
+            `${counts.working} working`,
+            detail.length > 0 &&
+              h.span.class('text-muted-foreground').children(` (${detail.join(', ')})`)
+          )
+      : undefined,
+    counts.stuck > 0
+      ? h.span
+          .key('stuck')
+          .class('text-destructive whitespace-nowrap')
+          .children(`${counts.stuck} stuck`)
+      : undefined
+  ].filter(part => part !== undefined)
+
+  return h.p
+    .attr('aria-label', 'Session counts')
+    .children(
+      parts.flatMap((part, index) =>
+        index === 0 ? [part] : [Separator(h).key(`separator-${index}`), part]
+      )
+    )
+}
+
+/**
+ * Desktop only (the phone gets its tab bar in a later slice): the logo and the tabs on the left
+ * (the logo is the title), the count line centred, on the right the connection when not live.
+ */
+export const VltraHeader = <M>(
+  h: Html.H<M>,
+  options: {
+    readonly route: DashboardRoute
+    readonly counts: VltraCounts
+    readonly link: LinkStatus
+  }
+) => {
+  const { route, counts, link } = options
+  const screen = screenOf(route)
+
+  return h.header
+    .class(
+      'bg-background/95 supports-backdrop-filter:bg-background/80 sticky top-0 z-20 grid h-12 grid-cols-[1fr_auto_1fr] items-center gap-x-4 border-b px-4 backdrop-blur-sm max-lg:hidden'
+    )
+    .children(
+      h.div.class('flex items-center self-stretch').children(
+        h.h1
+          .class('mr-6 flex items-center self-stretch')
+          .children(
+            TabLink(h, route, 'agents')
+              .class(
+                'focus-visible:ring-ring/50 flex items-center self-stretch outline-none focus-visible:ring-[3px] focus-visible:ring-inset'
+              )
+              .children(Logo(h))
+          ),
+        h.nav
+          .attr('aria-label', 'Pages')
+          .class('flex self-stretch')
+          .children(
+            tabs.map(tab =>
+              TabLink(h, route, tab.screen)
+                .key(tab.screen)
+                .attr('aria-current', tab.screen === screen ? 'page' : undefined)
+                .class(tabClass)
+                .children(tab.label)
+            )
+          )
+      ),
+      h.div.class('text-sm whitespace-nowrap').children(CountLine(h, counts)),
+      h.div.class('flex items-center justify-end gap-x-5 whitespace-nowrap').children(
+        // PLACEHOLDER (next slice, plans/effect-ui-port.md): the usage line (`UsageLine`), a
+        // hairline and the host's load (`HostLoad`) go here, before the connection.
+        HeaderConnection(h, { key: link.healthy ? 'live' : 'down', props: { link } })
+      )
+    )
+}

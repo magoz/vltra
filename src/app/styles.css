@@ -1,0 +1,120 @@
+/*
+ * The client's styles: the Next app's `app/globals.css` tokens (the paper-and-ink look, AGENTS.md
+ * "Look"). Keep the two in step until the cutover. Classes come only from the client's own files
+ * (`source(none)`, then this folder): the Next app's are not this bundle's.
+ */
+@import 'tailwindcss' source(none);
+@import 'tw-animate-css';
+
+@source '.';
+
+/* Vltra follows the system appearance; there is no theme toggle. */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+@theme inline {
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-hairline: var(--hairline);
+  --color-destructive: var(--destructive);
+  --color-attention: var(--attention);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-4xl: calc(var(--radius) * 2);
+}
+
+/*
+ * Ink on neutral grey: pure greys (no tint), hairline rules, and two signal colours only.
+ * `attention` (green) marks what needs you and primary actions; `destructive` (red) marks failures
+ * and deny/interrupt. In dark mode cards lift slightly off the page. The page colours are also in
+ * `index.html` (`theme-color`), the web manifest and the icons: change them together.
+ */
+:root {
+  --background: #fcfcfc;
+  --foreground: #121212;
+  --card: #fcfcfc;
+  --card-foreground: #121212;
+  --popover: #fefefe;
+  --popover-foreground: #121212;
+  --primary: #191919;
+  --primary-foreground: #f9f9f9;
+  --secondary: #f1f1f1;
+  --secondary-foreground: #191919;
+  --muted: #f1f1f1;
+  --muted-foreground: #6e6e6e;
+  --accent: #f1f1f1;
+  --accent-foreground: #191919;
+  --attention: #3f6b4a;
+  --destructive: #c92521;
+  --border: #dddddd;
+  --hairline: #e5e5e5;
+  --input: #dddddd;
+  --ring: #848484;
+  --radius: 0.25rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #131313;
+    --foreground: #eeeeee;
+    --card: #1a1a1a;
+    --card-foreground: #eeeeee;
+    --popover: #1e1e1e;
+    --popover-foreground: #eeeeee;
+    --primary: #dbdbdb;
+    --primary-foreground: #1a1a1a;
+    --secondary: #282828;
+    --secondary-foreground: #eeeeee;
+    --muted: #282828;
+    --muted-foreground: #9c9c9c;
+    --accent: #353535;
+    --accent-foreground: #eeeeee;
+    --attention: #8fbf98;
+    --destructive: #f06b63;
+    --border: #2e2e2e;
+    --hairline: #272727;
+    --input: #343434;
+    --ring: #858585;
+  }
+}
+
+/*
+ * Stats chart series: ink, from full strength to faint (both appearances, as they mix the page's
+ * own colours); `--chart-rest` is everything past the top series.
+ */
+:root {
+  --chart-1: var(--foreground);
+  --chart-2: color-mix(in oklab, var(--foreground) 70%, var(--background));
+  --chart-3: color-mix(in oklab, var(--foreground) 50%, var(--background));
+  --chart-4: color-mix(in oklab, var(--foreground) 34%, var(--background));
+  --chart-5: color-mix(in oklab, var(--foreground) 22%, var(--background));
+  --chart-rest: var(--border);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply bg-background;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
