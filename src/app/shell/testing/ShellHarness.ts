@@ -1,3 +1,4 @@
+import { HostRange } from '#domain/Vltra'
 import { Effect, Layer, Predicate, Schema } from 'effect'
 import { KeyValueStore } from 'effect/persistence'
 import { Component, Router } from 'effect/ui'
@@ -29,7 +30,7 @@ export const harnessOf = (services: Layer.Layer<ShellServices>) => {
 
   return Html.component({
     name: 'ShellHarness',
-    props: Schema.Struct({ route: AppRoute }),
+    props: Schema.Struct({ route: AppRoute, hostRange: HostRange }),
     model: Schema.Null,
     message: Schema.Never
   })
@@ -41,7 +42,13 @@ export const harnessOf = (services: Layer.Layer<ShellServices>) => {
           children: [
             Predicate.isTagged(h.props.route, 'Dashboard') &&
               Shell(h, {
-                props: { route: h.props.route, openSection: null, build: pageBuild, mac: false },
+                props: {
+                  route: h.props.route,
+                  openSection: null,
+                  build: pageBuild,
+                  mac: false,
+                  hostRange: h.props.hostRange
+                },
                 onEmit: { RequestedLauncher: () => undefined }
               })
           ]

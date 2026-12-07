@@ -13,7 +13,8 @@ describe('App', () => {
         route: routeAt('/nope'),
         openSection: null,
         build: null,
-        mac: false
+        mac: false,
+        hostRange: '10m'
       })
 
       s.expect(HtmlLocator.role('heading', { name: 'This page could not be found.' }))

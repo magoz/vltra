@@ -1,5 +1,6 @@
 import { assert, layer } from '@effect/vitest'
-import type { Launch, VltraRow } from '#domain/Vltra'
+import { busyHost, busyUsage, hostHistoryUntil, quietHost } from '#domain/testing/HostFixtures'
+import type { Launch, UsagePool, VltraRow } from '#domain/Vltra'
 import { Effect, Layer, Option, Queue, Ref } from 'effect'
 import { TestClock } from 'effect/testing'
 import { KeyValueStore } from 'effect/persistence'
@@ -8,6 +9,7 @@ import { Locator } from 'effect/ui/testing'
 import type { SessionWrite } from '../sessions/testing/MemorySessions.ts'
 import { changeOf, now, snapshotOf } from '../testing/Fixtures.ts'
 import { drop } from '../vltra/testing/MemoryVltra.ts'
+import { hostRangeKey } from './HostRangeStore.ts'
 import { openSectionKey } from './OpenSection.ts'
 import { makeMemoryLaunches } from '../launches/testing/MemoryLaunches.ts'
 import { makeMemoryPage } from '../page/testing/MemoryPage.ts'
@@ -16,12 +18,48 @@ import { makeMemoryPush } from '../push/testing/MemoryPush.ts'
 import { AppRoute } from '../routes.ts'
 import { makeMemorySessions } from '../sessions/testing/MemorySessions.ts'
 import { makeMemoryVltra } from '../vltra/testing/MemoryVltra.ts'
+import type { MemoryVltra } from '../vltra/testing/MemoryVltra.ts'
 import { rows } from './testing/ShellFixtures.ts'
 import { card, currentUrl, harnessOf, shellPlatform } from './testing/ShellHarness.ts'
 
 // The Agents tab with real Commands over memory services (the Next app's `agents-tab.test.tsx`
 // and `use-handled.test.tsx` flows): the keys, Done with its toast and Undo, the snooze picker,
 // the docked section kept for the browser.
+
+const storedRange = Effect.gen(function* () {
+  const store = yield* KeyValueStore.KeyValueStore
+
+  return yield* store.get(hostRangeKey)
+})
+
+const hour = 60 * 60 * 1000
+
+const claudePool: UsagePool = {
+  provider: 'anthropic',
+  name: 'Claude',
+  reading: { left: 45, capacity: 100 },
+  resetAt: now + 5.5 * 24 * hour,
+  stale: false,
+  activeAccounts: ['me@x.com'],
+  loggedOutAccounts: [],
+  windows: [{ account: 'me@x.com', label: 'Weekly', left: 45, resetsAt: now + 5 * 24 * hour }]
+}
+
+/** A busy host, who uses it as the design has it. */
+const withHost = (vltra: MemoryVltra) =>
+  Effect.andThen(
+    Ref.set(vltra.host, busyHost),
+    Ref.set(vltra.hostUsage, { ...busyUsage, history: hostHistoryUntil(now, undefined, '10m') })
+  )
+
+const hostTrigger = Locator.inside(HtmlLocator.label('Host load'), HtmlLocator.role('button'))
+
+/** The pointer rests on the host's load past the tooltip's delay. */
+const hoverHost = (play: Effect.Success<ReturnType<typeof mountShell>>['play']) =>
+  Effect.andThen(
+    play.fire(hostTrigger, 'pointerenter', { pointerType: 'mouse' }),
+    TestClock.adjust('100 millis')
+  )
 
 const storedSection = Effect.gen(function* () {
   const store = yield* KeyValueStore.KeyValueStore
@@ -37,7 +75,10 @@ const changes = (sessions: { readonly writes: Ref.Ref<ReadonlyArray<SessionWrite
  * The shell at the router's URL over `shown` (the fixtures' rows), the clock at `now`, the live
  * stream connected and its first word sent; the dialogs' chunks loaded.
  */
-const mountShell = (shown: ReadonlyArray<VltraRow> = rows) =>
+const mountShell = (
+  shown: ReadonlyArray<VltraRow> = rows,
+  setup: (vltra: MemoryVltra) => Effect.Effect<void> = () => Effect.void
+) =>
   Effect.gen(function* () {
     yield* TestClock.setTime(now)
     yield* Effect.promise(() =>
@@ -45,6 +86,8 @@ const mountShell = (shown: ReadonlyArray<VltraRow> = rows) =>
     )
 
     const vltra = yield* makeMemoryVltra(snapshotOf(shown))
+
+    yield* setup(vltra)
     const sessions = yield* makeMemorySessions
     const launches = yield* makeMemoryLaunches
     const push = yield* makeMemoryPush
@@ -55,7 +98,7 @@ const mountShell = (shown: ReadonlyArray<VltraRow> = rows) =>
       harnessOf(
         Layer.mergeAll(vltra.layer, sessions.layer, launches.layer, push.layer, page.layer)
       ),
-      { route }
+      { route, hostRange: '10m' }
     )
 
     const connection = yield* Queue.take(vltra.connections)
@@ -260,6 +303,96 @@ layer(shellPlatform(), { buildPerTest: true })('Shell keys and page', it => {
       yield* play.expect(card('ses_busy')).toExist()
       yield* page.store(openSectionKey, null)
       yield* play.expect(card('ses_busy')).toBeAbsent()
+    })
+  )
+
+  it.effect('the header shows the usage line, a hairline and the host’s load once loaded', () =>
+    Effect.gen(function* () {
+      // Off Linux the host answers 503, and `usage` unreachable no pools: neither shows.
+      const { play, vltra } = yield* mounted
+      const usageLine = HtmlLocator.label('Usage left')
+      const hostLoad = HtmlLocator.label('Host load')
+      const hairline = Locator.and(Locator.attr('aria-hidden', 'true'), Locator.className('w-px'))
+
+      yield* play.expect(usageLine).toBeAbsent()
+      yield* play.expect(hostLoad).toBeAbsent()
+
+      yield* Ref.set(vltra.usage, { pools: [claudePool] })
+      yield* Ref.set(vltra.host, quietHost)
+      yield* TestClock.adjust('1 minute')
+      yield* play.expect(usageLine).toHaveText('Claude 45% 5d')
+      yield* play.expect(hostLoad).toHaveText('CPU 41% · RAM 39%')
+      yield* play.expect(hairline).toExist()
+
+      // A failed read keeps the last.
+      yield* Ref.set(vltra.usage, undefined)
+      yield* Ref.set(vltra.host, undefined)
+      yield* TestClock.adjust('1 minute')
+      yield* play.expect(usageLine).toHaveText('Claude 45% 5d')
+      yield* play.expect(hostLoad).toHaveText('CPU 41% · RAM 39%')
+    })
+  )
+
+  it.effect('the host panel reads who uses the host only while open, afresh each open', () =>
+    Effect.gen(function* () {
+      const { play, vltra } = yield* mountShell(rows, withHost)
+
+      yield* TestClock.adjust('30 seconds')
+      assert.deepStrictEqual(yield* Ref.get(vltra.hostUsageReads), [])
+
+      yield* play.focus(hostTrigger)
+      yield* play.expect(HtmlLocator.role('list', { name: 'Who' })).toExist()
+      assert.deepStrictEqual(yield* Ref.get(vltra.hostUsageReads), ['10m'])
+
+      // Every 10 s while open.
+      yield* TestClock.adjust('10 seconds')
+      assert.deepStrictEqual(yield* Ref.get(vltra.hostUsageReads), ['10m', '10m'])
+
+      yield* play.blur(hostTrigger)
+      yield* play.expect(HtmlLocator.role('region', { name: 'Resources' })).toBeAbsent()
+      yield* TestClock.adjust('1 minute')
+      assert.deepStrictEqual(yield* Ref.get(vltra.hostUsageReads), ['10m', '10m'])
+
+      yield* play.focus(hostTrigger)
+      yield* play.expect(HtmlLocator.role('list', { name: 'Who' })).toExist()
+      assert.deepStrictEqual(yield* Ref.get(vltra.hostUsageReads), ['10m', '10m', '10m'])
+    })
+  )
+
+  it.effect('a range picked is read at once and kept for the browser; another tab’s follows', () =>
+    Effect.gen(function* () {
+      const { play, vltra, page } = yield* mountShell(rows, withHost)
+
+      const choice = (name: string) =>
+        Locator.inside(
+          HtmlLocator.role('group', { name: 'Range' }),
+          HtmlLocator.role('button', { name })
+        )
+
+      yield* hoverHost(play)
+      yield* play.click(choice('1h'))
+      yield* play.expect(choice('1h')).toHaveAttribute('aria-pressed', 'true')
+      assert.deepStrictEqual(yield* Ref.get(vltra.hostUsageReads), ['10m', '1h'])
+      assert.strictEqual(yield* storedRange, '1h')
+
+      yield* page.store(hostRangeKey, '24h')
+      yield* play.expect(choice('24h')).toHaveAttribute('aria-pressed', 'true')
+      assert.deepStrictEqual(yield* Ref.get(vltra.hostUsageReads), ['10m', '1h', '24h'])
+
+      // Removed (or an old value): 10 minutes.
+      yield* page.store(hostRangeKey, null)
+      yield* play.expect(choice('10m')).toHaveAttribute('aria-pressed', 'true')
+    })
+  )
+
+  it.effect('a session in the host panel opens in Agents and closes the panel', () =>
+    Effect.gen(function* () {
+      const { play } = yield* mountShell(rows, withHost)
+
+      yield* hoverHost(play)
+      yield* play.click(HtmlLocator.role('link', { name: 'EFFECT UI: feat/effect-ui-port' }))
+      assert.strictEqual(yield* currentUrl, '/?session=ses_effect')
+      yield* play.expect(HtmlLocator.role('list', { name: 'Who' })).toBeAbsent()
     })
   )
 })

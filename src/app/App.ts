@@ -6,9 +6,11 @@ import { Toaster } from 'effect/ui/kit'
 import { Toasts } from './kit/Toast.ts'
 import { ToastActions } from './kit/ToastAction.ts'
 import { agentsSections } from '#domain/Board'
+import { HostRange } from '#domain/Vltra'
 import { isMac } from './keys/InstalledApp.ts'
 import { ShellPage } from './Pages.ts'
 import { AppRoute } from './routes.ts'
+import { hostRangeKey, storedHostRange } from './shell/HostRangeStore.ts'
 import { openSectionKey, sectionOf } from './shell/OpenSection.ts'
 
 export const AppMessage = UiSchema.TaggedEnum({
@@ -22,7 +24,9 @@ export const AppProps = Schema.Struct({
   /** The client build the page runs (`index.html`'s `vltra-build`), `null` without one. */
   build: Schema.NullOr(Schema.String),
   /** A Mac (`⌃` free, `⌘` edits): the keys' chords. */
-  mac: Schema.Boolean
+  mac: Schema.Boolean,
+  /** The host graph's range this browser kept (`vltra.host.range`). */
+  hostRange: HostRange
 })
 
 /** The build `index.html` names (the client build writes it; `vite dev` serves `development`). */
@@ -38,12 +42,14 @@ export const appProps = Effect.gen(function* () {
   const route = yield* Router.currentRoute(AppRoute)
   const store = yield* KeyValueStore.KeyValueStore
   const stored = yield* store.get(openSectionKey).pipe(Effect.orElseSucceed(() => undefined))
+  const range = yield* store.get(hostRangeKey).pipe(Effect.orElseSucceed(() => undefined))
 
   return {
     route,
     openSection: sectionOf(stored),
     build: yield* pageBuild,
-    mac: isMac(navigator.userAgent)
+    mac: isMac(navigator.userAgent),
+    hostRange: storedHostRange(range)
   }
 })
 
@@ -101,7 +107,8 @@ export const AppNoDeps = Html.component({
                 route: model.route,
                 openSection: h.props.openSection,
                 build: h.props.build,
-                mac: h.props.mac
+                mac: h.props.mac,
+                hostRange: h.props.hostRange
               },
               // The launcher comes in its own slice: `+ New session` and `c` / `⌘K` open nothing yet.
               onEmit: { RequestedLauncher: () => undefined },

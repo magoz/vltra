@@ -1,6 +1,6 @@
 import { agentsSections } from '#domain/Board'
 import type { RowOverride } from '#domain/Board'
-import { VltraRow } from '#domain/Vltra'
+import { HostRange, VltraRow } from '#domain/Vltra'
 import { Schema } from 'effect'
 import { UiSchema } from 'effect/ui'
 import { AppRoute } from '../routes.ts'
@@ -82,7 +82,13 @@ export const ShellModel = Schema.Struct({
   /** Launches whose dismissal is on its way (their × waits). */
   dismissing: Schema.ReadonlySet(Schema.String),
   /** The keyboard's focus is on a link or a button: Enter is that control's. */
-  controlFocused: Schema.Boolean
+  controlFocused: Schema.Boolean,
+  /** The header's host panel shows (who uses the host is read only then). */
+  hostPanelOpen: Schema.Boolean,
+  /** How many times it opened: each open reads who uses the host afresh. */
+  hostPanelOpens: Schema.Number,
+  /** The host graph's range (`10m`…`24h`), kept for this browser. */
+  hostRange: HostRange
 })
 
 export type ShellModel = typeof ShellModel.Type
@@ -137,6 +143,11 @@ export const ShellMessage = UiSchema.TaggedEnum({
   OpenedNotification: { url: Schema.String },
   ChangedStoredSection: { section: Schema.NullOr(AgentsSectionSchema) },
   MovedFocus: { onControl: Schema.Boolean },
+  RequestedOpenHostPanel: {},
+  RequestedCloseHostPanel: {},
+  PickedHostRange: { range: HostRange },
+  RequestedHostSession: { sessionID: Schema.String },
+  ChangedStoredHostRange: { range: HostRange },
   ClickedDismissLaunch: { id: Schema.String },
   SucceededDismissLaunch: { id: Schema.String },
   FailedDismissLaunch: { id: Schema.String, message: Schema.String },

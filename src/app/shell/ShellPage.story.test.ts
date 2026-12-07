@@ -24,7 +24,12 @@ describe('Shell page', () => {
       const story = yield* Story.make(ShellNoDeps, shellProps('/'))
 
       story.expectExact(RefreshPush.make({})).resolve(RefreshPush, Component.noop)
-      story.keepPending('live').keepPending('settings').keepPending('launcher')
+      story
+        .keepPending('live')
+        .keepPending('settings')
+        .keepPending('launcher')
+        .keepPending('usage')
+        .keepPending('host')
     })
   )
 

@@ -2,6 +2,7 @@ import { needYouCount, needYouText, showsWorking, workingDetail } from '#domain/
 import type { LinkStatus } from '#domain/LinkStatus'
 import type { VltraCounts } from '#domain/Vltra'
 import type { VltraScreen } from '#domain/VltraHref'
+import type { View } from 'effect/ui'
 import type { Html } from 'effect/ui/html'
 import { AppRoute, dashboardTo, screenOf } from '../routes.ts'
 import type { DashboardRoute } from '../routes.ts'
@@ -74,7 +75,9 @@ export const CountLine = <M>(h: Html.H<M>, counts: VltraCounts) => {
 
 /**
  * Desktop only (the phone gets its tab bar in a later slice): the logo and the tabs on the left
- * (the logo is the title), the count line centred, on the right the connection when not live.
+ * (the logo is the title), the count line centred, on the right the usage line (`usage`, once
+ * loaded), a hairline, the host's load (`host`, never off Linux) and, only when not live, the
+ * connection. The caller draws the usage line and the host's load (their events are its own).
  */
 export const VltraHeader = <M>(
   h: Html.H<M>,
@@ -82,9 +85,11 @@ export const VltraHeader = <M>(
     readonly route: DashboardRoute
     readonly counts: VltraCounts
     readonly link: LinkStatus
+    readonly usage?: View.Input<M> | undefined
+    readonly host?: View.Input<M> | undefined
   }
 ) => {
-  const { route, counts, link } = options
+  const { route, counts, link, usage, host } = options
   const screen = screenOf(route)
 
   return h.header
@@ -116,10 +121,17 @@ export const VltraHeader = <M>(
           )
       ),
       h.div.class('text-sm whitespace-nowrap').children(CountLine(h, counts)),
-      h.div.class('flex items-center justify-end gap-x-5 whitespace-nowrap').children(
-        // PLACEHOLDER (next slice, plans/effect-ui-port.md): the usage line (`UsageLine`), a
-        // hairline and the host's load (`HostLoad`) go here, before the connection.
-        HeaderConnection(h, { key: link.healthy ? 'live' : 'down', props: { link } })
-      )
+      h.div
+        .class('flex items-center justify-end gap-x-5 whitespace-nowrap')
+        .children(
+          usage,
+          usage === undefined || host === undefined
+            ? null
+            : h.span
+                .attr('aria-hidden', 'true')
+                .class('bg-border h-4.5 w-px shrink-0 max-[84rem]:hidden'),
+          host,
+          HeaderConnection(h, { key: link.healthy ? 'live' : 'down', props: { link } })
+        )
     )
 }

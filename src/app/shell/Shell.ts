@@ -3,6 +3,7 @@ import type { AgentsSection, RowChange } from '#domain/Board'
 import { steppedIndex } from '#domain/AgentsCursor'
 import { linkStatus } from '#domain/LinkStatus'
 import { countRows, isSnoozed } from '#domain/SessionState'
+import { HostRange } from '#domain/Vltra'
 import type { VltraScreen } from '#domain/VltraHref'
 import { wakeText } from '#domain/SnoozeTime'
 import { Clock, Duration, Effect, Layer, Option, Predicate, Ref, Schema, Stream } from 'effect'
@@ -18,12 +19,17 @@ import { Launches } from '../launches/services/Launches.ts'
 import { Page } from '../page/Page.ts'
 import { ShortcutsDialogLazy } from '../Pages.ts'
 import { BrowserPush } from '../push/services/BrowserPush.ts'
+import { HostLoad, hostUsageRead } from '../components/HostLoad.ts'
+import { UsageLine } from '../components/UsageLine.ts'
 import { VltraHeader } from '../components/VltraHeader.ts'
 import { ToastTypeSchema } from '../kit/Toast.ts'
 import { ToastActions } from '../kit/ToastAction.ts'
 import { FollowVltra } from '../queries/FollowVltra.ts'
+import { GetHost } from '../queries/GetHost.ts'
+import { GetHostUsage } from '../queries/GetHostUsage.ts'
 import { GetLauncherList } from '../queries/GetLauncherList.ts'
 import { GetSettings } from '../queries/GetSettings.ts'
+import { GetUsage } from '../queries/GetUsage.ts'
 import { AppRoute, dashboardTo, screenOf, withProject, withSession } from '../routes.ts'
 import type { DashboardRoute } from '../routes.ts'
 import { focusComposer } from '../sessions/ChatComposer.ts'
@@ -36,6 +42,7 @@ import { AgentsSectionSchema, SessionWrite, ShellEvents, ShellMessage } from './
 import type { ShellKey, ShellModel, Undo } from './ShellModel.ts'
 import { capturedKeyMessage, doneTarget, pressedKeyMessage, snoozeTarget } from './ShellKeys.ts'
 import type { KeyContext } from './ShellKeys.ts'
+import { hostRangeKey, storedHostRange } from './HostRangeStore.ts'
 import { openSectionKey, sectionOf } from './OpenSection.ts'
 import { onAgents, shellState } from './ShellState.ts'
 import type { ShellState } from './ShellState.ts'
@@ -102,6 +109,19 @@ export class SaveOpenSection extends Command.Service<SaveOpenSection>()('agents/
         (section === null ? store.remove(openSectionKey) : store.set(openSectionKey, section)).pipe(
           Effect.ignore
         )
+    })
+  )
+}
+
+/** Keeps the host graph's range this browser picked (a refused storage keeps it for the page). */
+export class SaveHostRange extends Command.Service<SaveHostRange>()('host/SaveHostRange', {
+  args: { range: HostRange }
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const store = yield* KeyValueStore.KeyValueStore
+
+      return ({ range }) => store.set(hostRangeKey, range).pipe(Effect.ignore)
     })
   )
 }
@@ -603,13 +623,42 @@ const ShellView = ShellDef.view((h, model) => {
       ? undefined
       : countRows(Array.from(state.view.rows.values()), state.now)
 
+  // Hidden until loaded; a failed read keeps the last (`AsyncResult.value`).
+  const usage = Option.getOrUndefined(AsyncResult.value(h.queries.usage))
+  const host = Option.getOrUndefined(AsyncResult.value(h.queries.host))
+  const now = state.now
+
   return h.div.class('flex min-h-dvh flex-col font-mono text-sm lg:h-dvh').children(
     VltraHeader(h, {
       route: model.route,
       counts: counts ?? noCounts,
       link: AsyncResult.isSuccess(live)
         ? linkStatus(live.waiting ? 'reconnecting' : 'live', live.value.connection)
-        : linkStatus('reconnecting', { status: 'connecting', since: 0, failures: 0 })
+        : linkStatus('reconnecting', { status: 'connecting', since: 0, failures: 0 }),
+      usage:
+        usage === undefined || now === undefined || usage.pools.length === 0
+          ? undefined
+          : UsageLine(h, { key: 'usage', props: { usage, now } }),
+      host:
+        host === undefined || now === undefined
+          ? undefined
+          : HostLoad(h, {
+              key: 'host',
+              props: {
+                host,
+                read: hostUsageRead(h.queries.hostUsage),
+                now,
+                range: model.hostRange,
+                open: model.hostPanelOpen
+              },
+              onEmit: {
+                RequestedOpen: () => ShellMessage.RequestedOpenHostPanel(),
+                RequestedClose: () => ShellMessage.RequestedCloseHostPanel(),
+                PickedRange: ({ range }) => ShellMessage.PickedHostRange({ range }),
+                RequestedSession: ({ sessionID }) =>
+                  ShellMessage.RequestedHostSession({ sessionID })
+              }
+            })
     }),
     h.main
       .class('flex min-h-0 flex-1 flex-col max-lg:pb-[calc(3.5rem+env(safe-area-inset-bottom))]')
@@ -675,7 +724,10 @@ export const ShellNoDeps = ShellDef.make({
       linked: false,
       updateWaiting: false,
       dismissing: new Set(),
-      controlFocused: false
+      controlFocused: false,
+      hostPanelOpen: false,
+      hostPanelOpens: 0,
+      hostRange: $.props.hostRange
     }).run(RefreshPush.make({})),
   update: {
     ChangedRoute: ($, { route }) =>
@@ -813,6 +865,20 @@ export const ShellNoDeps = ShellDef.make({
     },
     ChangedStoredSection: ($, { section }) => $.evolve({ openSection: section }),
     MovedFocus: ($, { onControl }) => $.evolve({ controlFocused: onControl }),
+    RequestedOpenHostPanel: $ =>
+      $.evolve({ hostPanelOpen: true, hostPanelOpens: opens => opens + 1 }),
+    RequestedCloseHostPanel: $ => $.evolve({ hostPanelOpen: false }),
+    PickedHostRange: ($, { range }) =>
+      $.evolve({ hostRange: range }).run(SaveHostRange.make({ range })),
+    ChangedStoredHostRange: ($, { range }) => $.evolve({ hostRange: range }),
+    // A session in the host panel: Agents with it open, pushed (the Next app's `openSession`).
+    RequestedHostSession: ($, message) =>
+      applied(
+        running(
+          evolved(planOf($.model), { cursor: null, hostPanelOpen: false }),
+          push(AppRoute.Dashboard({ search: { session: message.sessionID } }))
+        )
+      )($, message),
     ClickedDismissLaunch: ($, { id }) =>
       $.evolve({ dismissing: current => new Set([...current, id]) }).run(
         DismissLaunch.make({ id })
@@ -997,6 +1063,23 @@ export const ShellNoDeps = ShellDef.make({
           })
         )
       ),
+      // Another tab of this browser picked the host graph's range.
+      Subscription.make(
+        'stored-host-range',
+        Stream.unwrap(
+          Effect.gen(function* () {
+            const page = yield* Page
+
+            return page
+              .storageChanges(hostRangeKey)
+              .pipe(
+                Stream.map(value =>
+                  ShellMessage.ChangedStoredHostRange({ range: storedHostRange(value) })
+                )
+              )
+          })
+        )
+      ),
       // Another tab of this browser opened or folded a docked section.
       Subscription.make(
         'stored-section',
@@ -1029,11 +1112,15 @@ export const shellLayer = <E, R>(
   Layer.mergeAll(
     WriteSession.layer,
     SaveOpenSection.layer,
+    SaveHostRange.layer,
     ShowToast.layer,
     CloseToast.layer,
     FollowVltra.layer,
     GetSettings.layer,
     GetLauncherList.layer,
+    GetUsage.layer,
+    GetHost.layer,
+    GetHostUsage.layer,
     ScrollChat.layer,
     ScrollChatToEnd.layer,
     FocusComposer.layer,

@@ -1,7 +1,9 @@
 import { fromSnapshot } from '#domain/Board'
 import type { LiveVltra } from '#domain/Board'
 import { defaultSettings } from '#domain/Vltra'
-import type { LauncherList, VltraRow } from '#domain/Vltra'
+import type { LauncherList, UsageSummary, VltraRow } from '#domain/Vltra'
+import { defaultHostRange } from '#domain/HostHistory'
+import { quietHost } from '#domain/testing/HostFixtures'
 import { Option, Predicate } from 'effect'
 import { AppRoute } from '../../routes.ts'
 import type { DashboardRoute } from '../../routes.ts'
@@ -59,12 +61,19 @@ export const liveOf = (shown: ReadonlyArray<VltraRow> = rows): LiveVltra =>
 
 export const noLaunchers: LauncherList = { generatedAt: now, entries: [] }
 
-/** Every query loaded: the vltra of `shown`, the default settings, no launcher entries. */
+/**
+ * Every query loaded: the vltra of `shown`, the default settings, no launcher entries, no quotas
+ * (the `usage` dashboard unreachable) and a quiet host.
+ */
 export const loadedQueries = (shown: ReadonlyArray<VltraRow> = rows) => ({
   live: liveOf(shown),
   settings: defaultSettings,
-  launcher: noLaunchers
+  launcher: noLaunchers,
+  usage: noUsage,
+  host: quietHost
 })
+
+export const noUsage: UsageSummary = { pools: [] }
 
 /** The shell at `url` once the clock read `now`, nothing else going on. */
 export const shellAt = (url: string, fields: Partial<ShellModel> = {}): ShellModel => ({
@@ -87,6 +96,9 @@ export const shellAt = (url: string, fields: Partial<ShellModel> = {}): ShellMod
   updateWaiting: false,
   dismissing: new Set(),
   controlFocused: false,
+  hostPanelOpen: false,
+  hostPanelOpens: 0,
+  hostRange: '10m',
   ...fields
 })
 
@@ -95,5 +107,6 @@ export const shellProps = (url: string) => ({
   route: routeAt(url),
   openSection: null,
   build: 'build-1',
-  mac: false
+  mac: false,
+  hostRange: defaultHostRange
 })
