@@ -1,0 +1,131 @@
+import { agentsSections } from '#domain/Board'
+import type { RowOverride } from '#domain/Board'
+import { VltraRow } from '#domain/Vltra'
+import { Schema } from 'effect'
+import { UiSchema } from 'effect/ui'
+import { AppRoute } from '../routes.ts'
+
+// The shell's state and messages (`Shell.ts`), apart so its views (`agents/`) can name them.
+
+/** An optimistic Done / Undo / Reopen / Snooze / Wake (`#domain/Board`'s `RowOverride`). */
+export const RowOverrideSchema = Schema.Union([
+  Schema.Struct({ target: Schema.Literal('handled'), base: VltraRow }),
+  Schema.Struct({ target: Schema.Literal('finished'), base: VltraRow }),
+  Schema.Struct({ target: Schema.Literal('snoozed'), until: Schema.Number, base: VltraRow }),
+  Schema.Struct({ target: Schema.Literal('awake'), base: VltraRow })
+])
+
+export const AgentsSectionSchema = Schema.Literals(agentsSections)
+
+/** A write to a session (`Sessions`); its result reaches `update` as `*WriteSession`. */
+export const SessionWrite = UiSchema.TaggedEnum({
+  MarkHandled: {},
+  Reopen: {},
+  Snooze: { until: Schema.Number },
+  Unsnooze: {}
+})
+
+export type SessionWrite = typeof SessionWrite.Type
+
+/** What a toast's Undo runs, by the toast's id. */
+export const UndoSchema = Schema.Struct({
+  sessionID: Schema.String,
+  /** Undo of Done (reopen), of a first snooze (wake), of a resnooze (back to `until`). */
+  undo: Schema.Literals(['reopen', 'unsnooze', 'resnooze']),
+  until: Schema.optional(Schema.Number)
+})
+
+export type Undo = typeof UndoSchema.Type
+
+export const CursorSchema = Schema.Struct({
+  key: Schema.String,
+  index: Schema.Number,
+  under: Schema.NullOr(Schema.String)
+})
+
+/** The one page's route (`AppRoute`'s `Dashboard`). */
+export const DashboardRouteSchema = AppRoute.subset(['Dashboard'])
+
+export const ShellModel = Schema.Struct({
+  route: DashboardRouteSchema,
+  /** The clock (30 s), `null` until its first reading. */
+  now: Schema.NullOr(Schema.Number),
+  /** Each launch's clock (1 s) while one is being set up. */
+  launchesNow: Schema.NullOr(Schema.Number),
+  overrides: Schema.ReadonlyMap(Schema.String, RowOverrideSchema),
+  undos: Schema.ReadonlyMap(Schema.String, UndoSchema),
+  /**
+   * The tab whose history entry Vltra pushed to open a session (`use-selected-session.ts`): only
+   * there is going back the way to close it.
+   */
+  pushedOn: Schema.NullOr(Schema.String),
+  /** The keys' stop on a docked header (`#domain/AgentsCursor`). */
+  cursor: Schema.NullOr(CursorSchema),
+  openSection: Schema.NullOr(AgentsSectionSchema),
+  filterOpen: Schema.Boolean,
+  /** The session the snooze picker is open for. */
+  snoozing: Schema.NullOr(Schema.String),
+  /** The open session, once Vltra listed it (closed when it leaves the list). */
+  listedOpen: Schema.NullOr(Schema.String),
+  /** Counts toasts, so each error toast has an id of its own. */
+  toasts: Schema.Number
+})
+
+export type ShellModel = typeof ShellModel.Type
+
+/** The keys the Agents tab binds (`Shell.ts`'s `keyMessage`). */
+export const AgentsKey = Schema.Literals([
+  'down',
+  'up',
+  'enter',
+  'done',
+  'snooze',
+  'filter',
+  'escape'
+])
+
+export type AgentsKey = typeof AgentsKey.Type
+
+export const ShellMessage = UiSchema.TaggedEnum({
+  ChangedRoute: { route: DashboardRouteSchema },
+  ChangedLive: {},
+  TickedClock: { now: Schema.Number },
+  TickedLaunchClock: { now: Schema.Number },
+  ClickedSession: { sessionID: Schema.String },
+  ClickedDone: { sessionID: Schema.String },
+  ClickedSnooze: { sessionID: Schema.String },
+  ClickedReopen: { sessionID: Schema.String },
+  ClickedWake: { sessionID: Schema.String },
+  ClickedSection: { section: AgentsSectionSchema },
+  ClickedNewSession: {},
+  PickedProjectFilter: { project: Schema.NullOr(Schema.String) },
+  RequestedOpenProjectFilter: {},
+  RequestedCloseProjectFilter: {},
+  PressedKey: { key: AgentsKey },
+  PressedSessionKey: { index: Schema.Number },
+  ChoseSnoozeDialog: { until: Schema.Number },
+  RequestedCloseSnoozeDialog: {},
+  RequestedCloseSessionPanel: {},
+  FollowedSessionPanel: { sessionID: Schema.String },
+  SucceededWriteSession: { sessionID: Schema.String },
+  FailedWriteSession: {
+    sessionID: Schema.String,
+    target: Schema.String,
+    failure: Schema.String,
+    message: Schema.String,
+    toast: Schema.NullOr(Schema.String)
+  },
+  PressedToastAction: { id: Schema.String },
+  LeftOpenSession: { sessionID: Schema.String }
+})
+
+/** What the shell tells the root. */
+export const ShellEvents = UiSchema.TaggedEnum({
+  /** `+ New session`: the launcher (its own slice; nothing opens yet). */
+  RequestedLauncher: {}
+})
+
+export type ShellMessage = typeof ShellMessage.Type
+
+/** Checks the Schema's type against the domain's (a compile error if they drift). */
+export const asRowOverride = (override: typeof RowOverrideSchema.Type): RowOverride => override

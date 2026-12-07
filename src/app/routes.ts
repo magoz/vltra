@@ -78,6 +78,36 @@ export const periodOf = (route: DashboardRoute): StatsPeriod => {
   return statsPeriodOf({ get: name => params.get(name) ?? null })
 }
 
+/** The URL of a place: `vltraHref`'s rules (Stats' range only on Stats, left out at its default). */
+const dashboardAt = (
+  screen: VltraScreen,
+  project: string | undefined,
+  period: StatsPeriod,
+  session: string | undefined
+): DashboardRoute => {
+  const search: DashboardSearch = {}
+
+  if (screen !== 'agents') search.view = screen
+
+  if (project !== undefined && hasFilter(screen)) search.project = project
+
+  if (screen === 'stats') {
+    StatsPeriod.$match(period, {
+      Preset: ({ preset }) => {
+        if (preset !== defaultStatsPreset) search.range = preset
+      },
+      Days: ({ from, to }) => {
+        search.from = from
+        search.to = to
+      }
+    })
+  }
+
+  if (session !== undefined) search.session = session
+
+  return AppRoute.Dashboard({ search })
+}
+
 /**
  * The route of `screen` from `route` (`moveTo` and `vltraHref`'s rules): its project when given,
  * else Agents and Stats keep their filter between themselves; Stats keeps its range (left out
@@ -89,25 +119,14 @@ export const dashboardTo = (
   project?: string
 ): DashboardRoute => {
   const to = moveTo({ screen: screenOf(route), project: projectOf(route) }, screen, project)
-  const search: DashboardSearch = {}
 
-  if (to.screen !== 'agents') search.view = to.screen
-
-  if (to.project !== undefined) search.project = to.project
-
-  if (to.screen === 'stats') {
-    StatsPeriod.$match(periodOf(route), {
-      Preset: ({ preset }) => {
-        if (preset !== defaultStatsPreset) search.range = preset
-      },
-      Days: ({ from, to: until }) => {
-        search.from = from
-        search.to = until
-      }
-    })
-  }
-
-  if (route.search.session !== undefined) search.session = route.search.session
-
-  return AppRoute.Dashboard({ search })
+  return dashboardAt(to.screen, to.project, periodOf(route), route.search.session)
 }
+
+/** `route` with `project` as its filter (or Projects' page), or none: in place, `setProject`. */
+export const withProject = (route: DashboardRoute, project: string | undefined) =>
+  dashboardAt(screenOf(route), project, periodOf(route), route.search.session)
+
+/** `route` with `session` open, or none. */
+export const withSession = (route: DashboardRoute, session: string | undefined) =>
+  dashboardAt(screenOf(route), projectOf(route), periodOf(route), session)
