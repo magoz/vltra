@@ -6,7 +6,7 @@ import type { PushDevice } from '@/lib/data/vltra/types'
 const Key = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(200))
 
 export const BrowserSubscription = Schema.Struct({
-  endpoint: Schema.String.check(Schema.isStartsWith('https://'), Schema.isMaxLength(2048)),
+  endpoint: Schema.String.check(Schema.isStartingWith('https://'), Schema.isMaxLength(2048)),
   keys: Schema.Struct({ p256dh: Key, auth: Key })
 })
 

@@ -1,4 +1,4 @@
-import { Encoding } from 'effect'
+import * as Base64Url from 'effect/encoding/Base64Url'
 import type { SessionLinks } from '@/lib/data/vltra/types'
 
 // Every row of every snapshot needs a link; encode the server key once per base URL.
@@ -10,7 +10,7 @@ const sessionPrefix = (webUrl: URL): string => {
   if (known !== undefined) return known
 
   const origin = webUrl.origin
-  const prefix = `${origin}/server/${Encoding.encodeBase64Url(origin)}/session/`
+  const prefix = `${origin}/server/${Base64Url.encode(origin)}/session/`
 
   prefixes.set(webUrl, prefix)
 

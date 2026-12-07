@@ -3,7 +3,7 @@ import { Usage, UsageUnavailableError } from '@/lib/services/usage/service'
 import type { QuotaAccount } from '@/lib/services/usage/service'
 
 /** The usage dashboard's base URL (`VLTRA_USAGE_URL`), on loopback by default. */
-export const usageUrl = Config.string('VLTRA_USAGE_URL').pipe(
+export const usageUrl = Config.String('VLTRA_USAGE_URL').pipe(
   Config.withDefault('http://127.0.0.1:8320')
 )
 

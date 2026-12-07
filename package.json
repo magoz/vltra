@@ -27,13 +27,13 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
-    "@effect/platform-node": "4.0.0-rc.112",
-    "@opencode/client": "2.0.20",
+    "@effect/platform-node": "4.2.1",
+    "@opencode/client": "2.2.6",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cn": "^0.5.2",
     "date-fns": "^4.4.0",
-    "effect": "4.0.0-rc.112",
+    "effect": "4.2.1",
     "lucide-react": "^1.23.0",
     "next": "16.3.3",
     "react": "19.2.8",
@@ -48,8 +48,8 @@
   },
   "devDependencies": {
     "@effect/language-service": "^0.87.2",
-    "@effect/vitest": "4.0.0-rc.112",
-    "@opencode/protocol": "2.0.20",
+    "@effect/vitest": "4.2.1",
+    "@opencode/protocol": "2.2.6",
     "@oxlint/plugins": "1.78.0",
     "@tailwindcss/postcss": "^4",
     "@testing-library/dom": "^10.4.2",
@@ -66,6 +66,6 @@
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5",
-    "vitest": "4.1.11"
+    "vitest": "5.1.2"
   }
 }

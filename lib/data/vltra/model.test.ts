@@ -1,6 +1,5 @@
 import { describe, expect, it } from '@effect/vitest'
 import { Schema } from 'effect'
-import * as FastCheck from 'effect/testing/FastCheck'
 import { VltraEvent } from '@/lib/data/vltra/events'
 import {
   applyEvent,
@@ -606,7 +605,7 @@ const eventFor = (step: typeof EventStep.Type, at: number, model: VltraModel): V
 describe('state machine invariants', () => {
   it.prop(
     'blocked wins, handled is run-scoped, and a replayed sequence is stable',
-    [Schema.toArbitrary(Schema.Array(EventStep))(FastCheck)],
+    [Schema.Array(EventStep)],
     ([steps]) => {
       const events: Array<VltraEvent> = []
 

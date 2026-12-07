@@ -1,10 +1,13 @@
-# Effect is pinned to 4.0.0-rc.112, the exact version @opencode/client@2.0.20 (and its
-# @opencode/protocol and @opencode/schema dependencies) requires, so the app and the client share
-# one Effect instance. @effect/vitest rc.112 declares vitest <5, hence vitest 4.
-# @effect/platform-node rc.112 depends on platform-node-shared ^rc.112, which floats to a release
-# that peers on a newer Effect; pin it to rc.112 so it stays on the shared runtime.
+# Effect 4.2 (effect/ui ships in it). @opencode/client 2.2.6 (the live OpenCode's version) peers
+# on effect 4.1.0 exactly; it is allowed on 4.2 and the override keeps one Effect instance.
 overrides:
-  '@effect/platform-node@4.0.0-rc.112>@effect/platform-node-shared': 4.0.0-rc.112
+  effect: 4.2.1
+
+peerDependencyRules:
+  allowedVersions:
+    '@opencode/client>effect': 4.2.1
+    '@opencode/protocol>effect': 4.2.1
+    '@opencode/schema>effect': 4.2.1
 
 allowBuilds:
   sharp: true
@@ -13,3 +16,9 @@ allowBuilds:
   '@parcel/watcher': false
   msw: false
   msgpackr-extract: false
+
+minimumReleaseAgeExclude:
+  - '@effect/platform-node-shared@4.2.1'
+  - '@effect/platform-node@4.2.1'
+  - '@effect/vitest@4.2.1'
+  - effect@4.2.1

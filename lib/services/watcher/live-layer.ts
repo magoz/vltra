@@ -12,8 +12,8 @@ import type { LaunchRequest, WatcherOperations } from '@/lib/services/watcher/se
  * listens by default for the same user.
  */
 export const watcherSocket = Config.all({
-  explicit: Config.option(Config.nonEmptyString('VLTRA_WATCHER_SOCKET')),
-  runtime: Config.option(Config.nonEmptyString('XDG_RUNTIME_DIR'))
+  explicit: Config.option(Config.NonEmptyString('VLTRA_WATCHER_SOCKET')),
+  runtime: Config.option(Config.NonEmptyString('XDG_RUNTIME_DIR'))
 }).pipe(
   Config.map(({ explicit, runtime }) =>
     Option.getOrElse(explicit, () =>

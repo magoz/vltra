@@ -15,10 +15,10 @@ import { Config, Option } from 'effect'
  */
 export const stateFilePath = (variable: string, name: string) =>
   Config.all({
-    file: Config.option(Config.string(variable)),
-    stateHome: Config.option(Config.string('XDG_STATE_HOME')),
-    home: Config.string('HOME').pipe(Config.withDefault(homedir())),
-    mode: Config.string('NODE_ENV').pipe(Config.withDefault('production'))
+    file: Config.option(Config.String(variable)),
+    stateHome: Config.option(Config.String('XDG_STATE_HOME')),
+    home: Config.String('HOME').pipe(Config.withDefault(homedir())),
+    mode: Config.String('NODE_ENV').pipe(Config.withDefault('production'))
   }).pipe(
     Config.map(({ file, stateHome, home, mode }) =>
       Option.getOrElse(file, () =>

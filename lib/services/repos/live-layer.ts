@@ -16,7 +16,7 @@ import {
   Semaphore,
   Stream
 } from 'effect'
-import { ChildProcess, ChildProcessSpawner } from 'effect/unstable/process'
+import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import type { LeftoverBranch, RepoCheckout, RepoWorktree } from '@/lib/data/vltra/types'
 import {
   ancestryChecks,
@@ -685,13 +685,13 @@ export const makeRepos = (options: ReposOptions) =>
     return operations
   })
 
-const HomeDirectory = Config.string('HOME').pipe(Config.withDefault(homedir()))
+const HomeDirectory = Config.String('HOME').pipe(Config.withDefault(homedir()))
 
 /** Launcher roots from `VLTRA_LAUNCHER_ROOTS` (read once, when the layer is built). */
 export const ReposLive = Layer.effect(
   Repos,
   Effect.gen(function* () {
-    const configured = yield* Config.option(Config.string('VLTRA_LAUNCHER_ROOTS'))
+    const configured = yield* Config.option(Config.String('VLTRA_LAUNCHER_ROOTS'))
     const home = yield* HomeDirectory
 
     return yield* makeRepos({ roots: launcherRoots(configured, home) })

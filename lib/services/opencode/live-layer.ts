@@ -22,7 +22,7 @@ import {
   Schema,
   Stream
 } from 'effect'
-import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/unstable/http'
+import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http'
 import type { OpenCodeSnapshot } from '@/lib/data/vltra/model'
 import type {
   PendingForm,

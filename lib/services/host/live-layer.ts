@@ -610,7 +610,7 @@ export const makeHost = (options: HostOptions) =>
     return Host.of({ reading, scopes })
   })
 
-const HomeDirectory = Config.string('HOME').pipe(Config.withDefault(homedir()))
+const HomeDirectory = Config.String('HOME').pipe(Config.withDefault(homedir()))
 
 /**
  * The live machine: `/proc`, `/sys/fs/cgroup`, OpenCode's service file (`OPENCODE_SERVICE_FILE`,
@@ -620,7 +620,7 @@ const HomeDirectory = Config.string('HOME').pipe(Config.withDefault(homedir()))
 export const HostLive = Layer.effect(
   Host,
   Effect.gen(function* () {
-    const configured = yield* Config.option(Config.string('VLTRA_LAUNCHER_ROOTS'))
+    const configured = yield* Config.option(Config.String('VLTRA_LAUNCHER_ROOTS'))
     const home = yield* HomeDirectory
 
     return yield* makeHost({

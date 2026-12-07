@@ -26,7 +26,7 @@ chat it proxies keeps OpenCode's own auth (`opencode pair`).
 ## Requirements
 
 - Node 24, pnpm 11
-- OpenCode **2.0.20** running as a service on the same machine (`opencode serve --service`);
+- OpenCode **2.2.6** running as a service on the same machine (`opencode serve --service`);
   Vltra discovers it and never starts one
 - `git`, and `gh` (logged in) for PR status
 - HTTPS in front of it for the phone and Web Push (e.g. Caddy)
@@ -60,8 +60,8 @@ All variables: [`AGENTS.md`](AGENTS.md#configuration).
 pnpm verify   # format + typecheck + lint + test + build
 ```
 
-The integration suite starts an isolated `opencode serve` 2.0.20 (skipped if the binary is
-missing) and never touches a live service.
+The integration suite starts an isolated `opencode serve` 2.2.6 (skipped if the binary is
+missing or another version) and never touches a live service.
 
 ## License
 

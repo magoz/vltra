@@ -328,7 +328,7 @@ export const makeWatcherBackend = Effect.gen(function* () {
  * Which backend: `VLTRA_LAUNCHER` (`watcher` | `opencode`); by default `opencode` (in-process),
  * so only a deployment that runs a Watcher daemon opts into it.
  */
-export const launcherBackend = Config.literals(['watcher', 'opencode'], 'VLTRA_LAUNCHER').pipe(
+export const launcherBackend = Config.Literals(['watcher', 'opencode'], 'VLTRA_LAUNCHER').pipe(
   Config.withDefault('opencode')
 )
 

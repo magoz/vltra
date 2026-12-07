@@ -61,7 +61,7 @@ export class VltraStore extends Context.Service<VltraStore, VltraStoreOperations
  * Base URL of OpenCode's own web UI, used for the chat iframe and "Open in OpenCode": Vltra's own
  * origin, which proxies it (`proxy.ts`).
  */
-export const openCodeWebUrl = Config.url('VLTRA_OPENCODE_WEB_URL').pipe(
+export const openCodeWebUrl = Config.URL('VLTRA_OPENCODE_WEB_URL').pipe(
   Config.withDefault(new URL('https://vltra.localhost'))
 )
 
