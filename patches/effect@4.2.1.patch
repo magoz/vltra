@@ -371,6 +371,27 @@ index 88dcbb3c66418437ae76778324f362900d9532ad..b6c17518d49d6eef5fd9bcd51c74e9f1
    list.addEventListener("focusin", onFocus, {
      signal: own.signal
    });
+diff --git a/dist/ui/kit/internal/hoverArea.js b/dist/ui/kit/internal/hoverArea.js
+index fc91360cc8a3e6101c9b4c6fd0285daaa680add4..2f552245542c4d227f5da96ad5f614e72ad3de4d 100644
+--- a/dist/ui/kit/internal/hoverArea.js
++++ b/dist/ui/kit/internal/hoverArea.js
+@@ -51,8 +51,15 @@ export const watchHoverArea = (node, signal, triggers, report) => {
+     from = null;
+     change(true);
+   }, options);
++  // The pointer moved into a frame (an iframe's own document hears its moves
++  // from then on, so no pointermove here says it left) or out of the window.
++  const enteredFrame = target => {
++    const element = elementOf(target);
++    return element !== null && element.matches("iframe, frame, object, embed") && !inside(target);
++  };
+   listenTrees(node, "pointerout", event => {
+-    if (!isHover(event) || event.relatedTarget !== null) return;
++    if (!isHover(event)) return;
++    if (event.relatedTarget !== null && !enteredFrame(event.relatedTarget)) return;
+     from = null;
+     change(true);
+   }, options);
 diff --git a/src/ui/kit/Toast.ts b/src/ui/kit/Toast.ts
 index 533e540e4e2d8c294b8d126e15c1b9c61ea407ea..fe820f34ffd3f94f197373e5af27f0a4586ffe8d 100644
 --- a/src/ui/kit/Toast.ts
@@ -752,3 +773,24 @@ index b1d13646de414cce1d046a55f5f03154ed410722..d38decf8cba370a1a7c6a7e416e92b26
          list.addEventListener("focusin", onFocus, { signal: own.signal })
          // The focus leaves one element before it reaches the next, so the item it goes to is known a moment later.
          list.addEventListener("focusout", () => {
+diff --git a/src/ui/kit/internal/hoverArea.ts b/src/ui/kit/internal/hoverArea.ts
+index e7fd939334b9ca8a507b7c43eacc92133dac218d..0526bbf8e909981e84742004638dfa6b9fbcd720 100644
+--- a/src/ui/kit/internal/hoverArea.ts
++++ b/src/ui/kit/internal/hoverArea.ts
+@@ -53,8 +53,15 @@ export const watchHoverArea = (
+     from = null
+     change(true)
+   }, options)
++  // The pointer moved into a frame (an iframe's own document hears its moves
++  // from then on, so no pointermove here says it left) or out of the window.
++  const enteredFrame = (target: EventTarget | null) => {
++    const element = elementOf(target)
++    return element !== null && element.matches("iframe, frame, object, embed") && !inside(target)
++  }
+   listenTrees(node, "pointerout", (event) => {
+-    if (!isHover(event) || event.relatedTarget !== null) return
++    if (!isHover(event)) return
++    if (event.relatedTarget !== null && !enteredFrame(event.relatedTarget)) return
+     from = null
+     change(true)
+   }, options)
