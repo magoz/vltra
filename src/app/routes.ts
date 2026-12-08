@@ -130,3 +130,7 @@ export const withProject = (route: DashboardRoute, project: string | undefined) 
 /** `route` with `session` open, or none. */
 export const withSession = (route: DashboardRoute, session: string | undefined) =>
   dashboardAt(screenOf(route), projectOf(route), periodOf(route), session)
+
+/** `route` with Stats' range `period` (in place: `nav.setPeriod`). */
+export const withPeriod = (route: DashboardRoute, period: StatsPeriod) =>
+  dashboardAt(screenOf(route), projectOf(route), period, route.search.session)

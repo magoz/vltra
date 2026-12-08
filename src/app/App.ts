@@ -29,7 +29,9 @@ export const AppProps = Schema.Struct({
   /** The host graph's range this browser kept (`vltra.host.range`). */
   hostRange: HostRange,
   /** The phone layout, measured before the first paint (`phoneQuery`). */
-  phone: Schema.Boolean
+  phone: Schema.Boolean,
+  /** The browser's time zone, which Stats' days and hours follow. */
+  timeZone: Schema.String
 })
 
 /** The build `index.html` names (the client build writes it; `vite dev` serves `development`). */
@@ -53,7 +55,8 @@ export const appProps = Effect.gen(function* () {
     build: yield* pageBuild,
     mac: isMac(navigator.userAgent),
     hostRange: storedHostRange(range),
-    phone: window.matchMedia(phoneQuery).matches
+    phone: window.matchMedia(phoneQuery).matches,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
   }
 })
 
@@ -113,7 +116,8 @@ export const AppNoDeps = Html.component({
                 build: h.props.build,
                 mac: h.props.mac,
                 hostRange: h.props.hostRange,
-                phone: h.props.phone
+                phone: h.props.phone,
+                timeZone: h.props.timeZone
               },
               fallback: result => shellFallback(h, Predicate.isTagged(result, 'Failure'))
             })

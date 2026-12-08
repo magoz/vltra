@@ -89,14 +89,19 @@ const applies = (context: KeyContext, key: ShellKey): boolean => {
   const agents = screen === 'agents'
   // Projects' list (desktop): its rows, its search, the page's Agents.
   const projects = screen === 'projects' && !context.phone && state.projects !== undefined
-  // The chat docks beside Projects' page.
-  const split = agents || screen === 'projects'
+  const stats = screen === 'stats'
+  // The chat docks beside Projects' page and Stats.
+  const split = agents || screen === 'projects' || stats
 
   switch (key) {
     case 'down':
     case 'up':
-    case 'filter':
       return agents || projects
+    case 'filter':
+      return agents || projects || stats
+    case 'shorterRange':
+    case 'longerRange':
+      return stats
     case 'enter':
       return agents
         ? state.focused !== undefined
@@ -107,7 +112,7 @@ const applies = (context: KeyContext, key: ShellKey): boolean => {
       return split && doneTarget(state) !== undefined
     case 'snooze':
       return agents && snoozeTarget(state) !== undefined
-    // The chat shows beside Agents and Projects (Stats' split comes with it).
+    // The chat shows beside Agents, Projects and Stats.
     case 'insert':
     case 'scrollUp':
     case 'scrollDown':
@@ -139,8 +144,6 @@ export const keyMessage = (
 
   // Enter on a focused link or button activates it (the leader's Enter is Vltra's).
   if (!claimed && action === 'enter' && context.controlFocused) return undefined
-
-  if (action === 'shorterRange' || action === 'longerRange') return undefined
 
   if (action !== undefined) {
     return applies(context, action) ? ShellMessage.PressedKey({ key: action }) : undefined

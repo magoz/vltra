@@ -15,6 +15,7 @@ import type { BrowserPush } from '../../push/services/BrowserPush.ts'
 import type { Sessions } from '../../sessions/services/Sessions.ts'
 import type { UserSettings } from '../../settings/services/UserSettings.ts'
 import type { Vltra } from '../../vltra/services/Vltra.ts'
+import { StatsReadFailed, StatsReads } from '../../stats/services/StatsReads.ts'
 import { AppRoute } from '../../routes.ts'
 import { shellLayer, ShellNoDeps } from '../Shell.ts'
 
@@ -34,8 +35,22 @@ export type ShellServices =
   | UserSettings
   | Projects
 
-export const harnessOf = (services: Layer.Layer<ShellServices>) => {
-  const Shell = ShellNoDeps.pipe(Component.provide(shellLayer(services)))
+/** Stats' reads in a test that does not show Stats: each fails. */
+const noStatsReads = Layer.succeed(
+  StatsReads,
+  StatsReads.of({
+    report: () => Effect.fail(new StatsReadFailed({ message: 'not in this test' })),
+    hours: () => Effect.fail(new StatsReadFailed({ message: 'not in this test' })),
+    projects: () => Effect.fail(new StatsReadFailed({ message: 'not in this test' })),
+    github: () => Effect.fail(new StatsReadFailed({ message: 'not in this test' }))
+  })
+)
+
+export const harnessOf = (
+  services: Layer.Layer<ShellServices>,
+  stats: Layer.Layer<StatsReads> = noStatsReads
+) => {
+  const Shell = ShellNoDeps.pipe(Component.provide(shellLayer(Layer.merge(services, stats))))
 
   return Html.component({
     name: 'ShellHarness',
@@ -57,7 +72,8 @@ export const harnessOf = (services: Layer.Layer<ShellServices>) => {
                   build: pageBuild,
                   mac: false,
                   hostRange: h.props.hostRange,
-                  phone: h.props.phone
+                  phone: h.props.phone,
+                  timeZone: 'UTC'
                 }
               })
           ]

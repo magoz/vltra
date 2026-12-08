@@ -106,6 +106,7 @@ export const shellAt = (url: string, fields: Partial<ShellModel> = {}): ShellMod
   launcherOpens: 0,
   awaitedLaunch: null,
   recordingKey: false,
+  statsSample: null,
   ...projectsInit,
   ...fields
 })
@@ -117,5 +118,6 @@ export const shellProps = (url: string) => ({
   build: 'build-1',
   mac: false,
   hostRange: defaultHostRange,
-  phone: false
+  phone: false,
+  timeZone: 'UTC'
 })

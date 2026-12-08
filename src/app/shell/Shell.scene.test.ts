@@ -80,7 +80,7 @@ describe('Shell', () => {
     })
   )
 
-  it.effect('follows the route: another tab shows its placeholder, keeping the session', () =>
+  it.effect('follows the route: another tab shows, the open session docked beside it', () =>
     Effect.gen(function* () {
       const s = yield* sceneAt('/?session=ses_a')
 
@@ -90,7 +90,7 @@ describe('Shell', () => {
       )
         .expect(HtmlLocator.role('link', { name: 'Stats' }))
         .toHaveAttribute('aria-current', 'page')
-        .expect(Locator.attr('data-placeholder', 'stats'))
+        .expect(HtmlLocator.role('region', { name: 'Session' }))
         .toExist()
         .expect(HtmlLocator.role('link', { name: 'Agents' }))
         .toHaveAttribute('href', '/?session=ses_a')

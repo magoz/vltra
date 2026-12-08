@@ -7,7 +7,18 @@ import { countRows, isSnoozed } from '#domain/SessionState'
 import { HostRange } from '#domain/Vltra'
 import type { VltraScreen } from '#domain/VltraHref'
 import { wakeText } from '#domain/SnoozeTime'
-import { Clock, Duration, Effect, Layer, Option, Predicate, Ref, Schema, Stream } from 'effect'
+import {
+  Clock,
+  Duration,
+  Effect,
+  Equal,
+  Layer,
+  Option,
+  Predicate,
+  Ref,
+  Schema,
+  Stream
+} from 'effect'
 import { KeyValueStore } from 'effect/persistence'
 import { AsyncResult } from 'effect/reactivity'
 import { Command, Component, Mount, QueryPersistence, Router, Subscription } from 'effect/ui'
@@ -39,7 +50,16 @@ import { GetRunSummary } from '../queries/GetRunSummary.ts'
 import { GetSettings } from '../queries/GetSettings.ts'
 import { phoneQuery } from '../page/PhoneLayout.ts'
 import { GetUsage } from '../queries/GetUsage.ts'
-import { AppRoute, dashboardTo, screenOf, withProject, withSession } from '../routes.ts'
+import {
+  AppRoute,
+  dashboardTo,
+  periodOf,
+  projectOf,
+  screenOf,
+  withPeriod,
+  withProject,
+  withSession
+} from '../routes.ts'
 import type { DashboardRoute } from '../routes.ts'
 import { focusComposer } from '../sessions/ChatComposer.ts'
 import { OpenChat } from '../sessions/ChatFrame.ts'
@@ -56,6 +76,9 @@ import {
 } from '../settings/Settings.ts'
 import { UserSettings } from '../settings/services/UserSettings.ts'
 import { Vltra } from '../vltra/services/Vltra.ts'
+import { StatsReads } from '../stats/services/StatsReads.ts'
+import { statsSampleOf, StatsTab } from '../stats/StatsTab.ts'
+import { StatsPeriod, steppedPreset } from '#domain/StatsPeriod'
 import { projectsInit } from '../projects/ProjectsModel.ts'
 import {
   CleanUpProject,
@@ -627,6 +650,14 @@ const pressedKey = (plan: Plan, state: ShellState, key: Exclude<ShellKey, 'new'>
 
     case 'filter':
       return evolved(plan, { filterOpen: true })
+    case 'shorterRange':
+    case 'longerRange': {
+      const { route } = plan.model
+      const preset = steppedPreset(periodOf(route), key === 'shorterRange' ? -1 : 1)
+
+      return running(plan, replace(withPeriod(route, StatsPeriod.Preset({ preset }))))
+    }
+
     case 'escape':
       return close(plan)
   }
@@ -668,10 +699,7 @@ const TabBody = ShellDef.fragment(
       case 'projects':
         return ProjectsTab(h, model, state)
       case 'stats':
-        return h.div
-          .attr('data-placeholder', screen)
-          .class('text-muted-foreground flex flex-1 items-center justify-center p-8')
-          .children(`${tabNames[screen]} comes in a later slice.`)
+        return StatsTab(h, model, state)
     }
   }
 )
@@ -830,13 +858,6 @@ const ShellView = ShellDef.view((h, model) => {
   )
 })
 
-const tabNames = {
-  agents: 'Agents',
-  projects: 'Projects',
-  stats: 'Stats',
-  settings: 'Settings'
-} as const
-
 const noCounts = countRows([], 0)
 
 /** The toast that says a deploy replaced the page's build, with Reload. */
@@ -880,6 +901,7 @@ export const ShellNoDeps = ShellDef.make({
       launcherOpens: 0,
       awaitedLaunch: null,
       recordingKey: false,
+      statsSample: null,
       ...projectsInit
     }).run(RefreshPush.make({}), MoveLegacyWakeTime.make({})),
   update: {
@@ -887,6 +909,16 @@ export const ShellNoDeps = ShellDef.make({
     ChangedRoute: ($, { route }) =>
       $.evolve({
         route,
+        // Stats draws the live vltra as it was when its range or filter last changed.
+        statsSample: sample =>
+          screenOf(route) !== 'stats'
+            ? null
+            : sample !== null &&
+                screenOf($.model.route) === 'stats' &&
+                Equal.equals(periodOf(route), periodOf($.model.route)) &&
+                projectOf(route) === projectOf($.model.route)
+              ? sample
+              : statsSampleOf(shellState($.model, $.queries)),
         // Opening something else, or another tab, gives up waiting for a launch.
         awaitedLaunch: awaited =>
           awaited !== null &&
@@ -925,6 +957,10 @@ export const ShellNoDeps = ShellDef.make({
 
       const evolvedLive = $.evolve({
         linked,
+        statsSample: sample =>
+          sample === null && screenOf($.model.route) === 'stats'
+            ? statsSampleOf(shellState($.model, $.queries))
+            : sample,
         listedOpen: current => (listed && current !== selected ? selected : current),
         awaitedLaunch: followed.awaited,
         cursor: current => (followed.open === undefined ? current : null)
@@ -944,7 +980,19 @@ export const ShellNoDeps = ShellDef.make({
         ? step.run(CheckVersion.make({}))
         : step
     },
-    TickedClock: ($, { now }) => $.evolve({ now }),
+    TickedClock: ($, { now }) =>
+      $.evolve({
+        now,
+        statsSample: sample =>
+          sample === null && screenOf($.model.route) === 'stats'
+            ? statsSampleOf(shellState({ ...$.model, now }, $.queries))
+            : sample
+      }),
+    PickedStatsPeriod: ($, { period }) =>
+      $.set($.model).run(replace(withPeriod($.model.route, period))),
+    // A Stats read answered: its charts take the live vltra and clock as they are now.
+    AnsweredStatsRead: $ =>
+      $.evolve({ statsSample: statsSampleOf(shellState($.model, $.queries)) }),
     TickedLaunchClock: ($, { now }) => $.evolve({ launchesNow: now }),
     ClickedSession: ($, message) => applied(select(planOf($.model), message.sessionID))($, message),
     ClickedDone: ($, message) => {
@@ -1399,7 +1447,7 @@ export const ShellNoDeps = ShellDef.make({
  */
 export const shellLayer = <E, R>(
   services: Layer.Layer<
-    Sessions | Vltra | Launches | BrowserPush | Page | UserSettings | Projects,
+    Sessions | Vltra | Launches | BrowserPush | Page | UserSettings | Projects | StatsReads,
     E,
     R
   >
@@ -1452,7 +1500,8 @@ export const ShellLayer = shellLayer(
     BrowserPush.layerBrowser,
     Page.layerBrowser,
     UserSettings.layerRpc,
-    Projects.layerRpc
+    Projects.layerRpc,
+    StatsReads.layerBrowser
   ).pipe(Layer.provideMerge(Vltra.layerBrowser))
 )
 

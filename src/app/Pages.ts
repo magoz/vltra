@@ -26,3 +26,7 @@ export const LauncherDialogLazy = Component.lazy('LauncherDialog', () =>
 export const SettingsPageLazy = Component.lazy('SettingsPage', () =>
   import('./settings/SettingsPage.ts').then(module => module.SettingsPage)
 )
+
+export const StatsPageLazy = Component.lazy('StatsPage', () =>
+  import('./stats/StatsPage.ts').then(module => module.StatsPage)
+)

@@ -34,7 +34,9 @@ export const ShellDef = Html.component({
     /** The host graph's range this browser kept (`vltra.host.range`). */
     hostRange: HostRange,
     /** The phone layout as the window measured it before the first paint (`phoneQuery`). */
-    phone: Schema.Boolean
+    phone: Schema.Boolean,
+    /** The browser's time zone, which Stats' days and hours follow. */
+    timeZone: Schema.String
   }),
   model: ShellModel,
   message: ShellMessage,

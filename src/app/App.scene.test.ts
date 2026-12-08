@@ -15,6 +15,7 @@ describe('App', () => {
         build: null,
         mac: false,
         hostRange: '10m',
+        timeZone: 'UTC',
         phone: false
       })
 

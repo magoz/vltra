@@ -6,6 +6,8 @@ import { UiSchema } from 'effect/ui'
 import { LauncherRequest } from '../launches/Launcher.ts'
 import { ProjectsFields, WorktreeStageSchema } from '../projects/ProjectsModel.ts'
 import { AppRoute } from '../routes.ts'
+import { StatsSample } from '../stats/StatsSample.ts'
+import { StatsPeriodSchema } from '#domain/StatsPeriod'
 
 // The shell's state and messages (`Shell.ts`), apart so its views (`agents/`) can name them.
 
@@ -114,6 +116,8 @@ export const ShellModel = Schema.Struct({
   awaitedLaunch: Schema.NullOr(AwaitedLaunchSchema),
   /** Settings records a shortcut: every key is its recorder's, so the shell's keys stand down. */
   recordingKey: Schema.Boolean,
+  /** The live vltra and clock as Stats draws them, taken when its data changes (`StatsSample`). */
+  statsSample: Schema.NullOr(StatsSample),
   ...ProjectsFields
 })
 
@@ -139,7 +143,9 @@ export const ShellKey = Schema.Literals([
   'goAgents',
   'goProjects',
   'goStats',
-  'goSettings'
+  'goSettings',
+  'shorterRange',
+  'longerRange'
 ])
 
 export type ShellKey = typeof ShellKey.Type
@@ -211,6 +217,9 @@ export const ShellMessage = UiSchema.TaggedEnum({
   },
   ChangedRecordingKey: { recording: Schema.Boolean },
   LeftOpenSession: { sessionID: Schema.String },
+  // Stats (`stats/`): its range, its reads answering.
+  PickedStatsPeriod: { period: StatsPeriodSchema },
+  AnsweredStatsRead: {},
   // Projects (`projects/`): the list, a project's page, its confirmations.
   TypedProjectQuery: { text: Schema.String },
   /** A key in the desktop's `Find a project` (the arrows step, Enter and Escape leave it). */
