@@ -39,9 +39,7 @@ describe('LaunchRpcs', () => {
 
       const client = yield* RpcTest.makeClient(LaunchRpcs).pipe(
         Effect.provide(
-          LaunchRpcHandlers.pipe(
-            Layer.provide(Layer.mergeAll(launches, fake.layer, repos.layer))
-          )
+          LaunchRpcHandlers.pipe(Layer.provide(Layer.mergeAll(launches, fake.layer, repos.layer)))
         )
       )
 
