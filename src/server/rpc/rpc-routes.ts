@@ -2,17 +2,19 @@ import { Effect, Layer } from 'effect'
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { RpcSerialization, RpcServer } from 'effect/rpc'
 import { LaunchRpcs } from '@/domain/LaunchRpcs'
+import { ProjectRpcs } from '@/domain/ProjectRpcs'
 import { PushRpcs } from '@/domain/PushRpcs'
 import { SessionRpcs } from '@/domain/SessionRpcs'
 import { SettingsRpcs } from '@/domain/SettingsRpcs'
 import { isSameOrigin } from '@/server/http/same-origin'
 import { LaunchRpcHandlers } from '@/server/launches/launch-rpc-handlers.server'
+import { ProjectRpcHandlers } from '@/server/projects/project-rpc-handlers.server'
 import { PushRpcHandlers } from '@/server/push/push-rpc-handlers.server'
 import { SessionRpcHandlers } from '@/server/sessions/session-rpc-handlers.server'
 import { SettingsRpcHandlers } from '@/server/settings/settings-rpc-handlers.server'
 
 /** Every group the browser calls; one per feature (`src/domain/*Rpcs.ts`), each tag in one. */
-export const VltraRpcs = SessionRpcs.merge(LaunchRpcs, PushRpcs, SettingsRpcs)
+export const VltraRpcs = SessionRpcs.merge(LaunchRpcs, PushRpcs, SettingsRpcs, ProjectRpcs)
 
 export const rpcPath = '/api/rpc'
 
@@ -54,6 +56,7 @@ export const rpcRoutes = Layer.effectDiscard(
     LaunchRpcHandlers,
     PushRpcHandlers,
     SettingsRpcHandlers,
+    ProjectRpcHandlers,
     RpcSerialization.layerJson
   ])
 )

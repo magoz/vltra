@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { Effect, Option } from 'effect'
 import { NotACheckoutError } from '@/lib/data/vltra/errors'
-import type { BranchToDelete, DeleteBranchesInput } from '@/lib/data/vltra/launcher'
+import type { BranchToDelete, DeleteBranchesInput } from '@/domain/ProjectRpcs'
 import type { BranchDeletions, BranchOutcome, LeftoverBranch } from '@/domain/Vltra'
 import { Repos } from '@/lib/services/repos/service'
 import type { RepoBranches } from '@/lib/services/repos/service'

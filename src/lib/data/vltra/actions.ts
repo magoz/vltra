@@ -1,6 +1,7 @@
 import { Clock, Effect, Option, Schema } from 'effect'
 import { fromSnapshot, projectKey } from '@/domain/Board'
 import { busyStates } from '@/domain/Checkouts'
+import type { DeleteProjectInput } from '@/domain/ProjectRpcs'
 import type {
   MarkHandledInput,
   MarkViewedInput,
@@ -22,15 +23,8 @@ import type { OpenCodeConnection } from '@/lib/services/opencode/service'
 // Typed inputs and Effects for Vltra's session mutations: the web's server actions and the
 // terminal plugin's JSON routes.
 
-const Id = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(200))
-
 /** The longest snooze: a date further out is a typo, not a plan. */
 export const maxSnooze = 366 * 24 * 60 * 60 * 1000
-
-/** A project on Projects: its `projectKey` (a project id, or `other`). */
-export const DeleteProjectInput = Schema.Struct({ project: Id })
-
-export type DeleteProjectInput = typeof DeleteProjectInput.Type
 
 /** Runs `run` against a fresh OpenCode connection (discovered per call). */
 export const withConnection = <A, E, R>(

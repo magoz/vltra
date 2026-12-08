@@ -11,13 +11,15 @@ import type {
   SnoozeInput,
   UnsnoozeInput
 } from '@/domain/SessionRpcs'
-import type { DeleteProjectInput } from '@/lib/data/vltra/actions'
 import type {
   DeleteBranchesInput,
+  DeleteProjectInput,
+  RetireWorktreeInput
+} from '@/domain/ProjectRpcs'
+import type {
   LaunchInput,
   NewSession,
   NewSessionInput,
-  RetireWorktreeInput,
   SuggestBranchInput
 } from '@/lib/data/vltra/launcher'
 import type { DismissLaunchInput } from '@/domain/LaunchRpcs'

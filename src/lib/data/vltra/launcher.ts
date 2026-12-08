@@ -4,6 +4,7 @@ import { withConnection } from '@/lib/data/vltra/actions'
 import { Branch, fallbackBranch, parseSuggestion, suggestionPrompt } from '@/domain/Branch'
 import { branchAfterRetire } from '@/lib/data/vltra/branch-cleanup'
 import { busySessions, isWithin, latestSessionIn } from '@/domain/Checkouts'
+import type { RetireWorktreeInput } from '@/domain/ProjectRpcs'
 import { NotACheckoutError, RetireRefusedError } from '@/lib/data/vltra/errors'
 import { folderGone } from '@/lib/data/vltra/folders'
 import { snapshotRows } from '@/lib/data/vltra/snapshot'
@@ -32,8 +33,6 @@ import { Worktrees } from '@/lib/services/worktrees/service'
 // OpenCode's projects and the live rows, branch suggestions, opening a checkout, and retiring a
 // worktree. The projection and the guards are pure; the Effects run at the boundaries.
 
-const Id = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(200))
-
 /** An absolute path (the server checks it is a checkout). */
 export const Directory = Schema.String.check(
   Schema.isMaxLength(4096),
@@ -61,58 +60,9 @@ export type NewSessionInput = typeof NewSessionInput.Type
 /** A session the launcher just created. */
 export type NewSession = { readonly sessionID: string }
 
-export const RetireWorktreeInput = Schema.Struct({
-  projectID: Id,
-  directory: Directory,
-  /**
-   * Keep the worktree's branch even when GitHub has its commits: Clean up deletes the branches of
-   * everything it retired in one go after, with one `git fetch`.
-   */
-  keepBranch: Schema.optional(Schema.Boolean)
-})
-
-export type RetireWorktreeInput = typeof RetireWorktreeInput.Type
-
 export const SuggestBranchInput = Schema.Struct({ task: Task })
 
 export type SuggestBranchInput = typeof SuggestBranchInput.Type
-
-/**
- * A local branch name as git allows it, enough to pass it to `git branch -D --` safely (the server
- * deletes only a branch it finds among the repository's own).
- */
-export const BranchName = Schema.String.check(
-  Schema.isMaxLength(255),
-  Schema.makeFilter((value: string) => /^(?!-)[^\s\p{Cc}~^:?*[\\]+$/u.test(value), {
-    message: 'A branch name'
-  })
-)
-
-/** A full commit id (SHA-1 or SHA-256). */
-export const CommitId = Schema.String.check(
-  Schema.makeFilter((value: string) => /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value), {
-    message: 'A commit id'
-  })
-)
-
-/**
- * A branch to delete: one the list called on GitHub (the server checks again, after a fetch), or
- * one only on this machine, deleted only while its tip is still the one the confirmation showed.
- */
-export const BranchToDelete = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal('github'), name: BranchName }),
-  Schema.Struct({ kind: Schema.Literal('local'), name: BranchName, tip: CommitId })
-])
-
-export type BranchToDelete = typeof BranchToDelete.Type
-
-/** Local branches of the repository whose primary checkout is `repo`. */
-export const DeleteBranchesInput = Schema.Struct({
-  repo: Directory,
-  branches: Schema.Array(BranchToDelete).check(Schema.isMinLength(1), Schema.isMaxLength(2000))
-})
-
-export type DeleteBranchesInput = typeof DeleteBranchesInput.Type
 
 const emptyTally: SessionTally = { blocked: 0, working: 0, finished: 0, handled: 0 }
 

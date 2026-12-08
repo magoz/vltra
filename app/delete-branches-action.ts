@@ -5,7 +5,7 @@ import { headers } from 'next/headers'
 import { VltraActionValue, toActionResult } from '@/app/vltra-action-result'
 import { requireSameOrigin } from '@/server/http/same-origin'
 import { deleteBranches } from '@/lib/data/vltra/branch-cleanup'
-import { DeleteBranchesInput } from '@/lib/data/vltra/launcher'
+import { DeleteBranchesInput } from '@/domain/ProjectRpcs'
 import type { BranchDeletions } from '@/domain/Vltra'
 import { runVltra } from '@/lib/runtime/vltra-runtime'
 
