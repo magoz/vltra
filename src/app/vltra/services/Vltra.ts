@@ -1,3 +1,4 @@
+import { CiSummary } from '#domain/Ci'
 import {
   HostSummary,
   HostUsage,
@@ -49,6 +50,8 @@ export class Vltra extends Context.Service<
     readonly usage: Effect.Effect<UsageSummary, VltraDisconnected>
     /** The host's load (`GET /api/vltra/host`); fails off Linux (`503`). */
     readonly host: Effect.Effect<HostSummary, VltraDisconnected>
+    /** The box's CI (`GET /api/vltra/ci`); fails off the box (`503`). */
+    readonly ci: Effect.Effect<CiSummary, VltraDisconnected>
     /** Who uses the host and the graph of `range` (`GET /api/vltra/host/usage?range=`). */
     readonly hostUsage: (range: HostRange) => Effect.Effect<HostUsage, VltraDisconnected>
     /**
@@ -106,6 +109,7 @@ export class Vltra extends Context.Service<
         notifications: read('/api/vltra/notifications', PushSettings),
         usage: read('/api/vltra/usage', UsageSummary),
         host: read('/api/vltra/host', HostSummary),
+        ci: read('/api/vltra/ci', CiSummary),
         hostUsage: range => read(`/api/vltra/host/usage?range=${range}`, HostUsage),
         runSummary: (sessionID, idle) =>
           read(

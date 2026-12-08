@@ -1,4 +1,5 @@
 import { assert, layer } from '@effect/vitest'
+import { busyCi, quietCi } from '#domain/testing/CiFixtures'
 import { busyHost, busyUsage, hostHistoryUntil, quietHost } from '#domain/testing/HostFixtures'
 import type { Launch, UsagePool, VltraRow } from '#domain/Vltra'
 import { Effect, Layer, Option, Queue, Ref } from 'effect'
@@ -343,6 +344,39 @@ layer(shellPlatform(), { buildPerTest: true })('Shell keys and page', it => {
       yield* TestClock.adjust('1 minute')
       yield* play.expect(usageLine).toHaveText('Claude 45% 5d')
       yield* play.expect(hostLoad).toHaveText('CPU 41% · RAM 39%')
+    })
+  )
+
+  it.effect('the header shows the box’s CI left of the usage line, read every 15 s', () =>
+    Effect.gen(function* () {
+      // Off the box the CI answers 503: no reading.
+      const { play, vltra } = yield* mounted
+      const ci = HtmlLocator.role('button', { name: /^CI:/ })
+
+      yield* play.expect(ci).toBeAbsent()
+
+      yield* Ref.set(vltra.ci, busyCi)
+      yield* Ref.set(vltra.usage, { pools: [claudePool] })
+      yield* TestClock.adjust('1 minute')
+      yield* play
+        .expect(ci)
+        .toHaveAttribute('aria-label', 'CI: 3 running, 3 waiting, last run failed')
+      yield* play.expect(HtmlLocator.role('banner')).toHaveText(/CI33.*Claude 45% 5d/)
+
+      const reads = yield* Ref.get(vltra.ciReads)
+
+      yield* Ref.set(vltra.ci, quietCi)
+      yield* TestClock.adjust('15 seconds')
+      assert.strictEqual(yield* Ref.get(vltra.ciReads), reads + 1)
+      yield* play.expect(ci).toHaveAttribute('aria-label', 'CI: idle')
+
+      // A failed read keeps the last.
+      yield* Ref.set(vltra.ci, undefined)
+      yield* TestClock.adjust('15 seconds')
+      yield* play.expect(ci).toHaveAttribute('aria-label', 'CI: idle')
+
+      yield* play.focus(ci)
+      yield* play.expect(HtmlLocator.role('region', { name: 'Running · 0' })).toExist()
     })
   )
 

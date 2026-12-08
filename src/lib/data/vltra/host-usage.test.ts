@@ -313,7 +313,7 @@ describe('who uses the host', () => {
     cores: 21,
     memory: 5 * gib,
     swap: 1 * gib,
-    pressure: { avg10: 10.2, avg60: 4 },
+    pressure: { avg10: 10.2, avg60: 4, avg300: 0 },
     started: now - 12 * minute
   })
 

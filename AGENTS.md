@@ -79,6 +79,8 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Stats tab (client)               | `src/app/stats/` (`StatsTab.ts`, `StatsPage.ts`, `ChartGeometry.ts`)  | Lazy page; SVG charts; reads `StatsReads`; shell's sample    |
 | Phone layout (client)            | `src/app/agents/AgentsPhone.ts`, `components/UsageMeters.ts`          | `phoneQuery`, `kit/Sheet.ts`, `kit/Swipe.ts`, `ChatBar`      |
 | Usage line, host load (client)   | `src/app/components/UsageLine.ts`, `HostLoad.ts`, `HostPanel.ts`      | The shell's queries `GetUsage`, `GetHost`, `GetHostUsage`    |
+| CI indicator (data)              | `src/lib/data/vltra/ci.ts`, `ci-github.ts`, `ci-gate.ts`              | `Ci`: minter files first; `src/lib/services/ci-files/`       |
+| CI indicator (client)            | `src/app/components/CiIndicator.ts`, `CiPanel.ts`, `GetCi.ts`         | `src/domain/Ci.ts`, `CiView.ts`; DESIGN.md "CI"              |
 | Node server, client files        | `src/server/server.ts`, `client-files.ts`, `opencode-paths.ts`        | API, OpenCode proxy, `dist/client` (`/_app/*` immutable)     |
 | Test doubles                     | `src/lib/**/testing/`                                                 | Fake OpenCode / Repos layers, throwaway `opencode serve`     |
 | Conventions                      | `patterns/`                                                           | Effect, TypeScript, testing, long-lived watcher, OpenCode    |
@@ -217,6 +219,16 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   `matchMedia` (jsdom, unless a test stubs it: `app/testing/phone.ts`, `stubPhone`) it is the
   desktop. Small differences stay CSS (`max-lg:` / `lg:`), and the desktop tree keeps its own
   `max-lg:` fallbacks.
+- CI (DESIGN.md "CI"): the box's self-hosted CI as one reading, never a tab: on the desktop header's
+  right, left of the usage line and a hairline (`CiIndicator`, its popover `CiPanel`, open state its
+  own), on the phone a column of `UsageMeters` (`CiMeter`; a tap opens `CiSheet`, the shell's
+  `meterSheet: 'ci'`). The shell's query `GetCi` reads `GET /api/vltra/ci` every 15 s while the page
+  shows; nothing off the box (`503`), a failed read keeps the last. Server: `Ci`
+  (`src/lib/data/vltra/ci.ts`) over `CiFiles` (`src/lib/services/ci-files/`: the minter's config,
+  state and ETag-cached GitHub answers, `tm.sh`'s status files, `/proc/<pid>/cmdline`;
+  `makeFakeCiFiles`), `GitHub.rest` (conditional `gh api -i`, ETags kept per path; fake `setRest`)
+  and `Host` (PSI avg10/60/300); one answer shared for 10 s, finished runs read at most once a
+  minute, a failure's jobs and annotations and a PR's number once per run.
 - Usage line (desktop header, right side, `UsageLine`; under 84rem it leaves, so the centred count line keeps room): the subscription quotas from the `usage` dashboard
   ([magoz/usage](https://github.com/magoz/usage), `GET /api/usage` on loopback; `src/lib/services/usage/`, projected by `usage.ts` into
   `GET /api/vltra/usage`, polled by `use-usage.ts` every minute while the page shows):
@@ -888,3 +900,6 @@ goes live.
 | `VLTRA_WATCHER_SOCKET`              | `$XDG_RUNTIME_DIR/watcher.sock`           | Watcher's API socket                                                                    |
 | `VLTRA_NOTIFY`                      | `on`                                      | `off`: no notifier (a second instance beside the live one; one sender of pushes)        |
 | `VLTRA_HOST`, `VLTRA_PORT`          | `127.0.0.1`, `3940`                       | The Node server's bind (`dist/server/main.js`); `next start` takes `-H` / `-p`          |
+| `VLTRA_CI_RUNNER_DIR`               | `/opt/ci-runner`                          | The CI minter's install (`config.env`); missing → no CI reading                         |
+| `VLTRA_CI_MINT_RUNTIME`             | `$XDG_RUNTIME_DIR/ci-runner`              | The minter's state and kept GitHub answers                                              |
+| `VLTRA_TM_STATUS_DIR`               | `$XDG_CACHE_HOME/tm` (`~/.cache/tm`)      | The merge gate's (`tm.sh`) status files; missing → no merge queue                       |

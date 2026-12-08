@@ -1,3 +1,5 @@
+import type { CiSummary } from '#domain/Ci'
+import { ciReading, readingLabel } from '#domain/CiView'
 import { cpuOverloaded, cpuPercent, memoryHeadline } from '#domain/HostView'
 import {
   accountCount,
@@ -16,6 +18,7 @@ import { UiSchema } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { cn } from '../kit/ClassNames.ts'
 import { Sheet } from '../kit/Sheet.ts'
+import { CiGlyph } from './CiPanel.ts'
 import { HostFacts, HostPanel, HostUsageRead } from './HostPanel.ts'
 import type { HostPanelMessages } from './HostPanel.ts'
 import { Cells, labelClass } from './MeterCells.ts'
@@ -108,31 +111,74 @@ const HostMeter = <M>(h: Html.H<M>, host: HostSummary, narrow: boolean) => {
   )
 }
 
+/**
+ * The box's CI as a column (the desktop header's reading, beside the quotas and the CPU as there):
+ * `CI` with a red `✕` while the latest finished run failed, `2 · 11` runs admitted · waiting
+ * (`idle`, muted, when none), and ten cells of the slots running a job.
+ */
+const CiMeter = <M>(h: Html.H<M>, ci: CiSummary, narrow: boolean) => {
+  const reading = ciReading(ci)
+  const { used, cap } = ci.box.slots
+
+  return h.span.class(columnClass(narrow)).children(
+    h.span
+      .class(cn(labelClass, 'flex items-center gap-1 truncate'))
+      .children(
+        'CI',
+        reading.failed &&
+          h.span.class('text-destructive').children(CiGlyph(h, 'bad', 'size-2.5 [stroke-width:2]'))
+      ),
+    h.span
+      .class('mt-[7px] mb-2 flex items-baseline gap-1')
+      .children(
+        reading.quiet
+          ? h.span.class(cn(figureClass(narrow), 'text-muted-foreground')).children('idle')
+          : h.span
+              .class(figureClass(narrow))
+              .children(
+                String(reading.running),
+                h.span.class('text-muted-foreground font-normal').children('·'),
+                String(reading.waiting)
+              )
+      ),
+    Cells(h, {
+      filled: filledCells(used, Math.max(cap, 1), 10),
+      total: 10,
+      low: false,
+      label: 'CI slots',
+      value: cap === 0 ? 0 : (used / cap) * 100
+    })
+  )
+}
+
 const meterButton =
   'hover:bg-accent/40 focus-visible:ring-ring/50 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-inset'
 
 /**
  * The phone's usage, on Agents under the state: one box with a column per pool (`Claude`, `161%`
  * and `2d` to its first reset, ten cells of what is left, red at 10% or less), then the host's
- * (`CPU`). A tap on the pools asks for every account's windows (`openedUsage`), on the host for
- * its panel (`openedHost`). Each part shows once loaded; nothing without either.
+ * (`CPU`), then the box's CI (`CI`, never off the box). A tap on the pools asks for every
+ * account's windows (`openedUsage`), on the host for its panel (`openedHost`), on the CI for its
+ * sheet (`openedCi`). Each part shows once loaded; nothing without any.
  */
 export const UsageMeters = <M>(
   h: Html.H<M>,
   options: {
     readonly pools: ReadonlyArray<UsagePool>
     readonly host: HostSummary | undefined
+    readonly ci: CiSummary | undefined
     readonly now: number
     readonly openedUsage: M
     readonly openedHost: M
+    readonly openedCi: M
     readonly className?: string
   }
 ) => {
-  const { pools, host, now } = options
+  const { pools, host, ci, now } = options
 
-  if (pools.length === 0 && host === undefined) return null
+  if (pools.length === 0 && host === undefined && ci === undefined) return null
 
-  const columns = pools.length + (host === undefined ? 0 : 1)
+  const columns = pools.length + (host === undefined ? 0 : 1) + (ci === undefined ? 0 : 1)
   const narrow = columns > 3
 
   return h.div
@@ -151,7 +197,17 @@ export const UsageMeters = <M>(
           .attrs({ type: 'button', 'aria-label': 'Host load', 'aria-haspopup': 'dialog' })
           .class(meterButton)
           .on('click', options.openedHost)
-          .children(HostMeter(h, host, narrow))
+          .children(HostMeter(h, host, narrow)),
+      ci !== undefined &&
+        h.button
+          .attrs({
+            type: 'button',
+            'aria-label': readingLabel(ciReading(ci)),
+            'aria-haspopup': 'dialog'
+          })
+          .class(meterButton)
+          .on('click', options.openedCi)
+          .children(CiMeter(h, ci, narrow))
     )
 }
 

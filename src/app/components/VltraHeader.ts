@@ -30,6 +30,10 @@ const tabClass =
 export const TabLink = <M>(h: Html.H<M>, route: DashboardRoute, screen: VltraScreen) =>
   h.a.attr('href', AppRoute.print(dashboardTo(route, screen)))
 
+/** The hairline between the header's readings on the right. */
+const Hairline = <M>(h: Html.H<M>, key: string) =>
+  h.span.key(key).attr('aria-hidden', 'true').class('bg-border h-4.5 w-px shrink-0')
+
 const Separator = <M>(h: Html.H<M>) => h.span.class('text-muted-foreground').children(' · ')
 
 /**
@@ -77,9 +81,10 @@ export const CountLine = <M>(h: Html.H<M>, counts: VltraCounts) => {
 
 /**
  * Desktop only (the phone gets its tab bar in a later slice): the logo and the tabs on the left
- * (the logo is the title), the count line centred, on the right the usage line (`usage`, once
- * loaded), a hairline, the host's load (`host`, never off Linux) and, only when not live, the
- * connection. The caller draws the usage line and the host's load (their events are its own).
+ * (the logo is the title), the count line centred, on the right the box's CI (`ci`, never off the
+ * box) and a hairline, the usage line (`usage`, once loaded), a hairline, the host's load (`host`,
+ * never off Linux) and, only when not live, the connection. The caller draws the CI, the usage
+ * line and the host's load (their events are their own).
  */
 export const VltraHeader = <M>(
   h: Html.H<M>,
@@ -87,11 +92,12 @@ export const VltraHeader = <M>(
     readonly route: DashboardRoute
     readonly counts: VltraCounts
     readonly link: LinkStatus
+    readonly ci?: View.Input<M> | undefined
     readonly usage?: View.Input<M> | undefined
     readonly host?: View.Input<M> | undefined
   }
 ) => {
-  const { route, counts, link, usage, host } = options
+  const { route, counts, link, ci, usage, host } = options
   const screen = screenOf(route)
 
   return h.header
@@ -126,6 +132,10 @@ export const VltraHeader = <M>(
       h.div
         .class('flex items-center justify-end gap-x-5 whitespace-nowrap')
         .children(
+          ci,
+          ci === undefined || (usage === undefined && host === undefined)
+            ? null
+            : Hairline(h, 'ci'),
           usage,
           usage === undefined || host === undefined
             ? null

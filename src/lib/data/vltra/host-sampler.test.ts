@@ -127,7 +127,10 @@ describe('the compact hour', () => {
       reading: {
         ...quietHost,
         cgroups: {
-          opencode: { path: '/o', memory: { some: { avg10: 7, avg60: 1 }, full: undefined } },
+          opencode: {
+            path: '/o',
+            memory: { some: { avg10: 7, avg60: 1, avg300: 0 }, full: undefined }
+          },
           vltra: undefined
         }
       }

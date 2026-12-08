@@ -22,8 +22,11 @@ export const quietHost: HostReading = {
     swapTotal: 8 * 2 ** 30,
     swapFree: 8 * 2 ** 30
   },
-  cpuPressure: { some: { avg10: 0, avg60: 0 }, full: { avg10: 0, avg60: 0 } },
-  memoryPressure: { some: { avg10: 0, avg60: 0 }, full: { avg10: 0, avg60: 0 } },
+  cpuPressure: { some: { avg10: 0, avg60: 0, avg300: 0 }, full: { avg10: 0, avg60: 0, avg300: 0 } },
+  memoryPressure: {
+    some: { avg10: 0, avg60: 0, avg300: 0 },
+    full: { avg10: 0, avg60: 0, avg300: 0 }
+  },
   cgroups: undefined,
   disk: { total: 1000 * 2 ** 30, used: 400 * 2 ** 30, available: 600 * 2 ** 30 }
 }

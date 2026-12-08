@@ -116,8 +116,11 @@ describe('HostLive reading', () => {
         uptime: 2764800,
         load: { one: 29.6, five: 22.7, fifteen: 18.4 },
         memory: { total: 2 ** 30, available: 2 ** 29, swapTotal: 2 ** 31, swapFree: 2 ** 29 },
-        cpuPressure: { some: { avg10: 12, avg60: 10 }, full: undefined },
-        memoryPressure: { some: { avg10: 11, avg60: 10.2 }, full: { avg10: 9, avg60: 8 } }
+        cpuPressure: { some: { avg10: 12, avg60: 10, avg300: 9 }, full: undefined },
+        memoryPressure: {
+          some: { avg10: 11, avg60: 10.2, avg300: 1 },
+          full: { avg10: 9, avg60: 8, avg300: 1 }
+        }
       })
       expect(reading?.disk?.total).toBeGreaterThan(0)
     })
@@ -162,11 +165,17 @@ describe('HostLive reading', () => {
       expect(reading?.cgroups).toEqual({
         opencode: {
           path: opencodeGroup,
-          memory: { some: { avg10: 40, avg60: 7 }, full: { avg10: 40, avg60: 7 } }
+          memory: {
+            some: { avg10: 40, avg60: 7, avg300: 0 },
+            full: { avg10: 40, avg60: 7, avg300: 0 }
+          }
         },
         vltra: {
           path: vltraGroup,
-          memory: { some: { avg10: 0.5, avg60: 0.2 }, full: { avg10: 0.5, avg60: 0.2 } }
+          memory: {
+            some: { avg10: 0.5, avg60: 0.2, avg300: 0 },
+            full: { avg10: 0.5, avg60: 0.2, avg300: 0 }
+          }
         }
       })
     })
@@ -186,7 +195,10 @@ describe('HostLive reading', () => {
         opencode: undefined,
         vltra: {
           path: vltraGroup,
-          memory: { some: { avg10: 0, avg60: 0 }, full: { avg10: 0, avg60: 0 } }
+          memory: {
+            some: { avg10: 0, avg60: 0, avg300: 0 },
+            full: { avg10: 0, avg60: 0, avg300: 0 }
+          }
         }
       })
     })
@@ -280,7 +292,7 @@ describe('HostLive scopes', () => {
           usage: 21_000_000,
           memory: 6000,
           swap: 1000,
-          pressure: { avg10: 10, avg60: 4 },
+          pressure: { avg10: 10, avg60: 4, avg300: 0 },
           pids: 2,
           argv: ['node', '/usr/bin/pnpm', '-s', 'models:check'],
           names: ['everystate', 'node'],

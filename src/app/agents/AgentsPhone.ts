@@ -5,6 +5,7 @@ import { needYouCount, needYouText, showsWorking, workingDetail } from '#domain/
 import { shortcutLabel } from '#domain/Keymap'
 import { canMarkDone, isWaiting } from '#domain/SessionState'
 import { wakeAtText, wakeText } from '#domain/SnoozeTime'
+import type { CiSummary } from '#domain/Ci'
 import type { HostSummary, UsagePool, VltraCounts } from '#domain/Vltra'
 import { servingText, sessionTitle, stuckText, waitText } from '#domain/VltraFormat'
 import type { View } from 'effect/ui'
@@ -38,6 +39,8 @@ type H = Html.H<ShellMessage>
 export type PhoneMeters = {
   readonly pools: ReadonlyArray<UsagePool>
   readonly host: HostSummary | undefined
+  /** The box's CI, once read (never off the box): its column of the meters. */
+  readonly ci: CiSummary | undefined
   /** A finished run's latest answer, once read (`''` without one). */
   readonly answer: (sessionID: string, idle: number | undefined) => string | undefined
 }
@@ -346,7 +349,9 @@ export const AgentsPhone = ShellDef.fragment(
         host: meters.host,
         now,
         openedUsage: ShellMessage.ClickedMeters({ sheet: 'usage' }),
+        ci: meters.ci,
         openedHost: ShellMessage.ClickedMeters({ sheet: 'host' }),
+        openedCi: ShellMessage.ClickedMeters({ sheet: 'ci' }),
         className: 'mx-4 w-auto'
       }),
       launches.length > 0 &&

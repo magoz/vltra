@@ -12,6 +12,7 @@ import {
   searchDocument
 } from '@/lib/services/github/search'
 import type { SearchPage } from '@/lib/services/github/search'
+import { isRestPath, parseRestAnswer, remember } from '@/lib/services/github/rest'
 import { GitHub, GitHubUnavailableError } from '@/lib/services/github/service'
 import type { GitHubOperations, MergedPull, MergeWindow } from '@/lib/services/github/service'
 
@@ -35,15 +36,16 @@ export const makeGitHub = (options: GitHubOptions = {}) =>
     const permits = yield* Semaphore.make(ghConcurrency)
     const env = { ...quietEnv, ...options.env }
 
-    /** `gh api graphql` (argv, no shell): its stdout, or why it failed. */
-    const graphql = (variables: ReadonlyArray<string>) =>
+    /** `gh <args>` (argv, no shell): its stdout and exit code, or why it could not run. */
+    const gh = (args: ReadonlyArray<string>) =>
       Effect.scoped(
         Effect.gen(function* () {
-          const handle = yield* ChildProcess.make(
-            'gh',
-            ['api', 'graphql', '-f', `query=${searchDocument}`, ...variables],
-            { env, extendEnv: true, stdin: 'ignore', stderr: 'ignore' }
-          )
+          const handle = yield* ChildProcess.make('gh', args, {
+            env,
+            extendEnv: true,
+            stdin: 'ignore',
+            stderr: 'ignore'
+          })
 
           return yield* Effect.all(
             [handle.stdout.pipe(Stream.decodeText, Stream.mkString), handle.exitCode],
@@ -57,13 +59,54 @@ export const makeGitHub = (options: GitHubOptions = {}) =>
           duration: ghTimeout,
           orElse: () => Effect.fail(unavailable('gh timed out'))
         }),
-        Effect.flatMap(([stdout, exitCode]) =>
+        permits.withPermits(1)
+      )
+
+    /** `gh api graphql`: its stdout, or why it failed. */
+    const graphql = (variables: ReadonlyArray<string>) =>
+      Effect.flatMap(
+        gh(['api', 'graphql', '-f', `query=${searchDocument}`, ...variables]),
+        ([stdout, exitCode]) =>
           exitCode === 0
             ? Effect.succeed(stdout)
             : Effect.fail(unavailable(failureMessage(exitCode, stdout)))
-        ),
-        permits.withPermits(1)
       )
+
+    /** The last answer to each REST path, with its ETag. */
+    const answers = new Map<string, { readonly etag: string; readonly body: string }>()
+
+    // `gh api` exits 1 on a 304: the status line in its output (`-i`) tells, not the exit code.
+    const restAnswer = (apiPath: string) =>
+      Effect.gen(function* () {
+        if (!isRestPath(apiPath)) return yield* unavailable(`not a repository path: ${apiPath}`)
+
+        const kept = answers.get(apiPath)
+
+        const [stdout, exitCode] = yield* gh([
+          'api',
+          '-i',
+          ...(kept === undefined ? [] : ['-H', `If-None-Match: ${kept.etag}`]),
+          apiPath
+        ])
+
+        const answer = parseRestAnswer(stdout)
+
+        if (answer?.status === 304 && kept !== undefined) return kept.body
+
+        if (answer?.status === 200) {
+          if (answer.etag !== undefined) {
+            remember(answers, apiPath, { etag: answer.etag, body: answer.body })
+          }
+
+          return answer.body
+        }
+
+        return yield* unavailable(
+          answer === undefined
+            ? failureMessage(exitCode, stdout)
+            : `GitHub answered ${answer.status} for ${apiPath}`
+        )
+      })
 
     const page = (window: MergeWindow, first: number, cursor: string | undefined) =>
       Effect.flatMap(
@@ -125,7 +168,8 @@ export const makeGitHub = (options: GitHubOptions = {}) =>
 
     const operations: GitHubOperations = {
       merged: window => merged(window).pipe(Effect.withSpan('github.merged')),
-      mergedCount: window => mergedCount(window).pipe(Effect.withSpan('github.mergedCount'))
+      mergedCount: window => mergedCount(window).pipe(Effect.withSpan('github.mergedCount')),
+      rest: apiPath => restAnswer(apiPath).pipe(Effect.withSpan('github.rest'))
     }
 
     return operations
