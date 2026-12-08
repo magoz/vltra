@@ -1,8 +1,7 @@
 import { createServer } from 'node:http'
 import { NodeHttpClient, NodeHttpServer } from '@effect/platform-node'
 import * as NodeWS from '@effect/platform-node/NodeWS'
-import { Layer } from 'effect'
-import type { Effect } from 'effect'
+import { Cause, Effect, Layer } from 'effect'
 import { HttpRouter, HttpServerResponse } from 'effect/http'
 import { VltraLayer } from '@/lib/runtime/vltra-runtime'
 import { clientFilesRoutes } from '@/server/client-files'
@@ -48,6 +47,11 @@ export const serverRoutes = (options: Pick<ServerOptions, 'openCode' | 'build' |
     )
   )
 
+const logFailures = <A, E, R>(handle: Effect.Effect<A, E, R>) =>
+  Effect.tapCause(handle, cause =>
+    Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError('Request failed', cause)
+  )
+
 /**
  * Vltra's server: the routes over one `VltraLayer` (the watcher, notifier and host sampler forked
  * for its lifetime). On shutdown the server stops taking requests, sends open WebSockets a close
@@ -55,7 +59,13 @@ export const serverRoutes = (options: Pick<ServerOptions, 'openCode' | 'build' |
  * layer stops the watcher and saves the host's history, within `main.ts`'s 3 s deadline.
  */
 export const VltraServer = (options: ServerOptions) =>
-  HttpRouter.serve(serverRoutes(options)).pipe(
+  HttpRouter.serve(serverRoutes(options), {
+    // No line per response: the chat's proxied OpenCode calls alone are hundreds a minute (as
+    // under Next, which logged none). A request that fails still logs; a browser that went away
+    // (an interruption) does not.
+    disableLogger: true,
+    middleware: logFailures
+  }).pipe(
     Layer.provide(VltraLayer),
     Layer.provideMerge(
       NodeHttpServer.layer(createServer, {
