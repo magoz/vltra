@@ -108,6 +108,16 @@ describe('MergeQueueLive', () => {
         history: [{ what: 'queued (normal) again after failed at gate: run gone (404)' }, {}, {}]
       })
       expect(queue?.items[7]).toMatchObject({ pr: 857, history: [{ what: 'queued (urgent)' }] })
+      // merge-queue#21's: a run's GitHub status (its conclusion once completed), a merge's stages.
+      expect(queue?.items[0]).toMatchObject({ status: 'in_progress' })
+      expect(queue?.items[0]?.kind === 'run' && queue.items[0].conclusion).toBeUndefined()
+      expect(queue?.items[6]).toMatchObject({
+        kind: 'merge',
+        stages: [
+          { job: 'static', name: 'static' },
+          { job: 'test', name: 'test', needs: ['static'] }
+        ]
+      })
       expect(queue?.items[6]).toMatchObject({
         entry: 'o-o-850-mxf6abcd',
         detail: "waits for #813's gate in magoz/o-o"
@@ -170,7 +180,14 @@ describe('MergeQueueLive', () => {
           queue: {
             ...contract,
             items: [
-              { ...gateRun, workflow: 7, stages: [{ name: 'static' }], history: [{ at: 'now' }] },
+              {
+                ...gateRun,
+                workflow: 7,
+                stages: [{ name: 'static' }],
+                history: [{ at: 'now' }],
+                status: false,
+                conclusion: 1
+              },
               ...items
             ]
           }
@@ -186,11 +203,9 @@ describe('MergeQueueLive', () => {
       expect(entry).toMatchObject({ pr: 813, source: 'merge-queue' })
       expect(entry?.source === 'merge-queue' ? entry.history : 'not read').toBeUndefined()
       expect(run).toMatchObject({ kind: 'run', id: 48161925457 })
-      expect(run?.kind === 'run' && [run.workflow, run.stages, run.history]).toEqual([
-        undefined,
-        undefined,
-        undefined
-      ])
+      expect(
+        run?.kind === 'run' && [run.workflow, run.stages, run.history, run.status, run.conclusion]
+      ).toEqual([undefined, undefined, undefined, undefined, undefined])
     })
   )
 

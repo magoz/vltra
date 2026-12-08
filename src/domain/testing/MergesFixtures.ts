@@ -70,7 +70,8 @@ export const busyMerges: MergesStatus = {
     merge(813, 'feat(apps): pin on first use: any npm spec in package.json', {
       state: 'next-to-merge',
       after: 850,
-      since: mergesNow - 13 * minute
+      since: mergesNow - 13 * minute,
+      stages: ['quarantine-plan', 'static', 'unit (…)', 'e2e (…)', 'test']
     }),
     deployed(848, "test(schedules): no zone's wall date goes back across an offset change", minute),
     deployed(847, 'test(sessions): lock tests await their holder through awaitHeld', 8 * minute),

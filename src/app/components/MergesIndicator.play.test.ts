@@ -165,7 +165,7 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
       yield* play
         .expect(region('Waiting'))
         .toHaveText(
-          "Waiting2#813 pin on first use: any npm spec in package.json · next to merge, after #85013m#852 a page load retry the app's late reload replaced is cut too · waiting for a slot4mfast-static: not startedfast-unit: not startedfast-db: not started"
+          "Waiting2#813 pin on first use: any npm spec in package.json · next to merge, after #85013mquarantine-plan: not startedstatic: not startedunit: not startede2e: not startedtest: not started#852 a page load retry the app's late reload replaced is cut too · waiting for a slot4mfast-static: not startedfast-unit: not startedfast-db: not started"
         )
       yield* play
         .expect(region('Merged · last hour'))
@@ -211,7 +211,7 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
     })
   )
 
-  it.effect("a waiting run's stages show faint before its jobs; a requeue's history on hover", () =>
+  it.effect("waiting stages show faint before any job; a requeue's history on hover", () =>
     Effect.gen(function* () {
       const busy = yield* HtmlPlay.make(MergesIndicator, {
         read: MergesRead.Shown({ merges: busyMerges }),
@@ -220,12 +220,15 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
 
       yield* busy.click(reading)
 
+      // A run waiting for a slot (#852: its file's 3 stages) and a merge with no run yet (#813: its
+      // gate workflow's 5, merge-queue#21): faint, not started.
       const waitingStages = within(region('Waiting'), HtmlLocator.label('Stages'))
 
-      yield* busy.expect(waitingStages).toHaveAttribute('class', /\bopacity-75\b/)
+      yield* busy.expect(waitingStages).toHaveCount(2)
+      yield* busy.expect(within(region('Waiting'), Locator.className('opacity-75'))).toHaveCount(2)
       yield* busy
         .expect(within(waitingStages, Locator.attr('data-stage', 'waiting')))
-        .toHaveCount(3)
+        .toHaveCount(8)
 
       const failing = yield* HtmlPlay.make(MergesIndicator, {
         read: MergesRead.Shown({ merges: failingMerges }),

@@ -30,6 +30,7 @@
           "state": "running"
         }
       ],
+      "status": "in_progress",
       "workflow": "verify",
       "stages": [
         {
@@ -147,7 +148,18 @@
       "class": "release",
       "lane": "full",
       "queuedAt": 1796764000850,
-      "detail": "waits for #813's gate in magoz/o-o"
+      "detail": "waits for #813's gate in magoz/o-o",
+      "stages": [
+        {
+          "job": "static",
+          "name": "static"
+        },
+        {
+          "job": "test",
+          "name": "test",
+          "needs": ["static"]
+        }
+      ]
     },
     {
       "kind": "merge",

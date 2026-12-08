@@ -1,7 +1,7 @@
 import { Array as Arr, Option, Schema, SchemaGetter } from 'effect'
 
 // The part of `merge-queue`'s `GET /api/status` Vltra reads (magoz/merge-queue `src/api/status.ts`,
-// `src/api/box.ts` and `src/api/queue.ts` at 5b561b0), copied: a field Vltra does not read is left
+// `src/api/box.ts` and `src/api/queue.ts` at 23abeae), copied: a field Vltra does not read is left
 // out (a decode keeps what it knows). Tolerant: a field Vltra only puts into words, or only compares
 // with a value it knows, is any string (a new one gets a fallback word); each queue entry, queue item
 // and the latest failure is read on its own, and one Vltra cannot read is left out and counted
@@ -222,6 +222,10 @@ export const QueueRun = Schema.Struct({
   runningSince: Schema.optionalKey(Schema.Number),
   /** Its jobs on the box, once read (none while it waits). */
   jobs: Schema.Array(BoxJob),
+  /** GitHub's word on it (`queued`, `in_progress`, `completed`…); absent until read. */
+  status: lenient(Schema.String),
+  /** How it ended once `completed` (`success`, `failure`, `cancelled`…); absent before. */
+  conclusion: lenient(Schema.String),
   /** Its workflow's name (`verify`, `dev-smoke`); absent until read. */
   workflow: lenient(Schema.String),
   /** Every job its workflow file declares, in the file's order; absent until read. */
@@ -252,6 +256,8 @@ export const QueueMerge = Schema.Struct({
   /** When it was queued, epoch ms. */
   queuedAt: Schema.Number,
   detail: Schema.String,
+  /** What its gate run will run: its repository's gate workflow at the base's tip, once read. */
+  stages: lenient(Schema.Array(WorkflowStage)),
   history: History
 })
 

@@ -12,7 +12,7 @@ import {
   mergesSections,
   minterNote,
   historyNote,
-  runEnded,
+  runCompleted,
   stageWords,
   unreadableNote,
   waitingForSlot
@@ -79,9 +79,13 @@ const stageText: Readonly<Record<StageStatus, string | undefined>> = {
 
 /** A run's jobs as squares in the legend's style, two lines at most; the skipped counted. */
 const Stages = <M>(h: Html.H<M>, item: MergesItem, className: string) => {
-  if (item.run === undefined) return null
+  // A merge with no run yet: its gate workflow's stages, all not started.
+  const run =
+    item.run ?? (item.stages === undefined ? undefined : { jobs: [], stages: item.stages })
 
-  const { stages, skipped, notRun } = stageLegend(item.run, runEnded(item))
+  if (run === undefined) return null
+
+  const { stages, skipped, notRun } = stageLegend(run, runCompleted(item))
 
   if (stages.length === 0 && skipped === 0 && notRun === 0) return null
 

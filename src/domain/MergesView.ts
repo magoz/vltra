@@ -259,11 +259,18 @@ export const runEnded = (item: Pick<MergesItem, 'kind' | 'state'>) =>
   item.kind === 'merge' && endedStates.has(item.state)
 
 /**
+ * Whether an item's run has completed: GitHub's word on it (`completed`) once `merge-queue` sends
+ * it, else its item's state (`runEnded`).
+ */
+export const runCompleted = (item: Pick<MergesItem, 'kind' | 'state' | 'run'>) =>
+  item.run?.status === undefined ? runEnded(item) : item.run.status === 'completed'
+
+/**
  * A run's stage squares. With its workflow's stages (once read): each stage in the file's order,
  * its jobs by status (`e2e ×2`), a stage no job is yet not started (an outline: a waiting run's
- * stages before GitHub lists its jobs), or, once its item says the run has `ended`, not run (an
- * `if:` kept it out; only counted, `+1 not run`); jobs of no stage after. A stage named by an
- * expression alone takes only the jobs the named stages leave. Without stages, its jobs in GitHub's
+ * stages before GitHub lists its jobs), or, once the run has `ended` (`runCompleted`), not run
+ * (an `if:` kept it out; only counted, `+1 not run`); jobs of no stage after. A stage named by an
+ * expression alone takes only the jobs the named stages leave, shown by their own names. Without stages, its jobs in GitHub's
  * order. The skipped only counted (`+3 skipped`).
  */
 export const stageLegend = (run: Pick<MergesRun, 'jobs' | 'stages'>, ended = false) => {
@@ -305,7 +312,11 @@ export const stageLegend = (run: Pick<MergesRun, 'jobs' | 'stages'>, ended = fal
       return ended ? [] : [{ key: `${index}:${name}:waiting`, name, status: 'waiting' }]
     }
 
-    const grouped = groupJobs(matched, () => name)
+    // A stage named by an expression alone shows its jobs' own names (`lint`, not `…`).
+    const grouped = groupJobs(
+      matched,
+      isOnlyExpression(stage) ? job => stageName(job.name) : () => name
+    )
 
     skipped += grouped.skipped
 

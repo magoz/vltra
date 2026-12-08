@@ -43,13 +43,14 @@ const toRun = (run: QueueRun): MergesRun => ({
   class: run.lane,
   admitted: isAdmitted(run),
   jobs: run.jobs.map(job => ({ name: job.name, state: jobState(job.state) })),
+  status: run.status,
   workflow: run.workflow,
   stages: run.stages?.map(stage => stage.name)
 })
 
 /** A workflow that smoke-tests a deploy (o-o's `dev-smoke`): its `main` run is smoke-testing. */
 const isSmoke = (workflow: string | undefined) =>
-  workflow !== undefined && /\bsmoke\b/i.test(workflow)
+  workflow !== undefined && /(^|[^a-z])smoke([^a-z]|$)/i.test(workflow)
 
 /** A refusal in a few words: `merge conflict`, `head moved`. */
 const refusalWords = new Map([
@@ -397,6 +398,7 @@ export const fromQueue = (status: Status, now: number): MergesStatus => {
           title: item.title ?? entry?.title,
           url: pullUrl(item.repo, item.pr),
           history: item.history ?? (entry?.source === 'merge-queue' ? entry.history : undefined),
+          stages: item.stages?.map(stage => stage.name),
           ...(item.state === 'preparing'
             ? { state: 'starting', since: entry?.stageAt ?? item.queuedAt }
             : // Waiting, or a state Vltra does not know: not running yet.
