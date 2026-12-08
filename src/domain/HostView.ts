@@ -305,16 +305,16 @@ export const captionMemory = gibibyte / 20
 export const legendShown = 3
 
 /** A legend's one line: its first `legendShown` entries and how many more there are. */
-export const legendLine = (entries: ReadonlyArray<LegendEntry>) => ({
+export const legendLine = <E extends LegendEntry>(entries: ReadonlyArray<E>) => ({
   shown: entries.slice(0, legendShown),
   more: Math.max(0, entries.length - legendShown)
 })
 
 /** A legend's hover: every entry, `model checks 20 · services 0.5 · other 0.3`. */
-export const legendTitle = (
-  entries: ReadonlyArray<LegendEntry>,
-  figure: (value: number) => string
-): string => entries.map(entry => `${entry.name} ${figure(entry.value)}`).join(' · ')
+export const legendTitle = <E extends LegendEntry>(
+  entries: ReadonlyArray<E>,
+  figure: (value: number, entry: E) => string
+): string => entries.map(entry => `${entry.name} ${figure(entry.value, entry)}`).join(' · ')
 
 /**
  * A block's figure on its title row: the value in ink, the rest muted (`29` ` of 32 cores`), red

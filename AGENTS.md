@@ -79,8 +79,8 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Stats tab (client)               | `src/app/stats/` (`StatsTab.ts`, `StatsPage.ts`, `ChartGeometry.ts`)  | Lazy page; SVG charts; reads `StatsReads`; shell's sample    |
 | Phone layout (client)            | `src/app/agents/AgentsPhone.ts`, `components/UsageMeters.ts`          | `phoneQuery`, `kit/Sheet.ts`, `kit/Swipe.ts`, `ChatBar`      |
 | Usage line, host load (client)   | `src/app/components/UsageLine.ts`, `HostLoad.ts`, `HostPanel.ts`      | The shell's queries `GetUsage`, `GetHost`, `GetHostUsage`    |
-| CI indicator (data)              | `src/lib/data/vltra/ci.ts`, `ci-github.ts`, `ci-gate.ts`              | `Ci`: minter files first; `src/lib/services/ci-files/`       |
-| CI indicator (client)            | `src/app/components/CiIndicator.ts`, `CiPanel.ts`, `GetCi.ts`         | `src/domain/Ci.ts`, `CiView.ts`; DESIGN.md "CI"              |
+| Merges (data)                    | `src/lib/data/vltra/merges.ts`, `src/lib/services/merge-queue/`       | `merge-queue`'s `/api/status`, one adapter (`mergesOf`)      |
+| Merges (client)                  | `src/app/components/MergesIndicator.ts`, `MergesPanel.ts`             | `src/domain/Merges.ts`, `MergesView.ts`; DESIGN.md "Merges"  |
 | Node server, client files        | `src/server/server.ts`, `client-files.ts`, `opencode-paths.ts`        | API, OpenCode proxy, `dist/client` (`/_app/*` immutable)     |
 | Test doubles                     | `src/lib/**/testing/`                                                 | Fake OpenCode / Repos layers, throwaway `opencode serve`     |
 | Conventions                      | `patterns/`                                                           | Effect, TypeScript, testing, long-lived watcher, OpenCode    |
@@ -219,24 +219,25 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   `matchMedia` (jsdom, unless a test stubs it: `app/testing/phone.ts`, `stubPhone`) it is the
   desktop. Small differences stay CSS (`max-lg:` / `lg:`), and the desktop tree keeps its own
   `max-lg:` fallbacks.
-- CI (DESIGN.md "CI"): the box's self-hosted CI as one reading, never a tab, in the host load's look:
-  on the desktop header's right between the usage line and the host's load, a hairline on each side
-  (beside it the usage line leaves under 90rem, not 84rem), `CI 2 · 11` as `HostLoad` writes its
-  reading (`CiIndicator`: a kit `Popover`, non-modal, opened by a press with the focus inside or by
-  the mouse resting, `openOnHover`; its popup and header `HostLoad`'s classes; its body `CiPanel`,
-  built from `HostPanel`'s `sectionLabel`, `sectionRule` and `panelLinkClass`, rows as its own; no
-  boxes, pills or underlines; open state its own; `CiPanel` stays in the shell chunk), on the
-  phone a column of `UsageMeters` between the quotas and the CPU (`CiMeter`; a tap opens
-  `CiSheet`, the shell's `meterSheet: 'ci'`). Session, CI and PR links are never underlined (the host panel's session titles, the CI popover's runs, `PrBadge`'s PR and issue links): a hover inks muted text. The shell's query `GetCi` reads `GET /api/vltra/ci` every 15 s while the page
-  shows; nothing off the box (`503`), a failed read keeps the last. Server: `Ci`
-  (`src/lib/data/vltra/ci.ts`) over `CiFiles` (`src/lib/services/ci-files/`: the minter's config,
-  state and ETag-cached GitHub answers, `tm.sh`'s status files, `/proc/<pid>/cmdline`;
-  `makeFakeCiFiles`), `GitHub.rest` (conditional `gh api -i`, ETags kept per path; fake `setRest`)
-  and `Host` (PSI avg10/60/300); one answer shared for 10 s, finished runs read at most once a
-  minute, a failure's jobs and annotations and a PR's number once per run (a failed read again a
-  minute later), a run the minter has not read yet from GitHub at most once a minute; nothing from
-  GitHub while the minter's `backoff` runs, and `GitHub.rest`'s own backoff after a 403 / 429
-  (`GitHubRateLimitedError`); a first read seeded with the minter's ETag (`RestSeed`).
+- Merges (DESIGN.md "Merges"): the box's merges and test runs as one reading, never a tab, and one
+  list in its popover. On the desktop header's right between the usage line and the host's load, a
+  hairline on each side (beside it the usage line leaves under 90rem, not 84rem), `M 3·2`
+  (`MergesReading.ts`, the one place its form lives) in `MergesIndicator`: a kit `Popover`,
+  non-modal, opened by a press with the focus inside or by the mouse resting (`openOnHover`); its
+  popup and header `HostLoad`'s classes; its body `MergesPanel`, a sibling of `HostPanel` built
+  from its exported pieces (`TitleRow`, `StackBar`, `Legend`, `ColumnHeads`, `columns`,
+  `figureCell`, `sectionLabel`, `sectionRule`, `panelLinkClass`); open state its own. On the phone
+  a column of `UsageMeters` between the quotas and the CPU (`MergesMeter`; a tap opens
+  `MergesSheet`, the shell's `meterSheet: 'merges'`). Session, merge and PR links are never
+  underlined (the host panel's session titles, the Merges popover's items, `PrBadge`'s PR and issue
+  links): a hover inks muted text. The words are `MergesView.ts`'s, pure. The shell's query
+  `GetMerges` reads `GET /api/vltra/merges` every 15 s while the page shows; nothing while
+  `merge-queue` is down (`503`), a failed read keeps the last (the reading dims after a minute).
+  Server: `loadMerges` (`src/lib/data/vltra/merges.ts`) over `MergeQueue`
+  (`src/lib/services/merge-queue/`: `GET /api/status`, the part Vltra reads copied in `wire.ts`;
+  fake `makeFakeMergeQueue`, `liveStatus` a capture from the box, `contractQueue` merge-queue's own
+  `queue.contract.json`); Vltra reads no minter file and asks GitHub nothing for it. `fromQueue`
+  lists `queue` in its order, then the merges of `queues` it does not hold; `mergesOf` picks it.
 - Usage line (desktop header, right side, `UsageLine`; under 84rem it leaves, so the centred count line keeps room): the subscription quotas from the `usage` dashboard
   ([magoz/usage](https://github.com/magoz/usage), `GET /api/usage` on loopback; `src/lib/services/usage/`, projected by `usage.ts` into
   `GET /api/vltra/usage`, polled by `use-usage.ts` every minute while the page shows):
@@ -909,6 +910,4 @@ goes live.
 | `VLTRA_WATCHER_SOCKET`              | `$XDG_RUNTIME_DIR/watcher.sock`           | Watcher's API socket                                                                    |
 | `VLTRA_NOTIFY`                      | `on`                                      | `off`: no notifier (a second instance beside the live one; one sender of pushes)        |
 | `VLTRA_HOST`, `VLTRA_PORT`          | `127.0.0.1`, `3940`                       | The Node server's bind (`dist/server/main.js`); `next start` takes `-H` / `-p`          |
-| `VLTRA_CI_RUNNER_DIR`               | `/opt/ci-runner`                          | The CI minter's install (`config.env`); missing → no CI reading                         |
-| `VLTRA_CI_MINT_RUNTIME`             | `$XDG_RUNTIME_DIR/ci-runner`              | The minter's state and kept GitHub answers                                              |
-| `VLTRA_TM_STATUS_DIR`               | `$XDG_CACHE_HOME/tm` (`~/.cache/tm`)      | The merge gate's (`tm.sh`) status files; missing → no merge queue                       |
+| `VLTRA_MERGE_QUEUE_URL`             | `http://127.0.0.1:8321`                   | `merge-queue`'s API (`/api/status`); down → no Merges reading                           |

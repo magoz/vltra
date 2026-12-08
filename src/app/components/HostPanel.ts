@@ -99,7 +99,7 @@ export const HostFacts = <M>(h: Html.H<M>, host: HostSummary) => {
 }
 
 /** A stacked bar, 6px under its title row: its parts side by side, each as wide as its value. */
-const StackBar = <M>(h: Html.H<M>, label: string, parts: ReadonlyArray<BarPart>) =>
+export const StackBar = <M>(h: Html.H<M>, label: string, parts: ReadonlyArray<BarPart>) =>
   h.div
     .attrs({ role: 'img', 'aria-label': label })
     .class('mt-1.5 flex h-2.5 gap-0.5')
@@ -125,7 +125,12 @@ const StackBar = <M>(h: Html.H<M>, label: string, parts: ReadonlyArray<BarPart>)
     )
 
 /** A block's title row: its label left, its figure right (the value in ink, red when bad). */
-const TitleRow = <M>(h: Html.H<M>, label: string, figure: BlockFigure, notes: View.Input<M>) =>
+export const TitleRow = <M>(
+  h: Html.H<M>,
+  label: string,
+  figure: BlockFigure,
+  notes: View.Input<M>
+) =>
   h.p
     .class('flex items-baseline justify-between gap-3 leading-none')
     .children(
@@ -139,11 +144,11 @@ const TitleRow = <M>(h: Html.H<M>, label: string, figure: BlockFigure, notes: Vi
         )
     )
 
-/** A bar's legend on one line: the first kinds, then `+2`; every kind on hover. */
-const Legend = <M>(
+/** A bar's legend on one line: the first entries, then `+2`; every entry on hover. */
+export const Legend = <M, E extends LegendEntry>(
   h: Html.H<M>,
-  entries: ReadonlyArray<LegendEntry>,
-  figure: (value: number) => string
+  entries: ReadonlyArray<E>,
+  figure: (value: number, entry: E) => string
 ) => {
   if (entries.length === 0) return null
 
@@ -164,7 +169,7 @@ const Legend = <M>(
                 .style({ background: toneBackground[entry.tone] })
                 .class('mr-1 inline-block size-2 align-[-0.05em]'),
               `${entry.name} `,
-              h.span.class('text-foreground tabular-nums').children(figure(entry.value))
+              h.span.class('text-foreground tabular-nums').children(figure(entry.value, entry))
             )
         )
       ),
@@ -220,25 +225,25 @@ const Tag = <M>(h: Html.H<M>, text: string) =>
 
 /**
  * The middle's columns, shared by every row so the figures line up across groups: the name, then
- * cores, GB, age; fixed widths, the figures right-aligned in tabular numbers.
+ * cores, GB, age (the Merges popover's: slots, done, age); fixed widths, the figures right-aligned
+ * in tabular numbers.
  */
-const columns =
+export const columns =
   'grid grid-cols-[minmax(0,1fr)_2.5rem_2rem_2rem] items-baseline gap-x-1.5 leading-normal'
 
-const figureCell = 'text-right whitespace-nowrap tabular-nums'
+export const figureCell = 'text-right whitespace-nowrap tabular-nums'
 
-/** The header row over the middle's columns: `CORES`, `RAM` (GB), `AGE`. */
-const ColumnHeads = <M>(h: Html.H<M>) => {
+/** The header row over the middle's columns: `CORES`, `RAM` (GB), `AGE` unless told others. */
+export const ColumnHeads = <M>(
+  h: Html.H<M>,
+  labels: readonly [string, string, string] = ['Cores', 'RAM', 'Age']
+) => {
   const head = cn(labelClass, figureCell, '-mr-[0.14em] text-[10px] leading-none tracking-[0.14em]')
 
-  return h.p
-    .class(columns)
-    .children(
-      h.span,
-      h.span.class(head).children('Cores'),
-      h.span.class(head).children('RAM'),
-      h.span.class(head).children('Age')
-    )
+  return h.p.class(columns).children(
+    h.span,
+    labels.map(label => h.span.key(label).class(head).children(label))
+  )
 }
 
 /** A row's figures without units: cores, GB (the exact figure on hover), age; blank without. */
@@ -263,7 +268,7 @@ const Figures = <M>(
 ]
 
 /**
- * The panel's links (a session's title here, a run's name in the CI popover): never underlined; a
+ * The panel's links (a session's title here, an item's in the Merges popover): never underlined; a
  * hover turns muted text to ink, the keyboard's focus shows its ring.
  */
 export const panelLinkClass =

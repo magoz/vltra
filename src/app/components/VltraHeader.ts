@@ -94,10 +94,10 @@ export const CountLine = <M>(h: Html.H<M>, counts: VltraCounts) => {
  * Desktop only (the phone gets its tab bar in a later slice): the logo and the tabs on the left
  * (the logo is the title), the count line centred (the only part that gives way: it truncates,
  * so the right side never leaves the screen), on the right the usage line (`usage`, once loaded;
- * beside the CI it leaves under 90rem, else 84rem), the box's CI (`ci`, never off the box) and the
- * host's load (`host`, never off Linux), a hairline between each, and, only when not live, the
- * connection.
- * The caller draws the CI, the usage line and the host's load (their events are their own).
+ * beside the Merges reading it leaves under 90rem, else 84rem), the box's merges (`merges`, never
+ * while `merge-queue` is down) and the host's load (`host`, never off Linux), a hairline between
+ * each, and, only when not live, the connection.
+ * The caller draws the merges, the usage line and the host's load (their events are their own).
  */
 export const VltraHeader = <M>(
   h: Html.H<M>,
@@ -105,12 +105,12 @@ export const VltraHeader = <M>(
     readonly route: DashboardRoute
     readonly counts: VltraCounts
     readonly link: LinkStatus
-    readonly ci?: View.Input<M> | undefined
+    readonly merges?: View.Input<M> | undefined
     readonly usage?: View.Input<M> | undefined
     readonly host?: View.Input<M> | undefined
   }
 ) => {
-  const { route, counts, link, ci, usage, host } = options
+  const { route, counts, link, merges, usage, host } = options
   const screen = screenOf(route)
 
   return h.header
@@ -143,23 +143,23 @@ export const VltraHeader = <M>(
       ),
       h.div.class('min-w-0 text-sm whitespace-nowrap').children(CountLine(h, counts)),
       h.div.class('flex items-center justify-end gap-x-5 whitespace-nowrap').children(
-        // Beside the CI reading the usage line leaves under 90rem instead of 84rem, so a typical
+        // Beside the Merges reading the usage line leaves under 90rem instead of 84rem, so a typical
         // count line still sits centred at 1440px.
         usage === undefined
           ? null
           : h.span
               .key('usage')
-              .class(cn('contents', ci !== undefined && 'max-[90rem]:hidden'))
+              .class(cn('contents', merges !== undefined && 'max-[90rem]:hidden'))
               .children(usage),
-        usage === undefined || (ci === undefined && host === undefined)
+        usage === undefined || (merges === undefined && host === undefined)
           ? null
           : Hairline(
               h,
               'after-usage',
-              cn('max-[84rem]:hidden', ci !== undefined && 'max-[90rem]:hidden')
+              cn('max-[84rem]:hidden', merges !== undefined && 'max-[90rem]:hidden')
             ),
-        ci,
-        ci === undefined || host === undefined ? null : Hairline(h, 'after-ci'),
+        merges,
+        merges === undefined || host === undefined ? null : Hairline(h, 'after-merges'),
         host,
         HeaderConnection(h, { key: link.healthy ? 'live' : 'down', props: { link } })
       )

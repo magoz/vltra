@@ -1,0 +1,507 @@
+import { describe, expect, it } from '@effect/vitest'
+import { Effect } from 'effect'
+import { fromQueue, loadMerges } from '@/lib/data/vltra/merges'
+import {
+  contractQueue,
+  liveStatus,
+  makeFakeMergeQueue
+} from '@/lib/services/merge-queue/testing/fake-merge-queue'
+import { DeployWatch, GateOutcome } from '@/lib/services/merge-queue/wire'
+import type {
+  BoxFailure,
+  BoxQueue,
+  BoxSummary,
+  QueueEntry,
+  QueueMerge,
+  QueueRun,
+  Status,
+  TmEntry
+} from '@/lib/services/merge-queue/wire'
+
+const now = 1_796_764_660_000
+
+const minute = 60_000
+
+const failed = GateOutcome.cases.Failed.make
+
+const watching = DeployWatch.cases.Watching.make
+
+const watched = DeployWatch.cases.Watched.make
+
+/** A `merge-queue` entry of o-o's, waiting, queued a minute ago; `fields` move it on. */
+const entry = (pr: number, fields: Partial<QueueEntry> = {}): QueueEntry => ({
+  pr,
+  title: `feat: change ${pr}`,
+  stage: 'waiting',
+  outcome: 'active',
+  startedAt: now - minute,
+  stageAt: now - minute,
+  updatedAt: now - minute,
+  dry: false,
+  repo: 'magoz/o-o',
+  id: `o-o-${pr}`,
+  source: 'merge-queue',
+  state: 'waiting',
+  gateStage: 'queued',
+  ...fields
+})
+
+/** A gating entry: its gate run dispatched (its id `run`s). */
+const gating = (pr: number, fields: Partial<QueueEntry> = {}) =>
+  entry(pr, {
+    stage: 'gate',
+    state: 'running',
+    gateStage: 'gate',
+    stageAt: now - 5 * minute,
+    ...fields
+  })
+
+/** An admitted o-o run of a pull request, started two minutes ago, its jobs on the box. */
+const run = (id: number, fields: Partial<QueueRun> = {}): QueueRun => ({
+  kind: 'run',
+  position: 1,
+  state: 'admitted',
+  repo: 'magoz/o-o',
+  id,
+  url: `https://github.com/magoz/o-o/actions/runs/${id}`,
+  lane: 'full',
+  event: 'pull_request',
+  branch: 'feat/x',
+  title: `run ${id}`,
+  startedAt: now - 2 * minute,
+  runningSince: now - minute,
+  jobs: [
+    { name: 'static', state: 'success' },
+    { name: 'unit', state: 'running' }
+  ],
+  ...fields
+})
+
+/** A merge with no run yet, placed in the queue. */
+const queued = (pr: number, fields: Partial<QueueMerge> = {}): QueueMerge => ({
+  kind: 'merge',
+  position: 2,
+  state: 'waiting',
+  repo: 'magoz/o-o',
+  pr,
+  entry: `o-o-${pr}`,
+  queuedAt: now - 3 * minute,
+  detail: "next in magoz/o-o's merge queue",
+  ...fields
+})
+
+const box: BoxSummary = {
+  box: { slots: { used: 2, cap: 16 }, full: { used: 1, cap: 2 }, light: { used: 0, cap: 1 } }
+}
+
+const status = (
+  entries: ReadonlyArray<QueueEntry | TmEntry>,
+  items: BoxQueue['items'] = [],
+  latestFailure?: BoxFailure
+): Status => ({
+  version: '0.0.0',
+  updatedAt: now,
+  queues: [{ repo: 'magoz/o-o', entries }],
+  box: latestFailure === undefined ? box : { ...box, latestFailure },
+  queue: { asOf: now - 13_000, items }
+})
+
+const states = (input: Status) => fromQueue(input, now).items.map(item => [item.key, item.state])
+
+describe('fromQueue', () => {
+  it.effect("lists merge-queue's answer on the box (21:32 UTC, 2026-12-08), nothing queued", () =>
+    Effect.gen(function* () {
+      const live = yield* liveStatus
+      const merges = fromQueue(live, live.updatedAt)
+
+      expect(merges).toMatchObject({
+        at: live.updatedAt,
+        polledAt: 1796765549000,
+        slots: { used: 1, cap: 16 },
+        full: { cap: 2 },
+        light: { cap: 1 }
+      })
+      expect(merges.items.map(item => [item.key, item.kind, item.state])).toEqual([
+        ['magoz/o-o#813', 'merge', 'failed'],
+        ['magoz/o-o#850', 'merge', 'deployed'],
+        ['magoz/o-o#848', 'merge', 'deployed'],
+        ['magoz/o-o#847', 'merge', 'deployed'],
+        ['magoz/o-o#849', 'merge', 'deployed'],
+        ['magoz/o-o@48164499713', 'main', 'failed']
+      ])
+      // A long detail is all cause: its head is not a few words.
+      expect(merges.items[0]).toMatchObject({
+        failedAt: 'gate',
+        cause:
+          'gate run 48161925457 failure: e2e did not succeed: see the run on GitHub; fix, push, review, queue again (a flake: queue again)'
+      })
+      expect(merges.items[0]?.failure).toBeUndefined()
+      // `main`'s failed run of seven minutes before: its job not read yet.
+      expect(merges.items[5]).toMatchObject({ failedAt: 'a job', since: 1796765146000 })
+    })
+  )
+
+  it.effect("reads merge-queue's contract: the queue's order, a gate run as its merge", () =>
+    Effect.gen(function* () {
+      const queue = yield* contractQueue
+
+      const merges = fromQueue(
+        {
+          version: '0.0.0',
+          updatedAt: now,
+          queues: [
+            {
+              repo: 'magoz/o-o',
+              entries: [
+                gating(813, { id: 'o-o-813-mxf6abcd' }),
+                entry(850, { id: 'o-o-850-mxf6abcd' })
+              ]
+            },
+            {
+              repo: 'magoz/prata',
+              entries: [gating(854, { id: 'prata-854-mxf6abcd', repo: 'magoz/prata' })]
+            }
+          ],
+          box,
+          queue
+        },
+        now
+      )
+
+      expect(merges.polledAt).toBe(1796764647000)
+      expect(
+        merges.items.map(item => [item.key, item.kind, item.state, item.pr, item.title])
+      ).toEqual([
+        ['magoz/o-o#813', 'merge', 'testing', 813, 'feat: change 813'],
+        // A pull request's run whose number is not read yet: its branch.
+        ['magoz/o-o@48162926113', 'other', 'testing', undefined, 'fix/issue-851'],
+        // A gate run no entry of merge-queue's holds (tm.sh's): a merge still.
+        ['magoz/o-o@48162935403', 'merge', 'testing', 852, undefined],
+        ['magoz/geoplan-neo@48163000001', 'other', 'waiting-slot', undefined, 'feat/layers'],
+        ['magoz/o-o@48163000002', 'main', 'waiting-slot', undefined, undefined],
+        // Not listed by the minter yet: among the waiting.
+        ['magoz/prata#854', 'merge', 'waiting-slot', 854, 'feat: change 854'],
+        ['magoz/o-o#850', 'merge', 'next-to-merge', 850, "PR 850's title"]
+      ])
+      expect(merges.items[0]?.run).toEqual({
+        id: 48161925457,
+        class: 'full',
+        admitted: true,
+        jobs: []
+      })
+      expect(merges.items[1]?.run?.class).toBe('light')
+      expect(merges.items[6]).toMatchObject({ after: 813, since: 1796764000850 })
+      // Admitted, no job started: its age from GitHub's start.
+      expect(merges.items[1]?.since).toBe(1796764474000)
+    })
+  )
+
+  it('keeps a merge past its gate as one item with its gate run still on the box', () => {
+    expect(
+      fromQueue(
+        status(
+          [
+            gating(849, { gateStage: 'checks', stageAt: now - 2 * minute }),
+            gating(848, { gateStage: 'landing' })
+          ],
+          [run(11, { event: 'gate', branch: 'gate/pr-849', pr: 849, entry: 'o-o-849' })]
+        ),
+        now
+      ).items
+    ).toMatchObject([
+      { key: 'magoz/o-o#849', state: 'checking', since: now - 2 * minute, run: { id: 11 } },
+      { key: 'magoz/o-o#848', state: 'landing' }
+    ])
+  })
+
+  it('says a merge with no run yet: next to merge after the one it waits for, or starting', () => {
+    const merges = fromQueue(
+      status(
+        [gating(852, { gateStage: 'preparing' }), entry(853), entry(855)],
+        [
+          queued(852, { state: 'preparing', detail: 'preparing its gate' }),
+          queued(853, { detail: "waits for #852's gate in magoz/o-o" }),
+          queued(855, { detail: 'waits for #849 (landing) in magoz/o-o' })
+        ]
+      ),
+      now
+    )
+
+    expect(merges.items.map(item => [item.key, item.state, item.after])).toEqual([
+      ['magoz/o-o#852', 'starting', undefined],
+      ['magoz/o-o#853', 'next-to-merge', 852],
+      ['magoz/o-o#855', 'next-to-merge', 849]
+    ])
+    expect(merges.items[0]?.since).toBe(now - 5 * minute)
+  })
+
+  it('reads a failed gate: where, its own words, one line of cause; a refusal in words', () => {
+    const [gateFailure, refusal] = fromQueue(
+      status([
+        entry(848, {
+          state: 'ended',
+          stage: 'gate',
+          outcome: 'failed',
+          gateStage: 'done',
+          updatedAt: now - 8000,
+          result: failed({ stage: 'gate', detail: 'GitHub 404: a flake: queue it again' })
+        }),
+        entry(813, {
+          state: 'ended',
+          outcome: 'failed',
+          gateStage: 'done',
+          result: GateOutcome.cases.Refused.make({
+            reason: 'MERGE_CONFLICT',
+            detail:
+              'the merge conflicts in docs/a.md: merge the base into the PR, push, queue again'
+          })
+        })
+      ]),
+      now
+    ).items
+
+    expect(gateFailure).toMatchObject({
+      state: 'failed',
+      since: now - 8000,
+      failedAt: 'gate',
+      failure: 'GitHub 404',
+      cause: 'a flake: queue it again'
+    })
+    expect(refusal).toMatchObject({
+      failedAt: 'prepare',
+      failure: 'merge conflict',
+      cause: 'the merge conflicts in docs/a.md › merge the base into the PR, push, queue again'
+    })
+  })
+
+  it('leaves out a cancelled merge and a dry run; their gate runs are listed as they are', () => {
+    expect(
+      states(
+        status(
+          [
+            entry(1, { state: 'cancelled' }),
+            entry(2, {
+              state: 'ended',
+              gateStage: 'done',
+              result: GateOutcome.cases.DryPassed.make({})
+            })
+          ],
+          [run(31, { event: 'gate', branch: 'gate/pr-1', pr: 1, entry: 'o-o-1' })]
+        )
+      )
+    ).toEqual([['magoz/o-o@31', 'testing']])
+  })
+
+  it("lists a skipped run only as its merge's", () => {
+    expect(
+      states(
+        status(
+          [gating(5)],
+          [
+            run(41, { state: 'skipped', event: 'gate', pr: 5, entry: 'o-o-5' }),
+            run(42, { state: 'skipped' })
+          ]
+        )
+      )
+    ).toEqual([['magoz/o-o#5', 'testing']])
+  })
+
+  it("follows a merge's deploy: deploying, smoke-testing, deployed, failed, merged", () => {
+    const merged = GateOutcome.cases.Merged.make({ sha: 'abc', gateRun: 1 })
+    const ended = { state: 'ended', gateStage: 'done', result: merged } as const
+
+    expect(
+      fromQueue(
+        status([
+          entry(1, {
+            ...ended,
+            stage: 'deploy',
+            deploy: watching({ since: now - 3 * minute, run: 41 })
+          }),
+          entry(2, {
+            ...ended,
+            stage: 'smoke',
+            deploy: watching({ since: now - minute, run: null })
+          }),
+          entry(3, {
+            ...ended,
+            stage: 'smoke',
+            outcome: 'passed',
+            deploy: watched({
+              endedAt: now - 4 * minute,
+              outcome: { run: 7, conclusion: 'success', smoke: 'success', detail: 'fine' }
+            })
+          }),
+          entry(4, {
+            ...ended,
+            stage: 'smoke',
+            outcome: 'failed',
+            deploy: watched({
+              endedAt: now - 2 * minute,
+              outcome: { run: 8, conclusion: 'success', smoke: 'failure', detail: 'smoke failure' }
+            })
+          }),
+          entry(5, { ...ended, stage: 'merged', outcome: 'passed' })
+        ]),
+        now
+      ).items
+    ).toMatchObject([
+      { key: 'magoz/o-o#1', state: 'deploying', since: now - 3 * minute },
+      { key: 'magoz/o-o#2', state: 'smoke-testing' },
+      { key: 'magoz/o-o#3', state: 'deployed', since: now - 4 * minute },
+      { key: 'magoz/o-o#4', state: 'failed', failedAt: 'smoke', cause: 'smoke failure' },
+      { key: 'magoz/o-o#5', state: 'merged' }
+    ])
+  })
+
+  it('lists a PR once, its newest entry (a queue lists it first)', () => {
+    expect(
+      states(
+        status([
+          entry(847),
+          entry(847, {
+            id: 'o-o-847-old',
+            state: 'ended',
+            outcome: 'failed',
+            gateStage: 'done',
+            result: failed({ stage: 'gate', detail: 'GitHub 404' })
+          })
+        ])
+      )
+    ).toEqual([['magoz/o-o#847', 'next-to-merge']])
+  })
+
+  it("reads tm.sh's entries by their stage and outcome", () => {
+    const tm = (pr: number, fields: Partial<TmEntry>): TmEntry => ({
+      pr,
+      stage: 'gate',
+      outcome: 'active',
+      startedAt: now - minute,
+      stageAt: now - minute,
+      updatedAt: now - minute,
+      dry: false,
+      repo: 'magoz/o-o',
+      source: 'tm.sh',
+      ...fields
+    })
+
+    expect(
+      fromQueue(
+        status([
+          tm(1, {}),
+          tm(2, { stage: 'waiting' }),
+          tm(3, { stage: 'smoke', outcome: 'passed' }),
+          tm(4, { stage: 'deploy', outcome: 'failed', detail: 'deploy-production failure' }),
+          tm(5, { stage: 'gate', outcome: 'stopped' })
+        ]),
+        now
+      ).items.map(item => [item.key, item.state, item.failedAt])
+    ).toEqual([
+      ['magoz/o-o#1', 'starting', undefined],
+      ['magoz/o-o#2', 'next-to-merge', undefined],
+      ['magoz/o-o#3', 'deployed', undefined],
+      ['magoz/o-o#4', 'failed', 'deploy']
+    ])
+  })
+
+  it("names main's run by the merge it tests", () => {
+    expect(
+      fromQueue(
+        status(
+          [
+            entry(850, {
+              title: 'fix(apps): kit lows from #808: digest over the imported kit module',
+              state: 'ended',
+              gateStage: 'done',
+              result: GateOutcome.cases.Merged.make({ sha: 'abc', gateRun: 1 })
+            })
+          ],
+          [
+            run(1, { event: 'push', branch: 'main', title: 'fix: zones (#848)' }),
+            run(2, { event: 'push', branch: 'main', title: 'fix(apps): kit lows from #808: dig…' })
+          ]
+        ),
+        now
+      ).items.map(item => [item.key, item.mergeOf])
+    ).toEqual([
+      ['magoz/o-o@1', 848],
+      ['magoz/o-o@2', 850],
+      ['magoz/o-o#850', undefined]
+    ])
+  })
+
+  it("lists main's failure of the last hour, unless main tests again", () => {
+    const failure: BoxFailure = {
+      repo: 'magoz/o-o',
+      id: 9,
+      url: 'https://github.com/magoz/o-o/actions/runs/9',
+      event: 'push',
+      branch: 'main',
+      title: 'fix: zones (#848)',
+      at: now - 10 * minute,
+      job: 'e2e (chromium)',
+      step: 'Run tests',
+      test: 'e2e/zones.spec.ts:12',
+      message: 'Timed out'
+    }
+
+    expect(fromQueue(status([], [], failure), now).items).toEqual([
+      {
+        key: 'magoz/o-o@9',
+        repo: 'magoz/o-o',
+        kind: 'main',
+        title: 'fix: zones (#848)',
+        url: 'https://github.com/magoz/o-o/actions/runs/9',
+        state: 'failed',
+        since: now - 10 * minute,
+        failedAt: 'e2e (chromium)',
+        failure: 'Run tests',
+        cause: 'e2e/zones.spec.ts:12 › Timed out',
+        mergeOf: 848
+      }
+    ])
+    expect(states(status([], [], { ...failure, at: now - 61 * minute }))).toEqual([])
+    expect(
+      states(
+        status(
+          [],
+          [run(10, { state: 'waiting', event: 'push', branch: 'main', startedAt: now - minute })],
+          failure
+        )
+      )
+    ).toEqual([['magoz/o-o@10', 'waiting-slot']])
+  })
+
+  it('lists the merges alone where no minter runs: no slots, runners or runs', () => {
+    const { box: _box, queue: _queue, ...queuesOnly } = status([gating(1), entry(2)])
+    const merges = fromQueue(queuesOnly, now)
+
+    expect(merges.slots).toBeUndefined()
+    expect(merges.polledAt).toBeUndefined()
+    expect(merges.items.map(item => [item.state, item.after])).toEqual([
+      ['starting', undefined],
+      ['next-to-merge', undefined]
+    ])
+  })
+})
+
+describe('loadMerges', () => {
+  it.effect("reads merge-queue's status now", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakeMergeQueue(yield* liveStatus)
+      const merges = yield* loadMerges.pipe(Effect.provide(fake.layer))
+
+      expect(merges.items.map(item => item.key)).toContain('magoz/o-o#813')
+      expect(yield* fake.reads).toBe(1)
+    })
+  )
+
+  it.effect('fails while merge-queue is down', () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakeMergeQueue(undefined)
+      const error = yield* Effect.flip(loadMerges.pipe(Effect.provide(fake.layer)))
+
+      expect(error._tag).toBe('MergeQueueUnavailableError')
+    })
+  )
+})

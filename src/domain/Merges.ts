@@ -1,0 +1,118 @@
+import { Schema } from 'effect'
+
+// `GET /api/vltra/merges`: the box's test runs and merges as one list (DESIGN.md "Merges"), what the
+// header's reading and its popover draw. Vltra's server builds it from `merge-queue`'s
+// `GET /api/status` (`src/lib/data/vltra/merges.ts`): every pull request or run once, one state.
+
+/** A job of a run on the box, as GitHub reports it. */
+export const MergesJobState = Schema.Literals([
+  'queued',
+  'running',
+  'success',
+  'failure',
+  'cancelled',
+  'skipped'
+])
+
+export type MergesJobState = typeof MergesJobState.Type
+
+export const MergesJob = Schema.Struct({ name: Schema.String, state: MergesJobState })
+
+export type MergesJob = typeof MergesJob.Type
+
+/**
+ * What an item is: a merge (`merge-queue`'s or tm.sh's, with its gate run), a pull request's own
+ * run, a push to `main`, or another run (a dispatch).
+ */
+export const MergesKind = Schema.Literals(['merge', 'pr', 'main', 'other'])
+
+export type MergesKind = typeof MergesKind.Type
+
+/**
+ * Its one state: running its tests on the box, waiting for a slot (GitHub started it, the box has
+ * not admitted it), next to merge (queued, not started), starting (its merge prepared, its run
+ * dispatched), checking (the gate's checks), landing, deploying, smoke-testing, deployed (or merged,
+ * when its deploy is not watched), failed. A cancelled merge or a dry run is not listed.
+ */
+export const MergesState = Schema.Literals([
+  'testing',
+  'waiting-slot',
+  'next-to-merge',
+  'starting',
+  'checking',
+  'landing',
+  'deploying',
+  'smoke-testing',
+  'deployed',
+  'merged',
+  'failed'
+])
+
+export type MergesState = typeof MergesState.Type
+
+/** The minter's two queues of runs: full and light. */
+export const MergesClass = Schema.Literals(['full', 'light'])
+
+export type MergesClass = typeof MergesClass.Type
+
+/** The run on the box behind an item: its queue and its jobs. */
+export const MergesRun = Schema.Struct({
+  id: Schema.Number,
+  class: MergesClass,
+  /** Admitted: its jobs may take slots. */
+  admitted: Schema.Boolean,
+  jobs: Schema.Array(MergesJob)
+})
+
+export type MergesRun = typeof MergesRun.Type
+
+export const MergesItem = Schema.Struct({
+  /** Unique in the list (`magoz/o-o#850`, `magoz/o-o@48160447163`). */
+  key: Schema.String,
+  /** `owner/name`. */
+  repo: Schema.String,
+  kind: MergesKind,
+  pr: Schema.optional(Schema.Number),
+  /**
+   * As GitHub or the merge has it (a conventional-commit prefix stripped when shown); absent until
+   * read.
+   */
+  title: Schema.optional(Schema.String),
+  /** Its pull request or its run on GitHub. */
+  url: Schema.optional(Schema.String),
+  state: MergesState,
+  /** When its state began (its run's first job, its stage, its merge), epoch ms: its age. */
+  since: Schema.Number,
+  run: Schema.optional(MergesRun),
+  /** A merge waiting its turn: the pull request it comes after. */
+  after: Schema.optional(Schema.Number),
+  /** A push to `main`: the pull request whose merge it tests. */
+  mergeOf: Schema.optional(Schema.Number),
+  /** A failure: where (`prepare`, `gate`…) and in a few words (`merge conflict`). */
+  failedAt: Schema.optional(Schema.String),
+  failure: Schema.optional(Schema.String),
+  /** One line of cause or advice under a failure. */
+  cause: Schema.optional(Schema.String)
+})
+
+export type MergesItem = typeof MergesItem.Type
+
+/** Used out of a cap. */
+export const MergesCount = Schema.Struct({ used: Schema.Number, cap: Schema.Number })
+
+export type MergesCount = typeof MergesCount.Type
+
+export const MergesStatus = Schema.Struct({
+  /** When `merge-queue` answered, epoch ms. */
+  at: Schema.Number,
+  /** When the minter last looked at GitHub (what the runs say), epoch ms. */
+  polledAt: Schema.optional(Schema.Number),
+  /** Absent where no minter runs (no slots or runners to show). */
+  slots: Schema.optional(MergesCount),
+  full: Schema.optional(MergesCount),
+  light: Schema.optional(MergesCount),
+  /** Every pull request and run once, in the queues' and the admission's order. */
+  items: Schema.Array(MergesItem)
+})
+
+export type MergesStatus = typeof MergesStatus.Type

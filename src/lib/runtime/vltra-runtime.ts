@@ -1,6 +1,4 @@
 import { Cause, Effect, Exit, Layer, ManagedRuntime } from 'effect'
-import { CiLive } from '@/lib/data/vltra/ci'
-import type { Ci } from '@/lib/data/vltra/ci'
 import { GitHubStatsLive } from '@/lib/data/vltra/github-stats'
 import { HostSampler, HostSamplerLive } from '@/lib/data/vltra/host-sampler'
 import type { GitHubStats } from '@/lib/data/vltra/github-stats'
@@ -14,8 +12,6 @@ import type { Stats } from '@/lib/data/vltra/stats'
 import { VltraStore, VltraStoreLive } from '@/lib/data/vltra/store'
 import { VltraWatcherLive } from '@/lib/data/vltra/watcher'
 import { exitOnSignals } from '@/lib/runtime/shutdown'
-import { CiFilesLive } from '@/lib/services/ci-files/live-layer'
-import type { CiFiles } from '@/lib/services/ci-files/service'
 import { DirectoriesLive } from '@/lib/services/directories/live-layer'
 import type { Directories } from '@/lib/services/directories/service'
 import { DockerLive } from '@/lib/services/docker/live-layer'
@@ -25,6 +21,8 @@ import type { GitHub } from '@/lib/services/github/service'
 import { HostHistoryFileLive } from '@/lib/services/host-history/live-layer'
 import { HostLive } from '@/lib/services/host/live-layer'
 import type { Host } from '@/lib/services/host/service'
+import { MergeQueueLive } from '@/lib/services/merge-queue/live-layer'
+import type { MergeQueue } from '@/lib/services/merge-queue/service'
 import { OpenCodeLive } from '@/lib/services/opencode/live-layer'
 import type { OpenCodeUnavailableError } from '@/lib/services/opencode/errors'
 import type { OpenCode } from '@/lib/services/opencode/service'
@@ -59,13 +57,12 @@ export type VltraServices =
   | GitHub
   | Push
   | Settings
-  | Ci
-  | CiFiles
+  | MergeQueue
 
 /**
  * Store + OpenCode client + session folder and shell port checks + finished-run summary and stats caches (GitHub's
  * merged pull requests too) + the launcher's repositories, worktree retirement (and its test databases' Docker) and launch registry + the subscription
- * quotas + the host's load + the box's CI + Web Push + the user's settings, with the watcher, the notifier, the host sampler (and any running launch) forked for the
+ * quotas + the host's load + the box's merges and test runs (`merge-queue`) + Web Push + the user's settings, with the watcher, the notifier, the host sampler (and any running launch) forked for the
  * lifetime of the runtime.
  */
 export const VltraLayer = Layer.mergeAll(
@@ -75,7 +72,6 @@ export const VltraLayer = Layer.mergeAll(
   SessionSummariesLive,
   GitHubStatsLive,
   LaunchesLive(),
-  CiLive,
   // Its hour survives restarts in Vltra's host history file.
   HostSamplerLive.pipe(Layer.provide(HostHistoryFileLive))
 ).pipe(
@@ -90,7 +86,7 @@ export const VltraLayer = Layer.mergeAll(
   Layer.provideMerge(ReposLive),
   Layer.provideMerge(WorktreesLive),
   Layer.provideMerge(DockerLive),
-  Layer.provideMerge(CiFilesLive),
+  Layer.provideMerge(MergeQueueLive),
   Layer.provideMerge(UsageLive),
   Layer.provideMerge(HostLive),
   Layer.provideMerge(GitHubLive)

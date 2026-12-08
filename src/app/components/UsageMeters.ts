@@ -1,5 +1,5 @@
-import type { CiSummary } from '#domain/Ci'
-import { ciReading, readingLabel } from '#domain/CiView'
+import type { MergesStatus } from '#domain/Merges'
+import { mergesReading, readingLabel } from '#domain/MergesView'
 import { cpuOverloaded, cpuPercent, memoryHeadline } from '#domain/HostView'
 import {
   accountCount,
@@ -18,6 +18,7 @@ import { UiSchema } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { cn } from '../kit/ClassNames.ts'
 import { Sheet } from '../kit/Sheet.ts'
+import { MergesFigure } from './MergesReading.ts'
 import { HostFacts, HostPanel, HostUsageRead } from './HostPanel.ts'
 import type { HostPanelMessages } from './HostPanel.ts'
 import { Cells, labelClass } from './MeterCells.ts'
@@ -111,35 +112,36 @@ const HostMeter = <M>(h: Html.H<M>, host: HostSummary, narrow: boolean) => {
 }
 
 /**
- * The box's CI as a column, between the quotas and the CPU as in the desktop header: `CI` (red
- * while the latest finished run failed), `2·11` runs admitted · waiting (`idle`, muted, when
- * none), and ten cells of the slots running a job.
+ * The box's merges and test runs as a column, between the quotas and the CPU as in the desktop
+ * header: `MERGES`, `3·2` running · waiting (red while a merge or `main` failed; `idle`, muted,
+ * when none; muted after a minute without a fresh read), and ten cells of the slots running a job.
  */
-const CiMeter = <M>(h: Html.H<M>, ci: CiSummary, narrow: boolean) => {
-  const reading = ciReading(ci)
-  const { used, cap } = ci.box.slots
+const MergesMeter = <M>(h: Html.H<M>, merges: MergesStatus, now: number, narrow: boolean) => {
+  const reading = mergesReading(merges, now)
+  const slots = merges.slots ?? { used: 0, cap: 0 }
 
   return h.span.class(columnClass(narrow)).children(
-    h.span.class(cn(labelClass, 'truncate', reading.failed && 'text-destructive')).children('CI'),
+    h.span.class(cn(labelClass, 'truncate')).children('Merges'),
     h.span
       .class('mt-[7px] mb-2 flex items-baseline gap-1')
       .children(
-        reading.quiet
-          ? h.span.class(cn(figureClass(narrow), 'text-muted-foreground')).children('idle')
-          : h.span
-              .class(figureClass(narrow))
-              .children(
-                String(reading.running),
-                h.span.class('text-muted-foreground font-normal').children('·'),
-                String(reading.waiting)
-              )
+        h.span
+          .class(
+            cn(
+              figureClass(narrow),
+              reading.failed > 0
+                ? 'text-destructive'
+                : (reading.idle || reading.stale) && 'text-muted-foreground'
+            )
+          )
+          .children(MergesFigure(h, reading))
       ),
     Cells(h, {
-      filled: filledCells(used, Math.max(cap, 1), 10),
+      filled: filledCells(slots.used, Math.max(slots.cap, 1), 10),
       total: 10,
       low: false,
-      label: 'CI slots',
-      value: cap === 0 ? 0 : (used / cap) * 100
+      label: 'Slots',
+      value: slots.cap === 0 ? 0 : (slots.used / slots.cap) * 100
     })
   )
 }
@@ -149,29 +151,29 @@ const meterButton =
 
 /**
  * The phone's usage, on Agents under the state: one box with a column per pool (`Claude`, `161%`
- * and `2d` to its first reset, ten cells of what is left, red at 10% or less), then the box's CI
- * (`CI`, never off the box), then the host's (`CPU`). A tap on the pools asks for every
- * account's windows (`openedUsage`), on the host for its panel (`openedHost`), on the CI for its
- * sheet (`openedCi`). Each part shows once loaded; nothing without any.
+ * and `2d` to its first reset, ten cells of what is left, red at 10% or less), then the box's
+ * merges (`MERGES`, never while `merge-queue` is down), then the host's (`CPU`). A tap on the pools
+ * asks for every account's windows (`openedUsage`), on the host for its panel (`openedHost`), on
+ * the merges for their sheet (`openedMerges`). Each part shows once loaded; nothing without any.
  */
 export const UsageMeters = <M>(
   h: Html.H<M>,
   options: {
     readonly pools: ReadonlyArray<UsagePool>
     readonly host: HostSummary | undefined
-    readonly ci: CiSummary | undefined
+    readonly merges: MergesStatus | undefined
     readonly now: number
     readonly openedUsage: M
     readonly openedHost: M
-    readonly openedCi: M
+    readonly openedMerges: M
     readonly className?: string
   }
 ) => {
-  const { pools, host, ci, now } = options
+  const { pools, host, merges, now } = options
 
-  if (pools.length === 0 && host === undefined && ci === undefined) return null
+  if (pools.length === 0 && host === undefined && merges === undefined) return null
 
-  const columns = pools.length + (host === undefined ? 0 : 1) + (ci === undefined ? 0 : 1)
+  const columns = pools.length + (host === undefined ? 0 : 1) + (merges === undefined ? 0 : 1)
   const narrow = columns > 3
 
   return h.div
@@ -185,16 +187,16 @@ export const UsageMeters = <M>(
           .class(cn(meterButton, 'grid grid-cols-subgrid divide-x'))
           .on('click', options.openedUsage)
           .children(pools.map(pool => PoolMeter(h, pool, now, narrow))),
-      ci !== undefined &&
+      merges !== undefined &&
         h.button
           .attrs({
             type: 'button',
-            'aria-label': readingLabel(ciReading(ci)),
+            'aria-label': readingLabel(mergesReading(merges, now)),
             'aria-haspopup': 'dialog'
           })
           .class(meterButton)
-          .on('click', options.openedCi)
-          .children(CiMeter(h, ci, narrow)),
+          .on('click', options.openedMerges)
+          .children(MergesMeter(h, merges, now, narrow)),
       host !== undefined &&
         h.button
           .attrs({ type: 'button', 'aria-label': 'Host load', 'aria-haspopup': 'dialog' })

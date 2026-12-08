@@ -1,5 +1,5 @@
 import { assert, layer } from '@effect/vitest'
-import { busyCi, quietCi } from '#domain/testing/CiFixtures'
+import { busyMerges, idleMerges } from '#domain/testing/MergesFixtures'
 import { busyHost, busyUsage, hostHistoryUntil, quietHost } from '#domain/testing/HostFixtures'
 import type { Launch, UsagePool, VltraRow } from '#domain/Vltra'
 import { Effect, Layer, Option, Queue, Ref } from 'effect'
@@ -348,37 +348,35 @@ layer(shellPlatform(), { buildPerTest: true })('Shell keys and page', it => {
   )
 
   it.effect(
-    'the header shows the box’s CI between the usage line and the host, read every 15 s',
+    'the header shows the box’s merges between the usage line and the host, read every 15 s',
     () =>
       Effect.gen(function* () {
-        // Off the box the CI answers 503: no reading.
+        // While merge-queue is down its read answers 503: no reading.
         const { play, vltra } = yield* mounted
-        const ci = HtmlLocator.role('button', { name: /^CI:/ })
+        const merges = HtmlLocator.role('button', { name: /^Merges:/ })
 
-        yield* play.expect(ci).toBeAbsent()
+        yield* play.expect(merges).toBeAbsent()
 
-        yield* Ref.set(vltra.ci, busyCi)
+        yield* Ref.set(vltra.merges, busyMerges)
         yield* Ref.set(vltra.usage, { pools: [claudePool] })
         yield* TestClock.adjust('1 minute')
-        yield* play
-          .expect(ci)
-          .toHaveAttribute('aria-label', 'CI: 3 running, 3 waiting, last run failed')
-        yield* play.expect(HtmlLocator.role('banner')).toHaveText(/Claude 45% 5d.*CI 3 · 3/)
+        yield* play.expect(merges).toHaveAttribute('aria-label', 'Merges: 3 running, 2 waiting')
+        yield* play.expect(HtmlLocator.role('banner')).toHaveText(/Claude 45% 5dM 3·2$/)
 
-        const reads = yield* Ref.get(vltra.ciReads)
+        const reads = yield* Ref.get(vltra.mergesReads)
 
-        yield* Ref.set(vltra.ci, quietCi)
+        yield* Ref.set(vltra.merges, idleMerges)
         yield* TestClock.adjust('15 seconds')
-        assert.strictEqual(yield* Ref.get(vltra.ciReads), reads + 1)
-        yield* play.expect(ci).toHaveAttribute('aria-label', 'CI: idle')
+        assert.strictEqual(yield* Ref.get(vltra.mergesReads), reads + 1)
+        yield* play.expect(merges).toHaveAttribute('aria-label', 'Merges: idle')
 
         // A failed read keeps the last.
-        yield* Ref.set(vltra.ci, undefined)
+        yield* Ref.set(vltra.merges, undefined)
         yield* TestClock.adjust('15 seconds')
-        yield* play.expect(ci).toHaveAttribute('aria-label', 'CI: idle')
+        yield* play.expect(merges).toHaveAttribute('aria-label', 'Merges: idle')
 
-        yield* play.click(ci)
-        yield* play.expect(HtmlLocator.role('region', { name: 'Running' })).toExist()
+        yield* play.click(merges)
+        yield* play.expect(HtmlLocator.role('dialog', { name: 'Merges' })).toExist()
       })
   )
 

@@ -10,7 +10,6 @@ import {
 } from '@/server/vltra-api/mutations'
 import {
   branchResponse,
-  ciResponse,
   eventsResponse,
   hostResponse,
   hostUsageResponse,
@@ -19,6 +18,7 @@ import {
   settingsResponse,
   snapshotResponse,
   summaryResponse,
+  mergesResponse,
   usageResponse,
   versionResponse
 } from '@/server/vltra-api/reads'
@@ -55,7 +55,7 @@ export const vltraRoutes = (build: Effect.Effect<string>): ReadonlyArray<VltraRo
   { method: 'GET', path: '/api/vltra/host', program: () => hostResponse },
   { method: 'GET', path: '/api/vltra/host/usage', program: hostUsageResponse },
   { method: 'GET', path: '/api/vltra/usage', program: () => usageResponse },
-  { method: 'GET', path: '/api/vltra/ci', program: () => ciResponse },
+  { method: 'GET', path: '/api/vltra/merges', program: () => mergesResponse },
   { method: 'GET', path: '/api/vltra/settings', program: () => settingsResponse },
   { method: 'GET', path: '/api/vltra/notifications', program: () => notificationsResponse },
   {
