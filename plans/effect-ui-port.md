@@ -350,6 +350,7 @@ show`, `matchedCharacters` marks, the dock (`placeTarget`, `+ New session`, `New
 | 2026-12-07 | o-o's layout: `src/lib`, `src/server`, `src/domain`, `src/app`; `@/` is `src/` then the root  |
 | 2026-12-07 | Parity: very close to the Next app, checked by screenshots of old and new side by side        |
 | 2026-12-07 | Stats: every chart rebuilt (hand-drawn SVG, no Recharts)                                      |
+| 2026-12-08 | Side by side at `next.vltra.dev` (`vltra-next.service`, 127.0.0.1:3945, own cert; box repo)   |
 | 2026-12-07 | Client files under `/_app/` (OpenCode owns `/assets/`); `index.html` for page paths only      |
 | 2026-12-07 | The live vltra is a `Query.StreamService`; the first paint waits for the stream (no SSR seed) |
 | 2026-12-07 | No web fonts: both apps use Tailwind's `font-mono` system stack (`app/layout.tsx` loads none) |
@@ -399,5 +400,4 @@ show`, `matchedCharacters` marks, the dock (`placeTarget`, `+ New session`, `New
 
 ## Open questions
 
-- Side-by-side host name?
 - Phase 0 to `main` now?
