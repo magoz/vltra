@@ -47,9 +47,17 @@ export const serverRoutes = (options: Pick<ServerOptions, 'openCode' | 'build' |
     )
   )
 
+// Effect's server carries some answers in the error channel: a browser that went away (499), a
+// stream it stopped reading. Those are answers, not failures; a defect, any other error and a 5xx
+// are logged.
+const isFailure = <E>(reason: Cause.Reason<E>) =>
+  Cause.isDieReason(reason) ||
+  (Cause.isFailReason(reason) &&
+    !(HttpServerResponse.isHttpServerResponse(reason.error) && reason.error.status < 500))
+
 const logFailures = <A, E, R>(handle: Effect.Effect<A, E, R>) =>
   Effect.tapCause(handle, cause =>
-    Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError('Request failed', cause)
+    cause.reasons.some(isFailure) ? Effect.logError('Request failed', cause) : Effect.void
   )
 
 /**
