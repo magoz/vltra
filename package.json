@@ -32,7 +32,10 @@
     "vltra:import-handled": "tsx scripts/import-handled.ts",
     "server:dev": "NODE_ENV=development VLTRA_PORT=3950 tsx watch src/server/main.ts",
     "client:dev": "vite",
-    "client:build": "vite build"
+    "client:build": "vite build",
+    "server:build": "vite build -c vite.server.config.ts",
+    "build:app": "pnpm client:build && pnpm server:build",
+    "start:app": "node dist/server/main.js"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
