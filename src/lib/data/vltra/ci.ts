@@ -309,6 +309,17 @@ const parsed = <A>(body: Option.Option<string>, parse: (text: string) => Option.
 /** A lookup kept per run: its answer, or when to try again after a failed read. */
 type Lookup<A> = { readonly value: A } | { readonly retryAt: number }
 
+/**
+ * A failure's detail, or when to read it again; a failed annotations read keeps the job it found
+ * (`partial`), so the retry asks for the annotations only.
+ */
+type FailureLookup =
+  | { readonly value: FailureDetail }
+  | {
+      readonly retryAt: number
+      readonly partial?: { readonly detail: FailureDetail; readonly job: number | undefined }
+    }
+
 const answered = <A>(lookup: Lookup<A> | undefined, now: number) =>
   lookup !== undefined && ('value' in lookup || lookup.retryAt > now)
 
@@ -333,7 +344,7 @@ export const makeCi = Effect.gen(function* () {
   // read is kept as such until `finishedEvery` later, never retried on every summary.
   const prs = new Map<string, Lookup<number | undefined>>()
   const boxRuns = new Map<string, boolean>()
-  const failures = new Map<string, Lookup<FailureDetail>>()
+  const failures = new Map<string, FailureLookup>()
   const ownJobs = new Map<string, { readonly at: number; readonly body: string }>()
 
   /**
@@ -555,39 +566,54 @@ export const makeCi = Effect.gen(function* () {
 
       if (known !== undefined && 'value' in known) return known.value
 
-      if (known !== undefined && known.retryAt > now) return undefined
+      if (known !== undefined && known.retryAt > now) return known.partial?.detail
 
-      const retry = () => {
+      // The failing job, once read, is kept: a retry reads only its annotations.
+      const found =
+        known?.partial ??
+        (yield* Effect.map(
+          ask(jobListPath(entry.repo, entry.run.id, entry.run.run_attempt)),
+          body =>
+            Option.map(parsed(body, parseJobList), list => {
+              const job = list.find(
+                candidate =>
+                  jobClass(candidate, config.labels) !== undefined &&
+                  isFailure(candidate.conclusion)
+              )
+
+              return job === undefined
+                ? { detail: {}, job: undefined }
+                : { detail: { job: job.name, step: failedStep(job) }, job: job.id }
+            })
+        ).pipe(Effect.map(Option.getOrUndefined)))
+
+      if (found === undefined) {
         remember(failures, key, { retryAt: now + finishedEvery })
 
         return undefined
       }
 
-      const jobs = parsed(
-        yield* ask(jobListPath(entry.repo, entry.run.id, entry.run.run_attempt)),
-        parseJobList
+      if (found.job === undefined) {
+        remember(failures, key, { value: found.detail })
+
+        return found.detail
+      }
+
+      const annotations = parsed(
+        yield* ask(annotationsPath(entry.repo, found.job)),
+        parseAnnotations
       )
 
-      if (Option.isNone(jobs)) return retry()
+      if (Option.isNone(annotations)) {
+        remember(failures, key, { retryAt: now + finishedEvery, partial: found })
 
-      const job = jobs.value.find(
-        candidate =>
-          jobClass(candidate, config.labels) !== undefined && isFailure(candidate.conclusion)
-      )
+        return found.detail
+      }
 
-      const annotations =
-        job === undefined
-          ? Option.none()
-          : parsed(yield* ask(annotationsPath(entry.repo, job.id)), parseAnnotations)
-
-      if (job !== undefined && Option.isNone(annotations)) return retry()
-
-      const cause = Option.flatMap(annotations, list => Option.fromUndefinedOr(failureCause(list)))
-
-      const detail: FailureDetail =
-        job === undefined
-          ? {}
-          : { job: job.name, step: failedStep(job), ...Option.getOrUndefined(cause) }
+      const detail: FailureDetail = {
+        ...found.detail,
+        ...failureCause(annotations.value)
+      }
 
       remember(failures, key, { value: detail })
 

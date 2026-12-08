@@ -1,4 +1,10 @@
-import { needYouCount, needYouText, showsWorking, workingDetail } from '#domain/CountLine'
+import {
+  countLineText,
+  needYouCount,
+  needYouText,
+  showsWorking,
+  workingDetail
+} from '#domain/CountLine'
 import type { LinkStatus } from '#domain/LinkStatus'
 import type { VltraCounts } from '#domain/Vltra'
 import type { VltraScreen } from '#domain/VltraHref'
@@ -35,7 +41,8 @@ const Separator = <M>(h: Html.H<M>) => h.span.class('text-muted-foreground').chi
 /**
  * The count line: `4 need you · 17 working (5 waiting, 7 subagents) · 2 stuck` (needs me =
  * blocked + finished; waiting: working rows whose agent only waits; subagents: running now). Each
- * part shows only when any, so with nothing going on the line is empty.
+ * part shows only when any, so with nothing going on the line is empty. Where the header has no
+ * room it ends in an ellipsis, the full line in its title (`countLineText`).
  */
 export const CountLine = <M>(h: Html.H<M>, counts: VltraCounts) => {
   const needMe = needYouCount(counts)
@@ -66,8 +73,12 @@ export const CountLine = <M>(h: Html.H<M>, counts: VltraCounts) => {
       : undefined
   ].filter(part => part !== undefined)
 
+  const text = countLineText(counts)
+
+  // One line: cut short with an ellipsis where the header has no room, the whole of it in the title.
   return h.p
-    .attr('aria-label', 'Session counts')
+    .attrs({ 'aria-label': 'Session counts', title: text === '' ? undefined : text })
+    .class('truncate')
     .children(
       parts.flatMap((part, index) =>
         index === 0 ? [part] : [Separator(h).key(`separator-${index}`), part]
@@ -77,7 +88,8 @@ export const CountLine = <M>(h: Html.H<M>, counts: VltraCounts) => {
 
 /**
  * Desktop only (the phone gets its tab bar in a later slice): the logo and the tabs on the left
- * (the logo is the title), the count line centred, on the right the box's CI (`ci`, never off the
+ * (the logo is the title), the count line centred (the only part that gives way: it truncates,
+ * so the right side never leaves the screen), on the right the box's CI (`ci`, never off the
  * box), the usage line (`usage`, once loaded; beside the CI it leaves under 90rem, else 84rem), a
  * hairline, the host's load (`host`, never off Linux) and, only when not live, the connection.
  * The caller draws the CI, the usage line and the host's load (their events are their own).
@@ -98,7 +110,7 @@ export const VltraHeader = <M>(
 
   return h.header
     .class(
-      'bg-background/95 supports-backdrop-filter:bg-background/80 sticky top-0 z-20 grid h-12 grid-cols-[1fr_auto_1fr] items-center gap-x-4 border-b px-4 backdrop-blur-sm max-lg:hidden'
+      'bg-background/95 supports-backdrop-filter:bg-background/80 sticky top-0 z-20 grid h-12 grid-cols-[1fr_minmax(0,max-content)_1fr] items-center gap-x-4 border-b px-4 backdrop-blur-sm max-lg:hidden'
     )
     .children(
       h.div.class('flex items-center self-stretch').children(
@@ -124,7 +136,7 @@ export const VltraHeader = <M>(
             )
           )
       ),
-      h.div.class('text-sm whitespace-nowrap').children(CountLine(h, counts)),
+      h.div.class('min-w-0 text-sm whitespace-nowrap').children(CountLine(h, counts)),
       h.div.class('flex items-center justify-end gap-x-5 whitespace-nowrap').children(
         ci,
         // Beside the CI reading (its own box separates it), the usage line leaves under 90rem

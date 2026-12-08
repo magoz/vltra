@@ -72,6 +72,9 @@ describe('Shell', () => {
         .subscription('clock', ShellMessage.TickedClock({ now }))
         .expect(counts)
         .toHaveText('3 need you · 3 working (1 waiting, 1 subagent) · 1 stuck')
+        // The whole line in its title, for when the header cuts it short.
+        .expect(counts)
+        .toHaveAttribute('title', '3 need you · 3 working (1 waiting, 1 subagent) · 1 stuck')
         .expect(Locator.inside(counts, Locator.text('1 stuck')))
         .toHaveAttribute('class', 'text-destructive whitespace-nowrap')
         // The dock's Working counts it too.

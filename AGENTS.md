@@ -196,7 +196,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   URL) around `VltraShell` (`vltra-shell.tsx`): the tabs `Agents | Projects | Stats | Settings`
   (`vltra-header.tsx`; on the phone Settings is a drawn gear, lucide's), in
   the desktop header (the `vltra` wordmark first, `components/brand/logo.tsx`, as the title, in
-  ink; then the tabs; the count line `N need you · N working (N waiting, N subagents) · N stuck`, centred, every part only when any (empty with nothing going on; `subagents`: running now, any depth); on the right the usage
+  ink; then the tabs; the count line `N need you · N working (N waiting, N subagents) · N stuck`, centred, every part only when any (empty with nothing going on; `subagents`: running now, any depth; the header's one part that gives way: an ellipsis past its room, the whole line in its title, `countLineText`); on the right the usage
   line, a hairline, the host's load and, only when not live, the connection (`HeaderConnection`:
   nothing while live; after the same 3s grace as the phone, `reconnecting…` muted, or
   `OpenCode unreachable` in red once attempts fail, `linkStatus`'s `failed`); no New or `?`

@@ -29,3 +29,23 @@ export const workingDetail = (counts: VltraCounts): ReadonlyArray<string> =>
  */
 export const showsWorking = (counts: VltraCounts) =>
   counts.working > 0 || workingDetail(counts).length > 0
+
+/**
+ * The count line as one string, its parts joined as the header draws them (`4 need you · 17
+ * working (5 waiting, 7 subagents) · 2 stuck`; empty with nothing going on): the full line's
+ * title, for when the header cuts it short.
+ */
+export const countLineText = (counts: VltraCounts) => {
+  const needMe = needYouCount(counts)
+  const detail = workingDetail(counts)
+
+  return [
+    needMe > 0 ? `${needMe} ${needYouText(needMe)}` : undefined,
+    showsWorking(counts)
+      ? `${counts.working} working${detail.length > 0 ? ` (${detail.join(', ')})` : ''}`
+      : undefined,
+    counts.stuck > 0 ? `${counts.stuck} stuck` : undefined
+  ]
+    .filter(part => part !== undefined)
+    .join(' · ')
+}

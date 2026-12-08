@@ -243,7 +243,7 @@ it too), **Projects** (`?view=projects`; the old `/projects` redirects), **Stats
 (`?view=stats`) and **Settings** (`?view=settings`), `a` / `p` / `t` / `,`. One page on purpose: tabs switch in place, instantly,
 and Next's Cache Components never keeps a hidden copy of another page alive. Desktop: the tabs sit
 in the header, which also carries the count line (`6 need you · 17 working (5 waiting, 7 subagents) · 2 stuck`;
-every part only when any, so absence says zero; subagents counting those running now), the box's CI
+every part only when any, so absence says zero; subagents counting those running now; it is the one part that gives way: past the room it ends in an ellipsis, the whole line in its title, so the right side never leaves the screen), the box's CI
 (`CI ▶ 2 ◷ 3`, "CI" below; its own box separates it; beside it the usage line leaves under 90rem, not 84rem), a
 condensed usage line from the optional [`usage`](https://github.com/magoz/usage) dashboard (`Claude 45% · Codex 96% · Go 34% left`: each
 subscription's % left of its longest window (weekly, Go's monthly), red at 10% or less, details on hover), a hairline,
@@ -598,7 +598,8 @@ so the glance lives where the eye is).
   of a path the minter kept carries its ETag (free when unchanged). Nothing while the minter backs
   off after a rate limit (its `backoff` file: the quota is shared); after GitHub refuses Vltra (403
   or 429), Vltra's own backoff (until the reset, `retry-after`, else 1 minute doubling to 15); a
-  failed lookup is tried again a minute later, never every summary. One answer serves every page
+  failed lookup is tried again a minute later, never every summary (a failure's job, once read,
+  is kept: the retry asks for its annotations only). One answer serves every page
   for 10 s; pages read every 15 s while they show. Lists are read item by item (a run GitHub
   changed under Vltra drops alone); links go only to `https://github.com/`. A run is the box's when a job's `runs-on` names
   `box` (full) or `box-light` (light).

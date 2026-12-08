@@ -614,6 +614,70 @@ describe('Ci', () => {
     })
   )
 
+  it.effect("keeps a failure's job when its annotations fail; a retry asks for those only", () =>
+    Effect.gen(function* () {
+      const { files, github, layer } = yield* setup
+
+      yield* seed(files)
+      yield* finishedFor(github, 'magoz/o-o', [
+        run(9, { status: 'completed', conclusion: 'failure', updated_at: iso(now - 3 * minute) })
+      ])
+      yield* files.setAnswer(jobListPath('magoz/o-o', 9, 1), jobs([job(91, 'static')]))
+      yield* github.setRest(
+        jobListPath('magoz/o-o', 9, 1),
+        jobs([
+          job(92, 'e2e', {
+            status: 'completed',
+            conclusion: 'failure',
+            steps: [{ name: 'Run e2e', conclusion: 'failure' }]
+          })
+        ])
+      )
+
+      const reads = (path: string) =>
+        Effect.map(github.restCalls, calls => calls.filter(call => call === path).length)
+
+      yield* Effect.gen(function* () {
+        const first = Option.getOrThrow(yield* Effect.flatMap(Ci, service => service.summary))
+
+        expect(first.latestFailure).toMatchObject({ job: 'e2e', step: 'Run e2e' })
+        expect(first.latestFailure?.test).toBeUndefined()
+
+        yield* github.setRest(
+          annotationsPath('magoz/o-o', 92),
+          JSON.stringify([
+            {
+              path: 'e2e/a.test.ts',
+              start_line: 3,
+              annotation_level: 'failure',
+              message: 'boom',
+              title: null
+            }
+          ])
+        )
+        yield* TestClock.adjust('15 seconds')
+
+        const meanwhile = Option.getOrThrow(yield* Effect.flatMap(Ci, service => service.summary))
+
+        expect(meanwhile.latestFailure?.job).toBe('e2e')
+        expect(yield* reads(annotationsPath('magoz/o-o', 92))).toBe(1)
+
+        yield* TestClock.adjust('1 minute')
+
+        const later = Option.getOrThrow(yield* Effect.flatMap(Ci, service => service.summary))
+
+        expect(later.latestFailure).toMatchObject({
+          job: 'e2e',
+          step: 'Run e2e',
+          test: 'e2e/a.test.ts:3',
+          message: 'boom'
+        })
+        expect(yield* reads(jobListPath('magoz/o-o', 9, 1))).toBe(1)
+        expect(yield* reads(annotationsPath('magoz/o-o', 92))).toBe(2)
+      }).pipe(Effect.provide(layer))
+    })
+  )
+
   it.effect("asks GitHub with the minter's ETag for a path it kept", () =>
     Effect.gen(function* () {
       const { files, github, layer } = yield* setup
