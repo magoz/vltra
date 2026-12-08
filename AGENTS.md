@@ -219,12 +219,16 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   `matchMedia` (jsdom, unless a test stubs it: `app/testing/phone.ts`, `stubPhone`) it is the
   desktop. Small differences stay CSS (`max-lg:` / `lg:`), and the desktop tree keeps its own
   `max-lg:` fallbacks.
-- CI (DESIGN.md "CI"): the box's self-hosted CI as one reading, never a tab: on the desktop header's
-  right, left of the usage line (no hairline: its box separates it; beside it the usage line leaves
-  under 90rem, not 84rem) (`CiIndicator`: a kit `Popover`, non-modal, opened by
-  a press with the focus inside or by the mouse resting, `openOnHover`; its body `CiPanel`, open
-  state its own; `CiPanel` stays in the shell chunk: lazy would save 6.3 kB, 1.9 kB gzipped), on the phone a column of `UsageMeters` (`CiMeter`; a tap opens `CiSheet`, the shell's
-  `meterSheet: 'ci'`). The shell's query `GetCi` reads `GET /api/vltra/ci` every 15 s while the page
+- CI (DESIGN.md "CI"): the box's self-hosted CI as one reading, never a tab, in the host load's look:
+  on the desktop header's right between the usage line and the host's load, a hairline on each side
+  (beside it the usage line leaves under 90rem, not 84rem), `CI 2 · 11` as `HostLoad` writes its
+  reading (`CiIndicator`: a kit `Popover`, non-modal, opened by a press with the focus inside or by
+  the mouse resting, `openOnHover`; its popup and header `HostLoad`'s classes; its body `CiPanel`,
+  built from `HostPanel`'s `sectionLabel`, `sectionRule` and `panelLinkClass`, rows as its own; no
+  boxes, pills or underlines; open state its own; `CiPanel` stays in the shell chunk), on the
+  phone a column of `UsageMeters` between the quotas and the CPU (`CiMeter`; a tap opens
+  `CiSheet`, the shell's `meterSheet: 'ci'`). Links are never underlined anywhere (`PrBadge`'s
+  PR and issue links too): a hover inks muted text. The shell's query `GetCi` reads `GET /api/vltra/ci` every 15 s while the page
   shows; nothing off the box (`503`), a failed read keeps the last. Server: `Ci`
   (`src/lib/data/vltra/ci.ts`) over `CiFiles` (`src/lib/services/ci-files/`: the minter's config,
   state and ETag-cached GitHub answers, `tm.sh`'s status files, `/proc/<pid>/cmdline`;

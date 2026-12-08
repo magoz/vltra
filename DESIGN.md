@@ -244,7 +244,7 @@ it too), **Projects** (`?view=projects`; the old `/projects` redirects), **Stats
 and Next's Cache Components never keeps a hidden copy of another page alive. Desktop: the tabs sit
 in the header, which also carries the count line (`6 need you · 17 working (5 waiting, 7 subagents) · 2 stuck`;
 every part only when any, so absence says zero; subagents counting those running now; it is the one part that gives way: past the room it ends in an ellipsis, the whole line in its title, so the right side never leaves the screen), the box's CI
-(`CI ▶ 2 ◷ 3`, "CI" below; its own box separates it; beside it the usage line leaves under 90rem, not 84rem), a
+(`CI 2 · 11` between the usage line and the host's load, "CI" below; beside it the usage line leaves under 90rem, not 84rem), a
 condensed usage line from the optional [`usage`](https://github.com/magoz/usage) dashboard (`Claude 45% · Codex 96% · Go 34% left`: each
 subscription's % left of its longest window (weekly, Go's monthly), red at 10% or less, details on hover), a hairline,
 then the host's load: `CPU 41% · RAM 38%` (CPU = the 1-minute load over the cores), or `CPU 93% · swap 79%`
@@ -549,40 +549,47 @@ oldest first; the rest wait queued on GitHub). Vltra shows it as one reading in 
 tab (the owner's pick, variant D3 of the prototype, 2026-12-08: most of the day is spent on Agents,
 so the glance lives where the eye is).
 
-- **The reading** (desktop: the header's right, left of the usage line, which beside it leaves
-  under 90rem instead of 84rem so a typical count line stays centred at 1440px): segments
-  in one hairline box, `CI`, then
-  `▶ 2` runs admitted (ink, bold) and `◷ 3` runs waiting, and a red `✕` while the latest finished box
-  run failed (cleared by the next one that passes; a cancelled run, superseded by a newer push,
-  says neither). Nothing running or waiting: `CI` alone, dimmed (the red mark kept). Its name says
-  it all: `CI: 2 running, 3 waiting, last run failed`. Ink, not the prototype's blue: Vltra keeps
-  two signal colours.
-- **The popover** (a non-modal dialog named `CI on box`: a press on the reading, a click, Enter,
-  Space or a tap, opens it with the focus inside, so its links are reachable and a screen reader
-  reads it; the mouse resting on the reading opens it too and may move into it; Escape, a press
-  outside or the focus leaving closes it; the host's panel works the same; at most 70% of the
-  window, scrolling; no link to a tab, each run links to GitHub): `CI on box`, `09:40 · slots 9/16 ·
-  full 2/2 · light 1/1` (slots running a job out of `CI_SLOTS`, the runs admitted out of each cap;
-  the minter's `full-runs`, one under its memory guard, read only while `CI_FULL_RUNS` is past one:
-  the minter stops writing it at one); `minter polled 3m ago` when its answers are over a minute
-  old; **Running · N**: each admitted run, oldest first (`o-o gate/pr-820 · #820 Schedules`, `o-o
-  #831 · …`, `o-o push main · …`; the time since its first job on the box started), its box jobs as
-  chips (queued dashed, running, passed, failed in red, skipped and cancelled muted; `unit (all)` →
-  `unit`, `e2e (chromium 1/1)` → `e2e chromium`); **Waiting · N**, oldest first (the admission's
-  order) with how long each has waited since it started; **Merge queue · o-o** (only with the merge
-  gate's status folder and something in it): the next three pull requests (the one gating, those
-  waiting for the gate by arrival, merged ones whose deploy is watched), each with its stage as a
-  pill (`gate 3m`, `waiting 6m`, `deploy 18m`: the time since the stage began, `stageAt`; `failed at gate` red, `stopped at gate` when its
-  `tm.sh` is gone or was interrupted, `merged` / `deployed` muted for an hour after), the number still going, then
-  `+2 more: #827, #825`; **Box**: CPU and memory pressure `some` over 10 s · 1 min · 5 min
-  (`/proc/pressure/*`, the host's reading), red past the load rule (heavy suites wait above CPU 25%
-  or memory 5% avg60), and swap in use; **Last failure · 09:11**: the run, its first failed box job,
-  the failing test (its reporter's first annotation, `file:line › title`, the step's name without
-  one) and the message's first line.
-- **Phone:** the reading is a column of Agents' meter box, beside the quotas and the CPU as on the
-  desktop (the top row has no room for it beside the filter): `CI` (a red `✕` after it while the
-  latest run failed), `2·11` admitted · waiting (`idle`, muted, when neither), ten cells of the slots
-  running a job. A tap opens the same body as a sheet (`CI on box`, the slots line beside it).
+- **The reading** (desktop: the header's right, between the usage line and the host's load, a
+  hairline on each side; beside it the usage line leaves under 90rem instead of 84rem so a typical
+  count line stays centred at 1440px), written as the host's load writes its own (`text-xs`, a muted
+  label, the figures in ink, ` · ` between, red for what is wrong; no box): `CI 2 · 11`, runs
+  admitted · waiting; `CI` in red while the latest finished box run failed (as `CPU` turns red;
+  cleared by the next run that passes; a cancelled run, superseded by a newer push, says neither);
+  `CI idle`, all muted, when nothing runs or waits. Its name says it all: `CI: 2 running, 11
+  waiting, last run failed`.
+- **The popover** is the host's panel's look (`HostLoad`, `HostPanel`): the same popup (width,
+  padding, mono `text-xs`, popover ground, hairline border), its header (`CI` at 13px semibold, the
+  facts beside it in muted 11px: `slots 9/16 · full 2/2 · light 1/1`, slots running a job out of
+  `CI_SLOTS`, the runs admitted out of each cap; the minter's `full-runs`, one under its memory
+  guard, read only while `CI_FULL_RUNS` is past one: the minter stops writing it at one), its
+  section labels (10px tracked uppercase muted, a figure in muted 11px on the right, a hairline
+  between sections) and its rows (a 12.5px semibold title row with a figure on the right, 11px
+  muted rows under it). It is a non-modal dialog named `CI`: a press on the reading (a click,
+  Enter, Space, a tap) opens it with the focus inside, so its links are reachable and a screen
+  reader reads it; the mouse resting on the reading opens it too and may move into it; Escape, a
+  press outside or the focus leaving closes it; at most 70% of the window, scrolling; each run
+  links to GitHub, never underlined (a hover inks muted text, the keyboard's focus shows its ring,
+  as the panel's session links). Top to bottom: `minter polled 3m ago` when its answers are over a
+  minute old; **RUNNING** (the count): each admitted run, oldest first, `o-o gate/pr-820 · #820
+  Schedules`, `o-o #831 · light · …`, `o-o push main · …`, the time since its first job on the box
+  started on the right, then its box jobs on one wrapping line, a glyph and the name each (running
+  in ink, failed in red, passed, waiting, skipped and cancelled muted; `unit (all)` → `unit`, `e2e
+  (chromium 1/1)` → `e2e chromium`); **WAITING** (the count · oldest first): a row each, how long it
+  has waited since it started; **O-O MERGE QUEUE** (how many still going; only with the merge gate's
+  status folder and something in it): the next three pull requests (the one gating, those waiting
+  for the gate by arrival, merged ones whose deploy is watched), each with its stage on the right
+  as text (`gate 3m`, `waiting 6m`, `deploy 18m`: the time since the stage began, `stageAt`; in ink
+  while going, `failed at gate` red, `stopped at gate` when its `tm.sh` is gone or was interrupted,
+  `merged` / `deployed` muted for an hour after), then `+2 more: #827, #825`; **BOX** (`pressure 10s ·
+  1m · 5m`): cpu and memory pressure `some` (`/proc/pressure/*`, the host's reading), red past the
+  load rule (heavy suites wait above CPU 25% or memory 5% avg60), and swap in use; **LAST FAILURE**
+  (its time): the run and, in red on the right, its first failed box job, then the failing test (its
+  reporter's first annotation, `file:line › title`, the step's name without one) and the message's
+  first line, muted.
+- **Phone:** the reading is a column of Agents' meter box, between the quotas and the CPU as in the
+  desktop header: `CI` (red while the latest run failed), `2·11` admitted · waiting (`idle`, muted,
+  when neither), ten cells of the slots running a job. A tap opens the same body as a sheet (`CI`,
+  the facts beside it), as the CPU column opens the host's.
 - **Sources**, box-local first. The minter's own files: `/opt/ci-runner/config.env` (repositories,
   slots, caps, labels) and its runtime directory (`$XDG_RUNTIME_DIR/ci-runner`: `admitted.json`,
   `skipped.json`, `full-runs`, `api.log` for its last poll) and its ETag cache (`etag/<sha256 of the

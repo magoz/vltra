@@ -21,6 +21,16 @@ const prText = (pr: PullRequest, plain: boolean): string | undefined => {
 }
 
 /**
+ * A badge's link: never underlined (Vltra's links are not); a hover turns muted text to ink, as
+ * the host panel's session links. Green and red stay as they are.
+ */
+const linkClass = 'hover:text-foreground no-underline'
+
+/** Whether the badge's own text is muted (a hover then inks it); green and red keep theirs. */
+const isMuted = (pr: PullRequest, plain: boolean) =>
+  pr.state === 'open' || pr.state === 'none' || (pr.state === 'merged' && plain)
+
+/**
  * `#123 open`, `merged · retire` (green), `closed · retire` (red), then the issues it closes
  * (`· closes #98`); nothing without a PR or while unknown. Links to the PR and the issues when
  * `link`. The Next app's `PrBadge` (`app/worktree-badges.tsx`).
@@ -47,6 +57,7 @@ export const PrBadge = <M>(
     (pr.state === 'open' || pr.state === 'none') && 'text-muted-foreground'
   )
 
+  const muted = isMuted(pr, plain)
   const title = pr.number === undefined ? undefined : `Pull request #${pr.number} (${pr.state})`
   const issues = pr.issues ?? []
 
@@ -54,7 +65,7 @@ export const PrBadge = <M>(
     link && pr.url !== undefined
       ? h.a
           .attrs({ href: pr.url, target: '_blank', rel: 'noreferrer', title })
-          .class(cn(classes, 'hover:underline'))
+          .class(cn(classes, 'no-underline', muted && 'hover:text-foreground'))
           .children(text)
       : h.span.attr('title', title).class(classes).children(text),
     issues.length > 0 &&
@@ -71,7 +82,7 @@ export const PrBadge = <M>(
                   rel: 'noreferrer',
                   title: `Issue #${issue.number}`
                 })
-                .class('hover:underline')
+                .class(linkClass)
                 .children(`#${issue.number}`)
             : `#${issue.number}`
         ])

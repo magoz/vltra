@@ -7,40 +7,60 @@ import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing'
 import { Locator, TestHost } from 'effect/ui/testing'
 import { CiIndicator } from './CiIndicator.ts'
 
-// The box's CI in the desktop header: the reading, and the popover a press or the mouse opens.
+// The box's CI in the desktop header: the reading, and the popover a press or the mouse opens,
+// both in the host load's look.
 
 const reading = HtmlLocator.role('button', { name: /^CI:/ })
 
-const popup = HtmlLocator.role('dialog', { name: 'CI on box' })
+const popup = HtmlLocator.role('dialog', { name: 'CI' })
 
 const region = (name: string | RegExp) => HtmlLocator.role('region', { name })
 
 const within = (container: Locator.Locator, locator: Locator.Locator) =>
   Locator.inside(container, locator)
 
+/** No boxes, pills or underlines: what the host load's reading and panel never draw. */
+const foreign = [
+  Locator.className('border'),
+  Locator.className('rounded-md'),
+  Locator.className('underline'),
+  Locator.className('hover:underline')
+]
+
+const noneOf = (
+  play: {
+    readonly expect: (locator: Locator.Locator) => {
+      toBeAbsent: () => Effect.Effect<void, unknown>
+    }
+  },
+  container: Locator.Locator
+) => Effect.forEach(foreign, locator => play.expect(within(container, locator)).toBeAbsent())
+
 const platform = Layer.mergeAll(TestGlobalEvents.layer, TestHtmlHost.layer()).pipe(
   Layer.provideMerge(TestHost.layer())
 )
 
 layer(platform, { buildPerTest: true })('CiIndicator', it => {
-  it.effect('reads running · waiting, the red mark after a failure, quiet when idle', () =>
+  it.effect('reads as the host load does: CI, the counts in ink; CI red after a failure', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CiIndicator, { ci: busyCi })
 
       yield* play
         .expect(reading)
         .toHaveAttribute('aria-label', 'CI: 3 running, 3 waiting, last run failed')
-      yield* play.expect(reading).toHaveText('CI33')
+      yield* play.expect(reading).toHaveText('CI 3 · 3')
       yield* play
-        .expect(within(reading, Locator.attr('data-segment', 'failed')))
-        .toHaveAttribute('class', /text-destructive/)
-      yield* play.expect(popup).toBeAbsent()
+        .expect(within(reading, Locator.text('CI', { exact: true })))
+        .toHaveAttribute('class', 'text-destructive')
+      yield* play.expect(within(reading, Locator.text('3', { exact: true }))).toHaveCount(2)
+      yield* play.expect(HtmlLocator.label('CI')).toHaveAttribute('class', /text-muted-foreground/)
+      yield* noneOf(play, HtmlLocator.label('CI'))
 
       const idle = yield* HtmlPlay.make(CiIndicator, { ci: quietCi })
 
       yield* idle.expect(reading).toHaveAttribute('aria-label', 'CI: idle')
-      yield* idle.expect(reading).toHaveText('CI')
-      yield* idle.expect(Locator.attr('data-quiet', 'true')).toExist()
+      yield* idle.expect(reading).toHaveText('CI idle')
+      yield* idle.expect(within(reading, Locator.className('text-foreground'))).toBeAbsent()
     })
   )
 
@@ -68,56 +88,56 @@ layer(platform, { buildPerTest: true })('CiIndicator', it => {
     })
   )
 
-  it.effect('shows running with job chips, waiting, the queue, the box, the failure', () =>
+  it.effect('shows running with its jobs, waiting, the queue, the box, the failure', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CiIndicator, { ci: busyCi })
 
       yield* play.click(reading)
 
-      yield* play.expect(popup).toHaveText(/^CI on box09:40 · slots 9\/16 · full 2\/2 · light 1\/1/)
+      // The host panel's header: the name, then its facts.
+      yield* play.expect(popup).toHaveText(/^CIslots 9\/16 · full 2\/2 · light 1\/1/)
+      yield* noneOf(play, popup)
       yield* play
         .expect(
           within(
-            region('Running · 3'),
+            region('Running'),
             Locator.attr('href', 'https://github.com/magoz/o-o/actions/runs/101')
           )
         )
-        .toHaveText('o-ogate/pr-820· #820 Schedules')
-      // Each run, its time, its jobs' chips (the state named for the screen reader).
+        .toHaveText('o-o gate/pr-820 · #820 Schedules')
+      // Each run, its time, its jobs: a glyph and the name each, the state for the screen reader.
       yield* play
-        .expect(region('Running · 3'))
+        .expect(region('Running'))
         .toHaveText(
-          /#820 Schedules3mstatic successunit runningdb successe2e chromium running.*queued.*#64· Parcel import from GeoPackage5m.*e2e failure.*#831light· Agents list virtualization1mfast running/
+          /^Running3o-o gate\/pr-820 · #820 Schedules3mstatic successunit runningdb successe2e chromium running.*queued.*#64 · Parcel import from GeoPackage5m.*e2e failure.*#831 · light · Agents list virtualization1mfast running/
         )
       yield* play
-        .expect(within(region('Running · 3'), Locator.attr('data-state', 'failure')))
-        .toHaveText('e2e failure')
+        .expect(within(region('Running'), Locator.attr('title', 'unit (all): running')))
+        .toHaveAttribute('class', /text-foreground/)
       yield* play
-        .expect(region('Waiting · 3'))
+        .expect(region('Waiting'))
         .toHaveText(
-          /oldest first1o-opush main· Inbox filters \(#827\)18m2prata#212· Ledger export to CSV12m3o-ogate\/pr-828· #828 Dropbox follow-up6m/
+          /^Waiting3 · oldest firsto-o push main · Inbox filters \(#827\)18mprata #212 · Ledger export to CSV12mo-o gate\/pr-828 · #828 Dropbox follow-up6m/
         )
       yield* play
-        .expect(region('Merge queue · o-o'))
+        .expect(region('o-o merge queue'))
         .toHaveText(
-          /4 PRs1#820Schedulesgate 3m2#828Dropbox follow-upwaiting 6m3#830Kitwaiting 4m\+2 more: #827, #825/
+          /4 PRs#820 Schedulesgate 3m#828 Dropbox follow-upwaiting 6m#830 Kitwaiting 4m\+2 more: #827, #825/
         )
       yield* play
         .expect(region('Box'))
-        .toHaveText(
-          'Boxpressure some · 10s · 1m · 5mcpu 9.4% · 12% · 18%mem 0.4% · 6.1% · 7.7%swap 18 GB'
-        )
+        .toHaveText('Boxpressure 10s · 1m · 5mcpu9.4% · 12% · 18%memory0.4% · 6.1% · 7.7%swap18 GB')
       // Memory past the load rule's 5%: red.
       yield* play
         .expect(within(region('Box'), Locator.text('0.4% · 6.1% · 7.7%')))
-        .toHaveAttribute('class', 'text-destructive')
+        .toHaveAttribute('class', /text-destructive/)
       yield* play
-        .expect(region(/^Last failure/))
+        .expect(region('Last failure'))
         .toHaveText(
-          /o-o#829· e2e \(chromium\)e2e\/browser-run-runner\.chromium\.test\.ts:88 › stops waiting when a navigation endsexpected 5054 to be less than 5000/
+          /o-o #829 · Browser run timeoutse2e \(chromium\)e2e\/browser-run-runner\.chromium\.test\.ts:88 › stops waiting when a navigation endsexpected 5054 to be less than 5000/
         )
       yield* play
-        .expect(within(region(/^Last failure/), HtmlLocator.role('link')))
+        .expect(within(region('Last failure'), HtmlLocator.role('link')))
         .toHaveAttribute('href', 'https://github.com/magoz/o-o/actions/runs/99')
     })
   )
@@ -131,10 +151,10 @@ layer(platform, { buildPerTest: true })('CiIndicator', it => {
       yield* play.click(reading)
 
       yield* play.expect(Locator.text('minter polled 3m ago')).toExist()
-      yield* play.expect(region('Running · 0')).toHaveText('Running · 0Nothing running')
-      yield* play.expect(region('Waiting · 0')).toBeAbsent()
-      yield* play.expect(region(/^Merge queue/)).toBeAbsent()
-      yield* play.expect(region(/^Last failure/)).toBeAbsent()
+      yield* play.expect(region('Running')).toHaveText('Running0Nothing running')
+      yield* play.expect(region('Waiting')).toBeAbsent()
+      yield* play.expect(region(/merge queue/)).toBeAbsent()
+      yield* play.expect(region('Last failure')).toBeAbsent()
     })
   )
 })
