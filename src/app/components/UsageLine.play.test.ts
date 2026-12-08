@@ -31,7 +31,7 @@ const usage: UsageSummary = {
       // 15% of 200% is 7.5% of the pool: low.
       reading: { left: 15, capacity: 200 },
       stale: false,
-      // The proxy routes Codex to b, so its windows come first.
+      // No resets known: on the tie, b (the account the proxy routes Codex to) comes first.
       activeAccounts: ['b@x.com'],
       loggedOutAccounts: [],
       windows: [

@@ -809,7 +809,10 @@ export const UsagePool = Schema.Struct({
   resetAt: Schema.optional(Schema.Number),
   /** Some reading is the last good one (a refresh failed). */
   stale: Schema.Boolean,
-  /** The accounts the proxy currently routes this pool to (usually one); their windows come first. */
+  /**
+   * The accounts the proxy currently routes this pool to (usually one). `windows` lists the serving
+   * accounts by their headline window's reset, soonest first (these first on a tie), logged-out last.
+   */
   activeAccounts: Schema.Array(Schema.String),
   /**
    * The accounts whose login expired: they serve nothing until someone logs in again, so they

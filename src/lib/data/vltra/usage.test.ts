@@ -113,7 +113,27 @@ describe('usage summary', () => {
     expect(claude?.resetAt).toBe(3000)
   })
 
-  it("puts the accounts the proxy routes to first and names them, else keeps the dashboard's order", () => {
+  it('lists the accounts by their headline reset, soonest first, the active one first on a tie', () => {
+    const [claude] = usageSummary([
+      account('anthropic', [window('weekly', 0, 3000, week)], { account: 'expenses@x.com' }),
+      account('anthropic', [window('weekly', 98, 4000, week)], { account: 'me@x.com' }),
+      // Its 5-hour window resets first, but its weekly one leads.
+      account('anthropic', [window('five-hour', 66, 100, 300), window('weekly', 73, 4000, week)], {
+        account: 'mike@x.com',
+        active: true
+      }),
+      account('anthropic', [window('weekly', 0, 2000, week)], { account: 'shop@x.com' })
+    ]).pools
+
+    expect([...new Set(claude?.windows.map(window => window.account))]).toEqual([
+      'shop@x.com',
+      'expenses@x.com',
+      'mike@x.com',
+      'me@x.com'
+    ])
+  })
+
+  it("with no resets known, puts the accounts the proxy routes to first and names them, else keeps the dashboard's order", () => {
     const [claude, codex] = usageSummary([
       account('anthropic', [window('weekly', 90)], { account: 'a@x.com' }),
       account('anthropic', [window('weekly', 30)], { account: 'b@x.com', active: true }),

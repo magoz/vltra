@@ -59,19 +59,27 @@ const providerRank = (provider: string) => {
   return rank === -1 ? knownProviders.length : rank
 }
 
-/** The accounts the proxy routes to first, then the rest in the dashboard's order, logged-out last. */
-const activeFirst = (accounts: ReadonlyArray<QuotaAccount>) => {
+/** When the account's headline window resets (epoch ms); none said: after every one that did. */
+const resetOf = (account: QuotaAccount) => headline(account)?.resetsAt ?? Number.POSITIVE_INFINITY
+
+/**
+ * The serving accounts by when their headline window resets, soonest first (the one that comes
+ * back first leads); on a tie, the ones the proxy routes to first, then the dashboard's order.
+ * Logged-out accounts last, in the dashboard's order.
+ */
+const bySoonestReset = (accounts: ReadonlyArray<QuotaAccount>) => {
   const serving = accounts.filter(account => !account.loggedOut)
 
   return [
-    ...serving.filter(account => account.active),
-    ...serving.filter(account => !account.active),
+    ...serving.toSorted(
+      (left, right) => resetOf(left) - resetOf(right) || Number(right.active) - Number(left.active)
+    ),
     ...accounts.filter(account => account.loggedOut)
   ]
 }
 
 const toPool = (pool: ReadonlyArray<QuotaAccount>, provider: string): UsagePool => {
-  const accounts = activeFirst(pool)
+  const accounts = bySoonestReset(pool)
   const serving = accounts.filter(account => !account.loggedOut)
 
   const name =
