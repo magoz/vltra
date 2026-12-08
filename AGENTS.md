@@ -221,7 +221,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   `max-lg:` fallbacks.
 - Merges (DESIGN.md "Merges"): the box's merges and test runs as one reading, never a tab, and one
   list in its popover. On the desktop header's right between the usage line and the host's load, a
-  hairline on each side (beside it the usage line leaves under 90rem, not 84rem), `Merges 3·2`
+  hairline on each side (beside it the usage line leaves under 91rem, not 84rem), `Merges 3·2`
   (`MergesReading.ts`, the one place its form lives) in `MergesIndicator`: a kit `Popover`,
   non-modal, opened by a press with the focus inside, by the mouse resting (`openOnHover`) or by the
   keyboard's focus arriving (the focus given back on close does not reopen it); its

@@ -94,7 +94,7 @@ export const CountLine = <M>(h: Html.H<M>, counts: VltraCounts) => {
  * Desktop only (the phone gets its tab bar in a later slice): the logo and the tabs on the left
  * (the logo is the title), the count line centred (the only part that gives way: it truncates,
  * so the right side never leaves the screen), on the right the usage line (`usage`, once loaded;
- * beside the Merges reading it leaves under 90rem, else 84rem), the box's merges (`merges`, never
+ * beside the Merges reading it leaves under 91rem, so at 1440px, else 84rem), the box's merges (`merges`, never
  * while `merge-queue` is down) and the host's load (`host`, never off Linux), a hairline between
  * each, and, only when not live, the connection.
  * The caller draws the merges, the usage line and the host's load (their events are their own).
@@ -143,20 +143,22 @@ export const VltraHeader = <M>(
       ),
       h.div.class('min-w-0 text-sm whitespace-nowrap').children(CountLine(h, counts)),
       h.div.class('flex items-center justify-end gap-x-5 whitespace-nowrap').children(
-        // Beside the Merges reading the usage line leaves under 90rem instead of 84rem, so a typical
-        // count line still sits centred at 1440px.
+        // Beside the Merges reading the usage line leaves under 91rem instead of 84rem, so a typical
+        // count line still sits centred at 1440px (`max-[90rem]` is `width < 90rem`: at exactly
+        // 1440px the usage line stayed and the count line sat off centre, cut). Beside the usage
+        // line a typical count line needs about 108rem.
         usage === undefined
           ? null
           : h.span
               .key('usage')
-              .class(cn('contents', merges !== undefined && 'max-[90rem]:hidden'))
+              .class(cn('contents', merges !== undefined && 'max-[91rem]:hidden'))
               .children(usage),
         usage === undefined || (merges === undefined && host === undefined)
           ? null
           : Hairline(
               h,
               'after-usage',
-              cn('max-[84rem]:hidden', merges !== undefined && 'max-[90rem]:hidden')
+              cn('max-[84rem]:hidden', merges !== undefined && 'max-[91rem]:hidden')
             ),
         merges,
         merges === undefined || host === undefined ? null : Hairline(h, 'after-merges'),
