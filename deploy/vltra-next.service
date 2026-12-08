@@ -28,7 +28,8 @@ Environment=VLTRA_SETTINGS_FILE=%S/vltra-next/settings.json
 Environment=VLTRA_HOST_HISTORY_FILE=%S/vltra-next/host-history.json
 # As vltra.service: launches run in Watcher, the same roots.
 Environment=VLTRA_LAUNCHER=watcher
-Environment=VLTRA_LAUNCHER_ROOTS=%h/dev/repos:%h/.dotfiles:%h/aha:%h/collie:%h/subs
+# PLACEHOLDER: vltra.service's own VLTRA_LAUNCHER_ROOTS (host-specific, kept out of this public repo).
+Environment=VLTRA_LAUNCHER_ROOTS=REPLACE-ME
 # OpenCode is discovered from its registration file, as vltra.service does; never started here.
 # The same heap cap as vltra.service: idle with a dashboard open both sit near 230–250 MB RSS on a
 # throwaway OpenCode (plans/effect-ui-port.md, phase 4 prep), and V8 grows toward its default

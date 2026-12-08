@@ -40,7 +40,9 @@ after it. Open pages notice the new build and reload.
 ## 2. Pick the hostname
 
 Replace `REPLACE-ME.example` in `deploy/vltra-next.service` (`VLTRA_OPENCODE_WEB_URL`) with the
-name you choose. Then add the site to the host's Caddy configuration beside the live one, with its
+name you choose, and `REPLACE-ME` in `VLTRA_LAUNCHER_ROOTS` with `vltra.service`'s own roots
+(`systemctl --user cat vltra`); both are host-specific, so this public repo keeps placeholders.
+Install a filled-in copy rather than editing this file. Then add the site to the host's Caddy configuration beside the live one, with its
 DNS record and the Caddy test's list of sites (the host's runbook, "Add a permanent site"):
 
 ```caddyfile
@@ -62,7 +64,7 @@ Validate the configuration and reload Caddy as the runbook says.
 ```bash
 mkdir -p ~/.local/state/vltra-next
 cp ~/.local/state/vltra/settings.json ~/.local/state/vltra-next/   # optional: same shortcuts
-ln -s ~/dev/repos/vltra-feat-effect-ui/deploy/vltra-next.service ~/.config/systemd/user/
+cp <the filled-in copy> ~/.config/systemd/user/vltra-next.service
 systemctl --user daemon-reload
 systemctl --user enable --now vltra-next
 systemctl --user status vltra-next; journalctl --user -u vltra-next -n 50
