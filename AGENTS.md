@@ -24,62 +24,63 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 
 ## WHERE TO LOOK
 
-| Task                             | Location                                                            | Notes                                                        |
-| -------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Session states / priority        | `src/domain/SessionState.ts`, `VltraModel.ts`                       | blocked > working > finished > handled; stuck, order         |
-| Wire shapes (API, SSE)           | `src/domain/Vltra.ts`                                               | Effect Schema; the ocb plugin decodes the same types         |
-| Snapshot rows / grouping         | `src/lib/data/vltra/snapshot.ts`, `links.ts`                        | Roll-up, projects → worktrees → rows, deep links             |
-| Watcher, resync, backoff         | `src/lib/data/vltra/watcher.ts`, `store.ts`                         | Also interrupt reasons; `LONG_LIVED_WATCHER.md`              |
-| Waits (scripts, `until` watches) | `snapshot.ts` (`waitsAndServices`), `SessionState.ts` (`waitingOn`) | `until` contract: `mapping.ts`; DESIGN.md "Waits"            |
-| Scripts vs services (ports)      | `src/lib/data/vltra/shell-ports.ts`, `src/lib/services/processes/`  | Ports a shell's tree listens on; test runners stay scripts   |
-| Action Effects + inputs          | `src/lib/data/vltra/actions.ts`                                     | Handled, reopen, viewed (asks: in OpenCode's chat)           |
-| Rollout script                   | `scripts/import-handled.ts`                                         | `pnpm vltra:import-handled`, one-off, never auto-run         |
-| OpenCode client                  | `src/lib/services/opencode/`                                        | See `patterns/OPENCODE_SURFACE.md`                           |
-| Chat proxy, chat keys            | `proxy.ts`, `app/opencode-proxy.ts`, `app/chat-keys.ts`             | Same-origin OpenCode iframe; Vltra's keys inside it          |
-| Chat tab strip cleanup           | `app/chat-tabs.ts`                                                  | Done sessions leave OpenCode's tabs (its own event)          |
-| Runtime (one per process)        | `src/lib/runtime/vltra-runtime.ts`                                  | `ManagedRuntime` on `globalThis`; `runVltra`                 |
-| Watcher start                    | `instrumentation.ts`                                                | Node runtime only; skipped during `next build`               |
-| Shutdown (SIGTERM deadline)      | `src/lib/runtime/shutdown.ts`                                       | Saves host history; exits 3 s after; `LONG_LIVED_WATCHER.md` |
-| Page / API routes / actions      | `app/`                                                              | `(vltra)/` one page, `api/vltra`, `*-action.ts`              |
-| Plugin mutation routes (JSON)    | `app/api/vltra/mutations.ts`, `json-request.ts`                     | handled, reopen, launches, dismiss, checkouts/open           |
-| Dashboard UI                     | `app/vltra-shell.tsx` and siblings                                  | Layout's live tree (`vltra-live.tsx`); see below             |
-| Phone UI (below `lg`)            | `app/use-phone-layout.tsx`, `agents-phone.tsx`, `chat-bar.tsx`      | One tree per layout; sheets in `components/ui/sheet.tsx`     |
-| Android back (close overlays)    | `components/ui/use-close-on-back.ts`                                | `CloseWatcher`; fake in `app/testing/close-watcher.ts`       |
-| Launcher UI                      | `app/launcher-dialog.tsx`, `launcher-phone.tsx`                     | Palette / phone screen; actions in `launcher-actions.ts`     |
-| Agents / Projects                | `app/agents-tab.tsx`, `agents-sections.tsx`, `projects-tab.tsx`     | Rows: `agent-card.tsx`, `session-row.tsx`                    |
-| Projects list / page / clean up  | `app/project-list.tsx`, `project-page.tsx`, `project-cleanup.tsx`   | List rows, the page's sections, the retire-many confirm      |
-| Agents / Projects projections    | `src/domain/Board.ts`, `ProjectsView.ts`                            | Pure: live rows, needs-me list, sections, project pages      |
-| Run summaries (plugin page)      | `src/lib/data/vltra/session-detail.ts`                              | Latest answer + diff totals, cached by `idle`                |
-| Stats tab (data)                 | `src/lib/data/vltra/stats.ts`, `StatsPeriod.ts`, `StatsView.ts`     | OpenCode `session.stats` per bucket, summed; projections     |
-| Stats tab (GitHub merged PRs)    | `src/lib/data/vltra/github-stats.ts`, `src/lib/services/github/`    | `gh api graphql` search; settled part cached                 |
-| Stats tab (UI)                   | `app/stats-page.tsx`, `stats-charts.tsx`, `use-stats.ts`            | Recharts (lazy), `components/ui/chart.tsx`                   |
-| Stats frames, heatmaps, skeleton | `app/stats-card.tsx`, `stats-heatmaps.tsx`, `stats-skeleton.tsx`    | No Recharts: the skeleton shows while the tab loads          |
-| Notifications (what, when)       | `src/lib/data/vltra/notify.ts`, `notifier.ts`                       | Pure snapshot diff + grace recheck; forked in runtime        |
-| Web Push (keys, devices, send)   | `src/lib/services/push/`, `src/lib/data/vltra/push.ts`              | `push.json` (0600), `web-push`; fake in `testing/`           |
-| Settings tab, service worker     | `app/settings-page.tsx`, `use-push.ts`, `public/sw.js`              | Turn on/off, test, devices; DESIGN.md "Notifications"        |
-| Settings file (every device)     | `src/lib/services/settings/`, `app/use-settings.tsx`                | `settings.json` (0600): shortcuts, wake time                 |
-| Shortcuts (keymap)               | `src/domain/Keymap.ts`, `app/shortcut-settings.tsx`                 | Actions, defaults, rebind + swap; `use-keys.ts` reads it     |
-| Launcher list / open / retire    | `src/lib/data/vltra/launcher.ts`, `Checkouts.ts`                    | Pure projection + guards; `GET /api/vltra/launcher`          |
-| Launches (worktree + session)    | `src/lib/data/vltra/launches.ts`, `src/lib/services/watcher/`       | Registry in store; Watcher runs them (backend), see below    |
-| Branch names / palette rows      | `src/domain/Branch.ts`, `Palette.ts`                                | `--` encoding, suggestion check, fallback, fuzzy             |
-| Repos on the host (git, gh)      | `src/lib/services/repos/`                                           | Roots scan, worktrees + marker owner, cached PR status       |
-| Retiring Pi worktrees            | `src/lib/services/worktrees/`                                       | `worktree-manage --unmarked` plan + retire; fake in tests    |
-| Retired checkouts' test DBs      | `src/lib/data/vltra/test-databases.ts`, `src/lib/services/docker/`  | Containers + volumes by label; `docker` CLI; fake in tests   |
-| Branch clean-up (leftovers)      | `src/lib/data/vltra/branch-cleanup.ts`, `Repos.branches`            | On GitHub vs only here; deletes checked on the server        |
-| Subscription usage (header)      | `src/lib/services/usage/`, `src/lib/data/vltra/usage.ts`            | Reads `usage`'s `/api/usage`; one pool per provider          |
-| Host load (header, phone meter)  | `src/lib/services/host*/`, `src/lib/data/vltra/host*.ts`            | Sampler, who, ranges; `host-panel.tsx`; `/host`, `/usage`    |
-| Effect UI client (the port)      | `src/app/` (`App.ts`, `routes.ts`, `main.ts`), `vite.config.ts`     | Replaces the Next app; plans/effect-ui-port.md, see below    |
-| Live vltra (client)              | `src/app/queries/FollowVltra.ts`, `src/domain/LiveFeed.ts`          | Stream query over `/api/vltra/events`; reconnect, backoff    |
-| Browser RPCs (`/api/rpc`)        | `src/domain/SessionRpcs.ts`, `src/server/rpc/`, `src/app/rpc/`      | Same origin + JSON; handlers `*-rpc-handlers.server.ts`      |
-| Agents tab (client)              | `src/app/shell/Shell.ts`, `src/app/agents/`, `src/app/sessions/`    | Overrides, toasts, keys; chat frame `sessions/ChatFrame.ts`  |
-| Launcher (client)                | `src/app/components/LauncherDialog.ts`, `src/app/launches/`         | Shell-owned; `LaunchRpcs`; `followLaunch` opens when ready   |
-| Phone launcher (client)          | `src/app/components/LauncherPhone.ts`                               | Views `LauncherDialog` draws when `phone`; its state there   |
-| Settings (client)                | `src/app/settings/`, `src/app/push/`                                | `SettingsRpcs`, `PushRpcs`; `BrowserPush`, lazy page         |
-| Phone layout (client)            | `src/app/agents/AgentsPhone.ts`, `components/UsageMeters.ts`        | `phoneQuery`, `kit/Sheet.ts`, `kit/Swipe.ts`, `ChatBar`      |
-| Usage line, host load (client)   | `src/app/components/UsageLine.ts`, `HostLoad.ts`, `HostPanel.ts`    | The shell's queries `GetUsage`, `GetHost`, `GetHostUsage`    |
-| Node server, client files        | `src/server/server.ts`, `client-files.ts`, `opencode-paths.ts`      | API, OpenCode proxy, `dist/client` (`/_app/*` immutable)     |
-| Test doubles                     | `src/lib/**/testing/`                                               | Fake OpenCode / Repos layers, throwaway `opencode serve`     |
-| Conventions                      | `patterns/`                                                         | Effect, TypeScript, testing, long-lived watcher, OpenCode    |
+| Task                             | Location                                                              | Notes                                                        |
+| -------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Session states / priority        | `src/domain/SessionState.ts`, `VltraModel.ts`                         | blocked > working > finished > handled; stuck, order         |
+| Wire shapes (API, SSE)           | `src/domain/Vltra.ts`                                                 | Effect Schema; the ocb plugin decodes the same types         |
+| Snapshot rows / grouping         | `src/lib/data/vltra/snapshot.ts`, `links.ts`                          | Roll-up, projects → worktrees → rows, deep links             |
+| Watcher, resync, backoff         | `src/lib/data/vltra/watcher.ts`, `store.ts`                           | Also interrupt reasons; `LONG_LIVED_WATCHER.md`              |
+| Waits (scripts, `until` watches) | `snapshot.ts` (`waitsAndServices`), `SessionState.ts` (`waitingOn`)   | `until` contract: `mapping.ts`; DESIGN.md "Waits"            |
+| Scripts vs services (ports)      | `src/lib/data/vltra/shell-ports.ts`, `src/lib/services/processes/`    | Ports a shell's tree listens on; test runners stay scripts   |
+| Action Effects + inputs          | `src/lib/data/vltra/actions.ts`                                       | Handled, reopen, viewed (asks: in OpenCode's chat)           |
+| Rollout script                   | `scripts/import-handled.ts`                                           | `pnpm vltra:import-handled`, one-off, never auto-run         |
+| OpenCode client                  | `src/lib/services/opencode/`                                          | See `patterns/OPENCODE_SURFACE.md`                           |
+| Chat proxy, chat keys            | `proxy.ts`, `app/opencode-proxy.ts`, `app/chat-keys.ts`               | Same-origin OpenCode iframe; Vltra's keys inside it          |
+| Chat tab strip cleanup           | `app/chat-tabs.ts`                                                    | Done sessions leave OpenCode's tabs (its own event)          |
+| Runtime (one per process)        | `src/lib/runtime/vltra-runtime.ts`                                    | `ManagedRuntime` on `globalThis`; `runVltra`                 |
+| Watcher start                    | `instrumentation.ts`                                                  | Node runtime only; skipped during `next build`               |
+| Shutdown (SIGTERM deadline)      | `src/lib/runtime/shutdown.ts`                                         | Saves host history; exits 3 s after; `LONG_LIVED_WATCHER.md` |
+| Page / API routes / actions      | `app/`                                                                | `(vltra)/` one page, `api/vltra`, `*-action.ts`              |
+| Plugin mutation routes (JSON)    | `app/api/vltra/mutations.ts`, `json-request.ts`                       | handled, reopen, launches, dismiss, checkouts/open           |
+| Dashboard UI                     | `app/vltra-shell.tsx` and siblings                                    | Layout's live tree (`vltra-live.tsx`); see below             |
+| Phone UI (below `lg`)            | `app/use-phone-layout.tsx`, `agents-phone.tsx`, `chat-bar.tsx`        | One tree per layout; sheets in `components/ui/sheet.tsx`     |
+| Android back (close overlays)    | `components/ui/use-close-on-back.ts`                                  | `CloseWatcher`; fake in `app/testing/close-watcher.ts`       |
+| Launcher UI                      | `app/launcher-dialog.tsx`, `launcher-phone.tsx`                       | Palette / phone screen; actions in `launcher-actions.ts`     |
+| Agents / Projects                | `app/agents-tab.tsx`, `agents-sections.tsx`, `projects-tab.tsx`       | Rows: `agent-card.tsx`, `session-row.tsx`                    |
+| Projects list / page / clean up  | `app/project-list.tsx`, `project-page.tsx`, `project-cleanup.tsx`     | List rows, the page's sections, the retire-many confirm      |
+| Agents / Projects projections    | `src/domain/Board.ts`, `ProjectsView.ts`                              | Pure: live rows, needs-me list, sections, project pages      |
+| Run summaries (plugin page)      | `src/lib/data/vltra/session-detail.ts`                                | Latest answer + diff totals, cached by `idle`                |
+| Stats tab (data)                 | `src/lib/data/vltra/stats.ts`, `StatsPeriod.ts`, `StatsView.ts`       | OpenCode `session.stats` per bucket, summed; projections     |
+| Stats tab (GitHub merged PRs)    | `src/lib/data/vltra/github-stats.ts`, `src/lib/services/github/`      | `gh api graphql` search; settled part cached                 |
+| Stats tab (UI)                   | `app/stats-page.tsx`, `stats-charts.tsx`, `use-stats.ts`              | Recharts (lazy), `components/ui/chart.tsx`                   |
+| Stats frames, heatmaps, skeleton | `app/stats-card.tsx`, `stats-heatmaps.tsx`, `stats-skeleton.tsx`      | No Recharts: the skeleton shows while the tab loads          |
+| Notifications (what, when)       | `src/lib/data/vltra/notify.ts`, `notifier.ts`                         | Pure snapshot diff + grace recheck; forked in runtime        |
+| Web Push (keys, devices, send)   | `src/lib/services/push/`, `src/lib/data/vltra/push.ts`                | `push.json` (0600), `web-push`; fake in `testing/`           |
+| Settings tab, service worker     | `app/settings-page.tsx`, `use-push.ts`, `public/sw.js`                | Turn on/off, test, devices; DESIGN.md "Notifications"        |
+| Settings file (every device)     | `src/lib/services/settings/`, `app/use-settings.tsx`                  | `settings.json` (0600): shortcuts, wake time                 |
+| Shortcuts (keymap)               | `src/domain/Keymap.ts`, `app/shortcut-settings.tsx`                   | Actions, defaults, rebind + swap; `use-keys.ts` reads it     |
+| Launcher list / open / retire    | `src/lib/data/vltra/launcher.ts`, `Checkouts.ts`                      | Pure projection + guards; `GET /api/vltra/launcher`          |
+| Launches (worktree + session)    | `src/lib/data/vltra/launches.ts`, `src/lib/services/watcher/`         | Registry in store; Watcher runs them (backend), see below    |
+| Branch names / palette rows      | `src/domain/Branch.ts`, `Palette.ts`                                  | `--` encoding, suggestion check, fallback, fuzzy             |
+| Repos on the host (git, gh)      | `src/lib/services/repos/`                                             | Roots scan, worktrees + marker owner, cached PR status       |
+| Retiring Pi worktrees            | `src/lib/services/worktrees/`                                         | `worktree-manage --unmarked` plan + retire; fake in tests    |
+| Retired checkouts' test DBs      | `src/lib/data/vltra/test-databases.ts`, `src/lib/services/docker/`    | Containers + volumes by label; `docker` CLI; fake in tests   |
+| Branch clean-up (leftovers)      | `src/lib/data/vltra/branch-cleanup.ts`, `Repos.branches`              | On GitHub vs only here; deletes checked on the server        |
+| Subscription usage (header)      | `src/lib/services/usage/`, `src/lib/data/vltra/usage.ts`              | Reads `usage`'s `/api/usage`; one pool per provider          |
+| Host load (header, phone meter)  | `src/lib/services/host*/`, `src/lib/data/vltra/host*.ts`              | Sampler, who, ranges; `host-panel.tsx`; `/host`, `/usage`    |
+| Effect UI client (the port)      | `src/app/` (`App.ts`, `routes.ts`, `main.ts`), `vite.config.ts`       | Replaces the Next app; plans/effect-ui-port.md, see below    |
+| Live vltra (client)              | `src/app/queries/FollowVltra.ts`, `src/domain/LiveFeed.ts`            | Stream query over `/api/vltra/events`; reconnect, backoff    |
+| Browser RPCs (`/api/rpc`)        | `src/domain/SessionRpcs.ts`, `src/server/rpc/`, `src/app/rpc/`        | Same origin + JSON; handlers `*-rpc-handlers.server.ts`      |
+| Agents tab (client)              | `src/app/shell/Shell.ts`, `src/app/agents/`, `src/app/sessions/`      | Overrides, toasts, keys; chat frame `sessions/ChatFrame.ts`  |
+| Launcher (client)                | `src/app/components/LauncherDialog.ts`, `src/app/launches/`           | Shell-owned; `LaunchRpcs`; `followLaunch` opens when ready   |
+| Projects tab (client)            | `src/app/projects/`, `src/domain/ProjectRpcs.ts`, `ProjectActions.ts` | Shell fragments; state in the shell's Model; `Projects.ts`   |
+| Phone launcher (client)          | `src/app/components/LauncherPhone.ts`                                 | Views `LauncherDialog` draws when `phone`; its state there   |
+| Settings (client)                | `src/app/settings/`, `src/app/push/`                                  | `SettingsRpcs`, `PushRpcs`; `BrowserPush`, lazy page         |
+| Phone layout (client)            | `src/app/agents/AgentsPhone.ts`, `components/UsageMeters.ts`          | `phoneQuery`, `kit/Sheet.ts`, `kit/Swipe.ts`, `ChatBar`      |
+| Usage line, host load (client)   | `src/app/components/UsageLine.ts`, `HostLoad.ts`, `HostPanel.ts`      | The shell's queries `GetUsage`, `GetHost`, `GetHostUsage`    |
+| Node server, client files        | `src/server/server.ts`, `client-files.ts`, `opencode-paths.ts`        | API, OpenCode proxy, `dist/client` (`/_app/*` immutable)     |
+| Test doubles                     | `src/lib/**/testing/`                                                 | Fake OpenCode / Repos layers, throwaway `opencode serve`     |
+| Conventions                      | `patterns/`                                                           | Effect, TypeScript, testing, long-lived watcher, OpenCode    |
 
 ## CONVENTIONS
 

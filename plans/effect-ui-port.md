@@ -65,8 +65,12 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
     `src/server/settings/`), `PushRpcs` RemovePushDevice and TestPush (`PushDeviceInput` moved to
     `src/domain/PushRpcs.ts`).
 
-  Left: RPC groups for the other server actions (retire, branches, projects; each with its slice); a failed upstream WebSocket dial shows as an opened then
-  closed socket (1011), not an HTTP error.
+  - Since (3c): `ProjectRpcs` (RetireWorktree, DeleteBranches, DeleteProject,
+    `src/domain/ProjectRpcs.ts`, whose inputs the server actions and `src/lib/` now import;
+    `src/server/projects/`).
+
+  Left: a failed upstream WebSocket dial shows as an opened then closed socket (1011), not an HTTP
+  error.
 
 - [ ] **2. Client shell.** Done:
   - The wire contract and the pure projections the client needs moved to `src/domain/`
@@ -177,8 +181,9 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
     sheet, the snooze sheet, the usage sheet, the CPU sheet (real samples), `reconnecting…`, and
     the home at 412×915; all 0–47 pixels apart but the CPU sheet's live figures. Not shot: Next up
     (a blocked session always needs you there; the Play covers it).
-  - Left: the other tabs (their keys: Projects' `j` / `k`, Stats' `[` / `]`, `e` beside their
-    split; Projects' phone list). The launcher came in 3a / 3b, Settings in 3b.
+  - Left: Stats (its keys `[` / `]`, `e` beside its split: `SessionSplit` is there to reuse). The
+    launcher came in 3a / 3b, Settings in 3b, Projects in 3c. Left from 3c: the shell chunk grew by
+    Projects (+93 kB); splitting the tab (or its confirmations) into a lazy chunk is open.
 
 - [ ] **3. Pages.** One PR each, parity screenshots against the running Next app (desktop and phone,
       light and dark): Agents (desktop, phone, snooze, handled/undo) → Launcher (palette, phone) →
@@ -236,6 +241,31 @@ show`, `matchedCharacters` marks, the dock (`placeTarget`, `+ New session`, `New
     launcher list, folded, all worktrees, a search and the form at 390×844 (0–1 pixels); Settings
     off, on, denied, unsupported, iPhone outside the app, recording a key and a swap at 1440×900
     and 390×844, light and dark (0–102 pixels: the header's live CPU figure).
+  - **3c, Projects (done)**: `src/domain/ProjectActions.ts` (the page's words and run reports:
+    `busyReason`, `deleteBlocker`, `retiredText`, `cleanupReport`, `localDeletionReport`, titles;
+    the Next app imports them too). `src/app/projects/`: shell fragments as Agents' are
+    (`ProjectsTab.ts`, `ProjectList.ts`, `ProjectPage.ts`, `ProjectDialogs.ts`), their state in
+    the shell's Model (`ProjectsModel.ts`: search, quiet fold, chips per project, Done's search and
+    page, the one confirmation or menu that shows with its unticked keys and `pending`), derived
+    in `ShellState.projects` (`ProjectsState.ts`), their messages in `ProjectsUpdate.ts` (spread
+    into the shell's `update`), their writes `Projects.ts` (each ends in one
+    `FinishedProjectWrite` toast; Clean up retires one after another then deletes the branches in
+    one call) over `services/Projects.ts` (`ProjectRpcs`, a memory fake). The shell's keys:
+    Projects' `j` / `k` / arrows / `/` / `Enter` (desktop), `e`, `i`, `u` / `d` / `G` beside its
+    split. Shared now: `shell/OpenSessionPanel.ts` (`OpenSessionPanel`, `SessionSplit`,
+    `SnoozePicker`), `shell/ShellCommands.ts` (`ShowToast`, `CloseToast`,
+    `ReloadLauncherList`), kit `AlertDialog.ts` (the Next app's confirmation look), `Toast`'s
+    `success`. Desktop `⋯` is ui-kit's `Menu`; the phone's menu and checklists are `Sheet`s.
+    Tests: `Projects.play.test.ts` (24: the list, search, keys, page, start buttons, Now and the
+    split, `e`, stages and chips, Retire with its outcomes and refusal, Retire all, Clean up with
+    outcomes, refusals, test databases and old branches, only-local branches, Done, the menu and
+    Delete; the phone's list, Find, page push and back, ⋯ sheet, sheets), the RPC handlers (3).
+    Bundle: the shell 168 → 261 kB (80 kB gzipped; ui-kit's Menu and AlertDialog, the tab).
+    Parity (`/tmp/vltra-parity/3c/`: real git roots, an origin as a local bare repo for branch
+    containment, a stand-in `gh` on `PATH` answering PRs from `prs.json`, so the badges and stages
+    are real): the list with the quiet fold, every stage, Clean up, only-local, Retire all,
+    Retire one, the menu, Delete, a docked chat, at 1440×900 and 390×844 (the page full height),
+    light and dark; 0–1 pixel rows apart, the live ages and CPU aside.
 - [ ] **4. Side by side.** A second unit (`vltra-next`, port 3941, its own Caddy name) runs the new
       app against the live OpenCode. Handled markers live in OpenCode, so both agree. Its own push,
       settings and host-history files; its notifier off (one sender of pushes). Exit: a week of daily
@@ -270,6 +300,8 @@ show`, `matchedCharacters` marks, the dock (`placeTarget`, `+ New session`, `New
 | 2026-12-08 | Swipes: one delegated `TrackSwipes` mount on the shell's root, rows marked by attributes      |
 | 2026-12-08 | Settings saves are an optimistic `GetSettings` patch (no copy in a Model), queued per page    |
 | 2026-12-08 | Android's back in the phone launcher is the kit `Dialog`'s `close-watcher` close request      |
+| 2026-12-08 | Projects is shell fragments (as Agents): its keys step its list, so its state is the shell's  |
+| 2026-12-08 | Projects' search, fold and chips outlive a tab switch (the Next app's reset on unmount)       |
 
 ## After the port
 
