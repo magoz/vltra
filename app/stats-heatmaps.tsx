@@ -2,15 +2,13 @@
 
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { compactNumber, wholeNumber } from '@/app/stats-format'
+import { compactNumber, dayText, monthText, twoDigits, wholeNumber } from '@/domain/StatsFormat'
 import { inkLevel, weekdays } from '@/domain/StatsView'
 import type { CalendarDay, HourGrid } from '@/domain/StatsView'
 import { cn } from '@/lib/utils'
 
 // The Stats tab's heatmaps (weekday × hour, the year calendar) in plain CSS grids, with hover
 // tips. No chart library, so the tab's skeleton can draw them empty at their final size.
-
-export const twoDigits = (hour: number) => String(hour).padStart(2, '0')
 
 /** The heatmaps' five inks (level 1–5), even steps of lightness; level 0 is a hairline square. */
 const heatInks = [
@@ -140,21 +138,6 @@ export function HourHeatmap({
 /** Weeks the calendar keeps in a narrow card (under 36rem). */
 const narrowWeeks = 26
 
-/** `Tue, Oct 6, 2026` for a `YYYY-MM-DD` day. */
-const dayFormat = (date: string) =>
-  new Intl.DateTimeFormat('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC'
-  }).format(new Date(`${date}T00:00:00Z`))
-
-const monthFormat = (date: string) =>
-  new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(
-    new Date(`${date}T00:00:00Z`)
-  )
-
 /**
  * A year of days like GitHub's contributions: a column per week (Monday on top) sharing the full
  * width, square days, darker for busier days in five even steps, month names over the weeks they
@@ -215,7 +198,7 @@ export function CalendarHeatmap({
                         narrowStart && '@xl/calendar:hidden'
                       )}
                     >
-                      {monthFormat(first)}
+                      {monthText(first)}
                     </span>
                   ) : null}
                 </span>
@@ -223,7 +206,7 @@ export function CalendarHeatmap({
                   <span
                     key={day.date}
                     role="cell"
-                    data-tip={`${dayFormat(day.date)} · ${wholeNumber(day.count)} ${noun}`}
+                    data-tip={`${dayText(day.date)} · ${wholeNumber(day.count)} ${noun}`}
                     aria-label={`${day.date}: ${day.count}`}
                     className={cn('aspect-square', day.count === 0 && 'bg-hairline/50')}
                     style={heatCell(day.count, largest)}

@@ -1,4 +1,4 @@
-import type { StatsUnit } from '@/domain/Vltra'
+import type { StatsUnit } from './Vltra.ts'
 
 // Display formatting for the Stats tab. Pure; times are epoch milliseconds, shown in `timeZone`
 // (the browser's, which the report was cut in).
@@ -116,3 +116,18 @@ export const rangeText = (from: number, to: number, timeZone: string): string =>
 
   return first === last ? first : `${first} – ${last}`
 }
+
+/** `09` for the hour 9. */
+export const twoDigits = (hour: number) => String(hour).padStart(2, '0')
+
+const utcDay = (date: string) => new Date(`${date}T00:00:00Z`)
+
+/** `Tue, Oct 6, 2026` for a `YYYY-MM-DD` day. */
+export const dayText = (date: string): string =>
+  formatter('UTC', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).format(
+    utcDay(date)
+  )
+
+/** `Oct` for a `YYYY-MM-DD` day. */
+export const monthText = (date: string): string =>
+  formatter('UTC', { month: 'short' }).format(utcDay(date))

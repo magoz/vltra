@@ -9,8 +9,8 @@ import {
   within
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { bucketTitle } from '@/app/stats-format'
-import { skeletonCards } from '@/app/stats-skeleton'
+import { bucketTitle } from '@/domain/StatsFormat'
+import { skeletonCards } from '@/domain/StatsCards'
 import { pressKey } from '@/app/testing/keys'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
 import type { NavCall } from '@/app/testing/dashboard-fixtures'

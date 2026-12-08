@@ -8,7 +8,7 @@ import {
   percentText,
   changeText,
   rangeText
-} from '@/app/stats-format'
+} from './StatsFormat.ts'
 
 /** Tue Oct 6 2026, 14:00 in Madrid. */
 const at = Date.UTC(2026, 9, 6, 12)

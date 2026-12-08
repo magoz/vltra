@@ -87,3 +87,37 @@ export const statsPeriodParams = (period: StatsPeriod): ReadonlyArray<QueryEntry
       [toParam, to]
     ]
   })
+
+/**
+ * The Stats routes' query (`GET /api/vltra/stats?…` and its siblings) for a range, an OpenCode
+ * project (none: every project) and the browser's time zone: `range=30d&tz=Europe%2FMadrid`.
+ */
+export const statsQuery = (
+  period: StatsPeriod,
+  project: string | undefined,
+  timeZone: string
+): string => {
+  const params = new URLSearchParams()
+
+  for (const [name, value] of statsPeriodParams(period)) params.set(name, value)
+
+  params.set('tz', timeZone)
+
+  if (project !== undefined) params.set('project', project)
+
+  return params.toString()
+}
+
+/** A period as a Schema (a component's props, the route's): the same shape as `StatsPeriod`. */
+export const StatsPeriodSchema = Schema.Union([
+  Schema.TaggedStruct('Preset', { preset: StatsPreset }),
+  Schema.TaggedStruct('Days', { from: CalendarDay, to: CalendarDay })
+])
+
+/** The preset `delta` steps from the period's (`[` / `]`); days count as the default's. */
+export const steppedPreset = (period: StatsPeriod, delta: 1 | -1): StatsPreset => {
+  const current = StatsPeriod.$is('Preset')(period) ? period.preset : defaultStatsPreset
+  const index = statsPresets.indexOf(current) + delta
+
+  return statsPresets[Math.max(0, Math.min(index, statsPresets.length - 1))] ?? current
+}

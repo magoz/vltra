@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { changeText, compactNumber } from '@/app/stats-format'
+import { changeText, compactNumber } from '@/domain/StatsFormat'
 import { cn } from '@/lib/utils'
 
 // The Stats tab's frames: bordered cards and number tiles with their sparklines. No chart

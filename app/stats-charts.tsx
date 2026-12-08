@@ -13,8 +13,13 @@ import {
   YAxis
 } from 'recharts'
 import type { YAxisProps } from 'recharts'
-import { bucketLabel, bucketTitle, compactNumber, durationText } from '@/app/stats-format'
-import { twoDigits } from '@/app/stats-heatmaps'
+import {
+  bucketLabel,
+  bucketTitle,
+  compactNumber,
+  durationText,
+  twoDigits
+} from '@/domain/StatsFormat'
 import { ChartContainer } from '@/components/ui/chart'
 import { restKey } from '@/domain/StatsView'
 import type {

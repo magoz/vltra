@@ -27,7 +27,7 @@ import {
   percentValue,
   rangeText,
   wholeNumber
-} from '@/app/stats-format'
+} from '@/domain/StatsFormat'
 import { useKeys } from '@/app/use-keys'
 import {
   browserTimeZone,
@@ -44,7 +44,7 @@ import {
 } from '@/app/use-stats'
 import type { StatsState } from '@/app/use-stats'
 import type { LiveVltra } from '@/domain/Board'
-import { calendarDayParts, StatsPeriod, statsPresets } from '@/domain/StatsPeriod'
+import { calendarDayParts, StatsPeriod, statsPresets, steppedPreset } from '@/domain/StatsPeriod'
 import type { StatsPreset } from '@/domain/StatsPeriod'
 import {
   cacheHitRatio,
@@ -94,14 +94,6 @@ const presetLabels: Readonly<Record<StatsPreset, string>> = {
 }
 
 const day = 24 * 60 * 60 * 1000
-
-/** The preset `delta` steps from the period's (`[` / `]`); days count as the default's. */
-const steppedPreset = (period: StatsPeriod, delta: 1 | -1): StatsPreset => {
-  const current = StatsPeriod.$is('Preset')(period) ? period.preset : '7d'
-  const index = statsPresets.indexOf(current) + delta
-
-  return statsPresets[Math.max(0, Math.min(index, statsPresets.length - 1))] ?? current
-}
 
 const segment =
   'focus-visible:ring-ring/50 h-7 px-2 text-xs outline-none focus-visible:ring-[3px] aria-pressed:bg-foreground aria-pressed:text-background hover:bg-accent aria-pressed:hover:bg-foreground'
