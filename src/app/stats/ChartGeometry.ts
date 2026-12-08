@@ -178,12 +178,92 @@ export const stackedSegments = (
   })
 }
 
-/** The axis labels' font: 11px, about 0.6em a character. */
+/** The axis labels' font size. */
 export const tickFontSize = 11
 
-/** A label's width at the axis' font (a monospaced estimate of Recharts' measure). */
+/**
+ * Character widths (em) of the page's sans-serif (Noto Sans here): Recharts measured each label in
+ * a span on the body, whose font is the sans-serif stack, though the labels draw in mono. Others
+ * count 0.6em.
+ */
+const sansWidths: ReadonlyMap<string, number> = new Map([
+  ['0', 0.572],
+  ['1', 0.572],
+  ['2', 0.572],
+  ['3', 0.572],
+  ['4', 0.572],
+  ['5', 0.572],
+  ['6', 0.572],
+  ['7', 0.572],
+  ['8', 0.572],
+  ['9', 0.572],
+  [' ', 0.26],
+  ['A', 0.6391],
+  ['B', 0.65],
+  ['C', 0.613],
+  ['D', 0.73],
+  ['E', 0.556],
+  ['F', 0.519],
+  ['G', 0.7281],
+  ['H', 0.7411],
+  ['I', 0.3391],
+  ['J', 0.273],
+  ['K', 0.619],
+  ['L', 0.524],
+  ['M', 0.907],
+  ['N', 0.76],
+  ['O', 0.781],
+  ['P', 0.605],
+  ['Q', 0.781],
+  ['R', 0.622],
+  ['S', 0.549],
+  ['T', 0.575],
+  ['U', 0.731],
+  ['V', 0.6],
+  ['W', 0.93],
+  ['X', 0.586],
+  ['Y', 0.5661],
+  ['Z', 0.572],
+  ['a', 0.561],
+  ['b', 0.6151],
+  ['c', 0.48],
+  ['d', 0.6151],
+  ['e', 0.5641],
+  ['f', 0.344],
+  ['g', 0.6151],
+  ['h', 0.618],
+  ['i', 0.258],
+  ['j', 0.258],
+  ['k', 0.534],
+  ['l', 0.258],
+  ['m', 0.935],
+  ['n', 0.618],
+  ['o', 0.605],
+  ['p', 0.6151],
+  ['q', 0.6151],
+  ['r', 0.413],
+  ['s', 0.479],
+  ['t', 0.361],
+  ['u', 0.618],
+  ['v', 0.508],
+  ['w', 0.786],
+  ['x', 0.529],
+  ['y', 0.51],
+  ['z', 0.47],
+  [':', 0.268],
+  ['.', 0.268],
+  ['%', 0.831],
+  ['<', 0.572],
+  ['>', 0.572],
+  ['\u2013', 0.5],
+  ['-', 0.322],
+  ['/', 0.372]
+])
+
+/** A label's width as Recharts measured it, to decide which labels fit. */
 export const labelWidth = (text: string, fontSize = tickFontSize): number =>
-  text.length * fontSize * 0.6
+  Array.from(text).reduce((sum, character) => sum + (sansWidths.get(character) ?? 0.6), 0) *
+  fontSize
 
 /** An axis label: what it says and where its middle sits. */
 export type AxisLabel = { readonly index: number; readonly x: number; readonly text: string }

@@ -48,6 +48,9 @@ const tipClass =
 
 const tickColor = 'var(--muted-foreground)'
 
+/** Half a value label's line (11px at 1.5): the least a label's middle sits from the top. */
+const labelHalfHeight = 8.25
+
 const at = (value: number) => String(Math.round(value * 100) / 100)
 
 /** The value axis' labels (right-aligned against the plot) and the time axis' (under it). */
@@ -63,7 +66,8 @@ const axisLabels = <M>(
         .key(`y-${tick.text}-${at(tick.y)}`)
         .attrs({
           x: at(plot.left - 8),
-          y: at(tick.y),
+          // The top one kept inside the chart (Recharts moves it down to its half height).
+          y: at(Math.max(tick.y, labelHalfHeight)),
           dy: '0.355em',
           'text-anchor': 'end',
           fill: tickColor,
@@ -248,7 +252,9 @@ export const Bars = Html.component({
     const props = h.props
     const plot = plotOf(barFrame, model.width)
     const totals = props.rows.map(row => row.values.reduce((sum, value) => sum + value, 0))
-    const empty = totals.every(total => total === 0)
+    // Bars over time with nothing in them drew no value labels in the Next app (Recharts), its
+    // distributions 0–4: kept as they were.
+    const empty = props.noun === null && totals.every(total => total === 0)
     const ticks = props.max === null ? niceTicks(Math.max(0, ...totals)) : fixedTicks(props.max)
     const columns = bands(plot, props.rows.length)
 
@@ -291,7 +297,7 @@ export const Bars = Html.component({
             })
             .class('block overflow-visible')
             .children(
-              // Nothing to show: no value labels, one hairline on top (as Recharts drew it).
+              // Nothing over time: no value labels, one hairline on top (as Recharts drew it).
               horizontalGrid(
                 h,
                 plot,
