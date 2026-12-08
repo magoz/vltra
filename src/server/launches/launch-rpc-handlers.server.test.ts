@@ -15,7 +15,7 @@ import { LaunchRpcHandlers } from '@/server/launches/launch-rpc-handlers.server'
 // OpenCode and repositories (never a live service).
 
 describe('LaunchRpcs', () => {
-  it.effect('refuses to dismiss a launch that is not listed, with the user-safe words', () =>
+  it.effect('refuses with the user-safe words; suggests the fallback branch without a model', () =>
     Effect.gen(function* () {
       const fake = yield* makeFakeOpenCode(emptySnapshot)
       const repos = yield* makeFakeRepos([])
@@ -38,11 +38,26 @@ describe('LaunchRpcs', () => {
       )
 
       const client = yield* RpcTest.makeClient(LaunchRpcs).pipe(
-        Effect.provide(LaunchRpcHandlers.pipe(Layer.provide(launches)))
+        Effect.provide(
+          LaunchRpcHandlers.pipe(
+            Layer.provide(Layer.mergeAll(launches, fake.layer, repos.layer))
+          )
+        )
       )
 
       expect(yield* Effect.flip(client.DismissLaunch({ id: 'launch_none' }))).toEqual(
         new LaunchRefused({ message: 'That launch is gone' })
+      )
+
+      // Without a model the branch is the task's slug.
+      expect(yield* client.SuggestBranch({ task: 'Fix the flaky reload test' })).toEqual({
+        branch: 'feat/fix-the-flaky-reload-test',
+        source: 'fallback'
+      })
+
+      // A folder that is no checkout: refused with the server's words.
+      expect(yield* Effect.flip(client.NewSession({ directory: '/tmp/nowhere' }))).toBeInstanceOf(
+        LaunchRefused
       )
     }).pipe(Effect.scoped)
   )

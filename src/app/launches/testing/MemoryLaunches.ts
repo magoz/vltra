@@ -1,25 +1,58 @@
+import { fallbackBranch } from '#domain/Branch'
 import { LaunchRefused } from '#domain/LaunchRpcs'
+import type { LaunchInput } from '#domain/LaunchRpcs'
+import type { BranchSuggestion } from '#domain/Vltra'
 import { Effect, Layer, Option, Ref } from 'effect'
 import { Launches } from '../services/Launches.ts'
 
-/** `Launches` in memory: records each dismissal; while `refusing` is set, refuses with it. */
+/**
+ * `Launches` in memory: records each dismissal, launch (`launch_1`, `launch_2`…), new session
+ * (`ses_new_1`…) and suggestion asked; suggests `model` when set, else the fallback slug; while
+ * `refusing` is set, refuses with it.
+ */
 export const makeMemoryLaunches = Effect.gen(function* () {
   const dismissed = yield* Ref.make<ReadonlyArray<string>>([])
+  const launched = yield* Ref.make<ReadonlyArray<LaunchInput>>([])
+  const created = yield* Ref.make<ReadonlyArray<string>>([])
+  const suggested = yield* Ref.make<ReadonlyArray<string>>([])
+  const model = yield* Ref.make(Option.none<string>())
   const refusing = yield* Ref.make(Option.none<string>())
+
+  const refused = Effect.flatMap(Ref.get(refusing), refusal =>
+    Option.isSome(refusal)
+      ? Effect.fail(new LaunchRefused({ message: refusal.value }))
+      : Effect.void
+  )
 
   const layer = Layer.succeed(
     Launches,
     Launches.of({
       dismiss: id =>
-        Effect.gen(function* () {
-          const refusal = yield* Ref.get(refusing)
-
-          if (Option.isSome(refusal)) return yield* new LaunchRefused({ message: refusal.value })
-
-          yield* Ref.update(dismissed, all => [...all, id])
-        })
+        Effect.andThen(
+          refused,
+          Ref.update(dismissed, all => [...all, id])
+        ),
+      launch: input =>
+        Effect.andThen(
+          refused,
+          Ref.modify(launched, all => [`launch_${all.length + 1}`, [...all, input]])
+        ),
+      newSession: directory =>
+        Effect.andThen(
+          refused,
+          Ref.modify(created, all => [`ses_new_${all.length + 1}`, [...all, directory]])
+        ),
+      suggestBranch: task =>
+        Effect.andThen(
+          Ref.update(suggested, all => [...all, task]),
+          Effect.map(Ref.get(model), (branch): BranchSuggestion =>
+            Option.isSome(branch)
+              ? { branch: branch.value, source: 'model' }
+              : { branch: fallbackBranch(task), source: 'fallback' }
+          )
+        )
     })
   )
 
-  return { layer, dismissed, refusing }
+  return { layer, dismissed, launched, created, suggested, model, refusing }
 })
