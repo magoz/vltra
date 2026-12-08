@@ -1,10 +1,10 @@
 import { describe, expect, it } from '@effect/vitest'
-import { Effect } from 'effect'
+import { ConfigProvider, Effect, Exit, Layer } from 'effect'
 import type { Duration } from 'effect'
 import { TestClock } from 'effect/testing'
 import { VltraEvent } from '@/domain/VltraEvent'
 import { applyEvent, fromSnapshot } from '@/domain/VltraModel'
-import { notifyAttention } from '@/lib/data/vltra/notifier'
+import { NotifierLive, notifyAttention } from '@/lib/data/vltra/notifier'
 import { VltraStore, makeVltraStore } from '@/lib/data/vltra/store'
 import { baseTime, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
 import type { VltraConnection } from '@/domain/Vltra'
@@ -168,6 +168,51 @@ describe('notifier', () => {
       yield* pass('1 minute')
 
       expect(yield* push.sent).toEqual([])
+    })
+  )
+})
+
+/** `NotifierLive` over the store and push of `setup`'s kind, with `VLTRA_NOTIFY` as given. */
+const liveSetup = (notify: string | undefined) =>
+  Effect.gen(function* () {
+    const push = yield* makeFakePush([{ id: 'phone', label: 'iPhone · app', createdAt: 0 }])
+    const store = yield* makeVltraStore(webUrl)
+    const env: Record<string, string> = notify === undefined ? {} : { VLTRA_NOTIFY: notify }
+
+    yield* Layer.build(
+      NotifierLive.pipe(
+        Layer.provide(Layer.merge(Layer.succeed(VltraStore, store), push.layer)),
+        Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env)))
+      )
+    )
+    yield* settle
+    yield* store.commit(() => ({ connection, model: working }))
+    yield* store.commit(view => ({ ...view, model: applyEvent(view.model, permission('ses_a')) }))
+    yield* settle
+    yield* pass('1 minute')
+
+    return yield* push.sent
+  }).pipe(Effect.scoped)
+
+describe('VLTRA_NOTIFY', () => {
+  it.effect('notifies by default and with on', () =>
+    Effect.gen(function* () {
+      expect(yield* liveSetup(undefined)).toHaveLength(1)
+      expect(yield* liveSetup('on')).toHaveLength(1)
+    })
+  )
+
+  it.effect('sends nothing with off: the other instance notifies', () =>
+    Effect.gen(function* () {
+      expect(yield* liveSetup('off')).toEqual([])
+    })
+  )
+
+  it.effect('refuses anything else as invalid configuration', () =>
+    Effect.gen(function* () {
+      const exit = yield* Effect.exit(liveSetup('no'))
+
+      expect(Exit.isFailure(exit)).toBe(true)
     })
   )
 })

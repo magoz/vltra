@@ -1,4 +1,4 @@
-import { Duration, Effect, Layer, Option, Queue, Stream } from 'effect'
+import { Config, Duration, Effect, Layer, Option, Queue, Stream } from 'effect'
 import {
   attentionBetween,
   distinctSessions,
@@ -8,6 +8,7 @@ import {
 } from '@/lib/data/vltra/notify'
 import type { Attention, Notice } from '@/lib/data/vltra/notify'
 import { VltraStore } from '@/lib/data/vltra/store'
+import { OpenCodeUnavailableError } from '@/lib/services/opencode/errors'
 import { Push } from '@/lib/services/push/service'
 
 /** Notices that come due within this of the first go out with it, as one push. */
@@ -63,9 +64,31 @@ export const notifyAttention = Effect.gen(function* () {
   )
 })
 
-/** Forks the notifier for the lifetime of the runtime. */
-export const NotifierLive = Layer.effectDiscard(
-  Effect.forkScoped(
-    notifyAttention.pipe(Effect.tapCause(cause => Effect.logError('Notifier stopped', cause)))
+/**
+ * `VLTRA_NOTIFY`: `on` (the default) or `off`. Off while a second instance runs beside the live one
+ * against the same OpenCode, so every attention goes out once (plans/effect-ui-port.md, phase 4).
+ */
+export const notifySwitch = Config.Literals(['on', 'off'], 'VLTRA_NOTIFY').pipe(
+  Config.withDefault('on')
+)
+
+/** Forks the notifier for the lifetime of the runtime, unless `VLTRA_NOTIFY=off`. */
+export const NotifierLive = Layer.unwrap(
+  Effect.gen(function* () {
+    if ((yield* notifySwitch) === 'off') {
+      yield* Effect.logInfo('Notifications off (VLTRA_NOTIFY=off)')
+
+      return Layer.empty
+    }
+
+    return Layer.effectDiscard(
+      Effect.forkScoped(
+        notifyAttention.pipe(Effect.tapCause(cause => Effect.logError('Notifier stopped', cause)))
+      )
+    )
+  }).pipe(
+    Effect.mapError(
+      error => new OpenCodeUnavailableError({ message: `Invalid configuration: ${error.message}` })
+    )
   )
 )
