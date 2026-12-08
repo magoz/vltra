@@ -1,7 +1,7 @@
-import { Array as Arr, Schema } from 'effect'
+import { Array as Arr, Option, Schema, SchemaGetter } from 'effect'
 
 // The part of `merge-queue`'s `GET /api/status` Vltra reads (magoz/merge-queue `src/api/status.ts`,
-// `src/api/box.ts` and `src/api/queue.ts` at a69cc03), copied: a field Vltra does not read is left
+// `src/api/box.ts` and `src/api/queue.ts` at 5b561b0), copied: a field Vltra does not read is left
 // out (a decode keeps what it knows). Tolerant: a field Vltra only puts into words, or only compares
 // with a value it knows, is any string (a new one gets a fallback word); each queue entry, queue item
 // and the latest failure is read on its own, and one Vltra cannot read is left out and counted
@@ -60,6 +60,34 @@ export const DeployWatch = Schema.TaggedUnion({
 
 export type DeployWatch = typeof DeployWatch.Type
 
+/**
+ * One event of an entry's history: `queued (normal) again after failed at gate: …`, `its turn:
+ * gating`, `gate run 48161925457`, `merged as abc1234`… (epoch ms, its words).
+ */
+export const EntryEvent = Schema.Struct({ at: Schema.Number, what: Schema.String })
+
+export type EntryEvent = typeof EntryEvent.Type
+
+/**
+ * An optional extra (a run's workflow and stages, an entry's history: what Vltra only shows), read
+ * leniently: a value `schema` cannot read is taken as absent, its item kept.
+ */
+const lenient = <A>(schema: Schema.Codec<A, A>) => {
+  const read = Schema.decodeUnknownOption(schema)
+
+  return Schema.optionalKey(
+    Schema.Unknown.pipe(
+      Schema.decodeTo(Schema.UndefinedOr(schema), {
+        decode: SchemaGetter.transform(value => Option.getOrUndefined(read(value))),
+        encode: SchemaGetter.transform(value => value)
+      })
+    )
+  )
+}
+
+/** An entry's history, oldest first, capped (its first event, then the latest); absent before it. */
+const History = lenient(Schema.Array(EntryEvent))
+
 /** The fields `merge-queue`'s entries and tm.sh's share. */
 const viewFields = {
   pr: Schema.Int,
@@ -89,7 +117,8 @@ export const QueueEntry = Schema.Struct({
   state: EntryStateName,
   gateStage: GateStage,
   result: Schema.optionalKey(GateOutcome),
-  deploy: Schema.optionalKey(DeployWatch)
+  deploy: Schema.optionalKey(DeployWatch),
+  history: History
 })
 
 export type QueueEntry = typeof QueueEntry.Type
@@ -119,6 +148,19 @@ export type StatusQueue = typeof StatusQueue.Type
 export const BoxJob = Schema.Struct({ name: Schema.String, state: Schema.String })
 
 export type BoxJob = typeof BoxJob.Type
+
+/**
+ * A job its workflow file declares (read at the run's commit): `name` its own (`unit (…)`, an
+ * expression left as `…`), else its id; a `uses:` job is one stage (GitHub names the called jobs
+ * `<caller> / <job>`).
+ */
+export const WorkflowStage = Schema.Struct({
+  job: Schema.String,
+  name: Schema.String,
+  needs: Schema.optionalKey(Schema.Array(Schema.String))
+})
+
+export type WorkflowStage = typeof WorkflowStage.Type
 
 /** What started a run: `pull_request`, `push`, `gate`, `dispatch`, `other`, or another. */
 export const BoxEvent = Schema.String
@@ -180,8 +222,14 @@ export const QueueRun = Schema.Struct({
   runningSince: Schema.optionalKey(Schema.Number),
   /** Its jobs on the box, once read (none while it waits). */
   jobs: Schema.Array(BoxJob),
+  /** Its workflow's name (`verify`, `dev-smoke`); absent until read. */
+  workflow: lenient(Schema.String),
+  /** Every job its workflow file declares, in the file's order; absent until read. */
+  stages: lenient(Schema.Array(WorkflowStage)),
   /** The `merge-queue` entry whose gate run it is. */
-  entry: Schema.optionalKey(Schema.String)
+  entry: Schema.optionalKey(Schema.String),
+  /** That entry's history. */
+  history: History
 })
 
 export type QueueRun = typeof QueueRun.Type
@@ -203,7 +251,8 @@ export const QueueMerge = Schema.Struct({
   entry: Schema.String,
   /** When it was queued, epoch ms. */
   queuedAt: Schema.Number,
-  detail: Schema.String
+  detail: Schema.String,
+  history: History
 })
 
 export type QueueMerge = typeof QueueMerge.Type

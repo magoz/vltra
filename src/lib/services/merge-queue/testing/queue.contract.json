@@ -19,8 +19,49 @@
       "pr": 813,
       "title": "PR 813's title",
       "startedAt": 1796764159000,
-      "jobs": [],
-      "entry": "o-o-813-mxf6abcd"
+      "runningSince": 1796764200000,
+      "jobs": [
+        {
+          "name": "static",
+          "state": "success"
+        },
+        {
+          "name": "unit (1/3)",
+          "state": "running"
+        }
+      ],
+      "workflow": "verify",
+      "stages": [
+        {
+          "job": "static",
+          "name": "static"
+        },
+        {
+          "job": "unit",
+          "name": "unit (…)",
+          "needs": ["static"]
+        },
+        {
+          "job": "test",
+          "name": "test",
+          "needs": ["static", "unit"]
+        }
+      ],
+      "entry": "o-o-813-mxf6abcd",
+      "history": [
+        {
+          "at": 1796764000813,
+          "what": "queued (normal) again after failed at gate: run gone (404)"
+        },
+        {
+          "at": 1796764100000,
+          "what": "its turn: gating"
+        },
+        {
+          "at": 1796764500000,
+          "what": "gate run 48161925457"
+        }
+      ]
     },
     {
       "kind": "run",
@@ -107,6 +148,25 @@
       "lane": "full",
       "queuedAt": 1796764000850,
       "detail": "waits for #813's gate in magoz/o-o"
+    },
+    {
+      "kind": "merge",
+      "position": 8,
+      "state": "waiting",
+      "repo": "magoz/o-o",
+      "pr": 857,
+      "title": "PR 857's title",
+      "entry": "o-o-857-mxf6abcd",
+      "class": "urgent",
+      "lane": "full",
+      "queuedAt": 1796764000857,
+      "detail": "waits for #813's gate in magoz/o-o",
+      "history": [
+        {
+          "at": 1796764000857,
+          "what": "queued (urgent)"
+        }
+      ]
     }
   ]
 }

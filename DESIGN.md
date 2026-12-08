@@ -606,22 +606,36 @@ once it was live: `Merges 3·2`).
   each a 12.5px semibold title row (`#850 kit lows…`, `main · no zone's wall date…`; a
   conventional-commit prefix and a squash's `(#N)` dropped; linked to its pull request or run, never
   underlined, a hover inks it) with its jobs running, its jobs done of those not skipped, its age;
-  an 11px meta line `repo · kind · state · what follows` (the state in ink); its jobs as stage
-  squares in the CPU legend's style (8px: ink running, grey done, an outline not started, red
-  failed, each status in words for a screen reader; one name and status as one, `e2e ×2`; a matrix's
-  `(…)` dropped; the skipped folded into `+3 skipped`). Below, quiet 11px sections: **WAITING** (its
-  count, in the queue's order; each row its title and state, its age, its jobs' squares when it has
-  any), **FAILED** (its count, newest first; each row its state in red, `failed at prepare: merge
-  conflict`, then a line of cause) and **MERGED · LAST HOUR** (its count; three, newest first, then
-  `N more`). Nothing at all: `Nothing running, waiting, failed or merged this hour`.
+  an 11px meta line `repo · kind · state · what follows` (the state in ink; a run's own workflow,
+  `o-o · main · smoke-testing · dev-smoke · after #848 merged`); its stage squares in the CPU
+  legend's style (8px: ink running, grey done, an outline not started, red failed, each status in
+  words for a screen reader). The stages are its workflow file's jobs, in the file's order, once
+  `merge-queue` has read the file (`stages`): each stage its jobs by status (a matrix's `unit (…)`
+  its `unit (1/3)`…, a called workflow's `<stage> / <job>`), a stage no job is yet an outline (a run
+  waiting for a slot shows them all, before GitHub lists a job), and once its item says the run has
+  ended (a merge past its gate run) a stage no job is did not run (an `if:` kept it out: folded into
+  `+N not run`); jobs of no stage after; a stage named by an expression alone (`…`) takes only the
+  jobs the named ones leave. Without them, its jobs in GitHub's order. One name and status as one,
+  `e2e ×2`; a matrix's `(…)` dropped; the skipped folded into `+3 skipped`. A failed or
+  requeued merge's history (`history`, from `merge-queue`) gives a quiet line a hover or the focus
+  on its row shows (a screen reader reads it all along): the last event once it failed, else how it
+  was queued again (`queued (normal) again after failed at gate: run gone (404) · 12m ago`). Below,
+  quiet 11px sections: **WAITING** (its count, in the queue's order; each row its title and state,
+  its age, its stages, faint), **FAILED** (its count, newest first; each row its state in red,
+  `failed at prepare: merge conflict`, then a line of cause) and **MERGED · LAST HOUR** (its count;
+  three, newest first, then `N more`). Nothing at all: `Nothing running, waiting, failed or merged
+  this hour`.
 - **Phone:** the reading is a column of Agents' meter box, between the quotas and the CPU: `MERGES`,
   `3·2` (red after a failure; `idle`, muted; `—`, muted, while `merge-queue` does not answer), ten
   cells of the slots running a job. A tap opens the popover's body as a sheet (`Merges`, the facts
   beside it).
-- **Not served yet by `merge-queue`** (asked of it, not computed here): a workflow's whole stage
-  list (only the jobs GitHub has listed show, so a run waiting for a slot has no squares yet), a
-  run's workflow (`main`'s smoke run reads `testing`, not `smoke-testing`), and an entry's history
-  (`queued again after a GitHub 404`).
+- **From `merge-queue` since its #20:** a run's `workflow` (a push to `main` by a workflow named
+  with the word `smoke` is `smoke-testing`), its `stages`, an entry's `history`. Each is optional:
+  an older entry or a run not read yet goes without, and a malformed one is read as absent (its
+  item kept). Not served yet: a run's own status, so only a merge past its gate run counts its run
+  as ended.
+- **The contract:** `merge-queue`'s tests decode `/api/status` with a copy of `wire.ts`; a change to
+  it is told to its owner, to copy it again.
 
 ## Notifications
 

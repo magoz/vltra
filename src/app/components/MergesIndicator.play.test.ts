@@ -157,7 +157,7 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
       yield* play
         .expect(HtmlLocator.role('list', { name: 'Running' }))
         .toHaveText(
-          "#850 kit lows from #808: digest over the imported kit module51/64mo-o · merge · testing · then checks › land › deploy › smokequarantine-plan: donestatic: runningunit: runningdb: runninge2e ×2: running+3 skipped#50 Reminders PR 1: Web Push core and keys24/73mprata · pr · testingstatic: donerpc: donedb: doneunit: doneextension-e2e: runningplaywright: runningtest: not startedmain · no zone's wall date goes back across an offset change10/13mo-o · main · testing · after #848 mergede2e-dev-smoke: running"
+          "#850 kit lows from #808: digest over the imported kit module51/64mo-o · merge · testing · then checks › land › deploy › smokequarantine-plan: donestatic: runningunit: runningdb: runninge2e ×2: running+3 skipped#50 Reminders PR 1: Web Push core and keys24/73mprata · pr · testingstatic: donerpc: donedb: doneunit: doneextension-e2e: runningplaywright: runningtest: not startedmain · no zone's wall date goes back across an offset change10/13mo-o · main · smoke-testing · dev-smoke · after #848 mergede2e-dev-smoke: running"
         )
       yield* play
         .expect(within(HtmlLocator.role('list', { name: 'Running' }), Locator.text('e2e ×2')))
@@ -165,7 +165,7 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
       yield* play
         .expect(region('Waiting'))
         .toHaveText(
-          "Waiting2#813 pin on first use: any npm spec in package.json · next to merge, after #85013m#852 a page load retry the app's late reload replaced is cut too · waiting for a slot4m"
+          "Waiting2#813 pin on first use: any npm spec in package.json · next to merge, after #85013m#852 a page load retry the app's late reload replaced is cut too · waiting for a slot4mfast-static: not startedfast-unit: not startedfast-db: not started"
         )
       yield* play
         .expect(region('Merged · last hour'))
@@ -208,6 +208,38 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
         .toHaveAttribute('class', 'text-destructive')
       // The popover reads top to bottom: merging, failed, merged.
       yield* play.expect(popup).toHaveText(/#849 .*#847 .*Failed2.*Merged · last hour2/)
+    })
+  )
+
+  it.effect("a waiting run's stages show faint before its jobs; a requeue's history on hover", () =>
+    Effect.gen(function* () {
+      const busy = yield* HtmlPlay.make(MergesIndicator, {
+        read: MergesRead.Shown({ merges: busyMerges }),
+        now: mergesNow
+      })
+
+      yield* busy.click(reading)
+
+      const waitingStages = within(region('Waiting'), HtmlLocator.label('Stages'))
+
+      yield* busy.expect(waitingStages).toHaveAttribute('class', /\bopacity-75\b/)
+      yield* busy
+        .expect(within(waitingStages, Locator.attr('data-stage', 'waiting')))
+        .toHaveCount(3)
+
+      const failing = yield* HtmlPlay.make(MergesIndicator, {
+        read: MergesRead.Shown({ merges: failingMerges }),
+        now: failingNow
+      })
+
+      yield* failing.click(reading)
+
+      // Read by a screen reader all along; shown on the row's hover or focus.
+      const note = Locator.text('queued (normal) again after failed at gate: GitHub 404 · 7m ago')
+
+      yield* failing
+        .expect(note)
+        .toHaveAttribute('class', 'sr-only group-focus-within:not-sr-only group-hover:not-sr-only')
     })
   )
 

@@ -143,10 +143,10 @@ export const VltraHeader = <M>(
       ),
       h.div.class('min-w-0 text-sm whitespace-nowrap').children(CountLine(h, counts)),
       h.div.class('flex items-center justify-end gap-x-5 whitespace-nowrap').children(
-        // Beside the Merges reading the usage line leaves under 91rem instead of 84rem, so a typical
-        // count line still sits centred at 1440px (`max-[90rem]` is `width < 90rem`: at exactly
-        // 1440px the usage line stayed and the count line sat off centre, cut). Beside the usage
-        // line a typical count line needs about 108rem.
+        // Beside the Merges reading the usage line leaves under 91rem instead of 84rem, so a
+        // typical count line still sits centred at 1440px (`max-[90rem]` is `width < 90rem`: at
+        // exactly 1440px the usage line stayed and the count line sat off centre, cut). Beside the
+        // usage line a typical count line needs about 108rem.
         usage === undefined
           ? null
           : h.span

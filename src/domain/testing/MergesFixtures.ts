@@ -111,14 +111,15 @@ export const busyMerges: MergesStatus = {
       kind: 'main',
       title: "test(schedules): no zone's wall date goes back across an offset change (#848)",
       url: 'https://github.com/magoz/o-o/actions/runs/48160447163',
-      state: 'testing',
+      state: 'smoke-testing',
       since: mergesNow - 3 * minute,
       mergeOf: 848,
       run: {
         id: 48160447163,
         class: 'light',
         admitted: true,
-        jobs: jobs(['e2e-dev-smoke', 'running'])
+        jobs: jobs(['e2e-dev-smoke', 'running']),
+        workflow: 'dev-smoke'
       }
     },
     {
@@ -130,7 +131,14 @@ export const busyMerges: MergesStatus = {
       url: 'https://github.com/magoz/o-o/actions/runs/48160709001',
       state: 'waiting-slot',
       since: mergesNow - 4 * minute,
-      run: { id: 48160709001, class: 'light', admitted: false, jobs: [] }
+      run: {
+        id: 48160709001,
+        class: 'light',
+        admitted: false,
+        jobs: [],
+        workflow: 'fast',
+        stages: ['fast-static', 'fast-unit', 'fast-db']
+      }
     }
   ]
 }
@@ -185,7 +193,14 @@ export const failingMerges: MergesStatus = {
     }),
     merge(847, 'test(sessions): lock tests await their holder through awaitHeld', {
       state: 'starting',
-      since: failingNow - 6 * second
+      since: failingNow - 6 * second,
+      history: [
+        {
+          at: failingNow - 7 * minute,
+          what: 'queued (normal) again after failed at gate: GitHub 404'
+        },
+        { at: failingNow - 6 * second, what: 'its turn: gating' }
+      ]
     }),
     deployed(
       829,

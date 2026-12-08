@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { MergesItem } from './Merges.ts'
+import type { MergesItem, MergesRun } from './Merges.ts'
 import {
   cleanTitle,
   itemFigures,
@@ -12,6 +12,9 @@ import {
   stageLegend,
   mergesFacts,
   mergesReading,
+  historyNote,
+  isStageJob,
+  runEnded,
   mergesSections,
   minterNote,
   unreadableNote,
@@ -31,6 +34,14 @@ const item = (key: string, items: ReadonlyArray<MergesItem> = busyMerges.items) 
   const found = items.find(entry => entry.key === key)
 
   if (found === undefined) throw new Error(`no item ${key}`)
+
+  return found
+}
+
+const run = (key: string, items: ReadonlyArray<MergesItem> = busyMerges.items) => {
+  const found = item(key, items).run
+
+  if (found === undefined) throw new Error(`no run on ${key}`)
 
   return found
 }
@@ -98,9 +109,11 @@ describe('meta lines', () => {
 
     expect(meta('magoz/o-o#850')).toBe('o-o · merge · testingthen checks › land › deploy › smoke')
     expect(meta('magoz/prata@48160607302')).toBe('prata · pr · testing')
-    expect(meta('magoz/o-o@48160447163')).toBe('o-o · main · testingafter #848 merged')
+    expect(meta('magoz/o-o@48160447163')).toBe(
+      'o-o · main · smoke-testingdev-smoke · after #848 merged'
+    )
     expect(meta('magoz/o-o#813')).toBe('o-o · merge · next to merge, after #850')
-    expect(meta('magoz/o-o@48160709001')).toBe('o-o · pr · waiting for a slot')
+    expect(meta('magoz/o-o@48160709001')).toBe('o-o · pr · waiting for a slotfast')
     expect(meta('magoz/o-o#850', failingMerges.items, failingNow)).toBe(
       'o-o · merge · failed at prepare: merge conflict18s ago'
     )
@@ -115,7 +128,7 @@ describe('meta lines', () => {
 
 describe('stage squares', () => {
   it("in GitHub's order, same name and status as one, the skipped counted", () => {
-    expect(stageLegend(item('magoz/o-o#850').run?.jobs ?? [])).toEqual({
+    expect(stageLegend(run('magoz/o-o#850'))).toEqual({
       stages: [
         { key: 'quarantine-plan:done', name: 'quarantine-plan', status: 'done' },
         { key: 'static:running', name: 'static', status: 'running' },
@@ -123,10 +136,11 @@ describe('stage squares', () => {
         { key: 'db:running', name: 'db', status: 'running' },
         { key: 'e2e:running', name: 'e2e ×2', status: 'running' }
       ],
-      skipped: 3
+      skipped: 3,
+      notRun: 0
     })
 
-    const deploying = stageLegend(item('magoz/o-o#849', failingMerges.items).run?.jobs ?? [])
+    const deploying = stageLegend(run('magoz/o-o#849', failingMerges.items))
 
     expect(deploying.stages.map(stage => `${stage.name} ${stage.status}`)).toEqual([
       'quarantine-plan done',
@@ -139,11 +153,151 @@ describe('stage squares', () => {
       'test-history waiting'
     ])
     expect(
-      stageLegend([
-        { name: 'unit', state: 'failure' },
-        { name: 'db', state: 'cancelled' }
-      ]).stages.map(stage => stage.status)
+      stageLegend({
+        jobs: [
+          { name: 'unit', state: 'failure' },
+          { name: 'db', state: 'cancelled' }
+        ]
+      }).stages.map(stage => stage.status)
     ).toEqual(['failed', 'done'])
+  })
+
+  const verify = [
+    'quarantine-plan',
+    'static',
+    'unit (…)',
+    'e2e (…)',
+    'test',
+    'reusable',
+    'deploy-production'
+  ]
+
+  const legend = (jobs: MergesRun['jobs']) =>
+    stageLegend({ jobs, stages: verify }).stages.map(stage => `${stage.name} ${stage.status}`)
+
+  it("a waiting run's stages from its workflow file, before GitHub lists its jobs", () => {
+    expect(legend([])).toEqual([
+      'quarantine-plan waiting',
+      'static waiting',
+      'unit waiting',
+      'e2e waiting',
+      'test waiting',
+      'reusable waiting',
+      'deploy-production waiting'
+    ])
+    // The busy fixture's run waiting for a slot: its stages, faint, as v6 drew them.
+    expect(stageLegend(run('magoz/o-o@48160709001')).stages.map(stage => stage.name)).toEqual([
+      'fast-static',
+      'fast-unit',
+      'fast-db'
+    ])
+  })
+
+  it('a running run: each stage its jobs (a matrix, a called workflow), the rest not started', () => {
+    expect(
+      legend([
+        { name: 'quarantine-plan', state: 'success' },
+        { name: 'static', state: 'success' },
+        { name: 'unit (1/2)', state: 'running' },
+        { name: 'unit (2/2)', state: 'success' },
+        { name: 'reusable / lint', state: 'queued' },
+        { name: 'models', state: 'running' }
+      ])
+    ).toEqual([
+      'quarantine-plan done',
+      'static done',
+      'unit running',
+      'unit done',
+      'e2e waiting',
+      'test waiting',
+      'reusable waiting',
+      'deploy-production waiting',
+      // A job of no stage (a file read before it was added) comes after.
+      'models running'
+    ])
+  })
+
+  it('once its item says the run ended, a stage no job is did not run: counted, not drawn', () => {
+    const finished: MergesRun['jobs'] = [
+      { name: 'quarantine-plan', state: 'success' },
+      { name: 'static', state: 'success' },
+      { name: 'unit (1/1)', state: 'success' },
+      { name: 'e2e (1/1)', state: 'skipped' },
+      { name: 'test', state: 'success' },
+      { name: 'reusable / lint', state: 'success' }
+    ]
+
+    const result = stageLegend({ jobs: finished, stages: verify }, true)
+
+    expect(result.stages.map(stage => stage.name)).toEqual([
+      'quarantine-plan',
+      'static',
+      'unit',
+      'test',
+      'reusable'
+    ])
+    expect(result).toMatchObject({ skipped: 1, notRun: 1 })
+
+    // Every box job finished, the run not said to have ended (a hosted job may still run): an
+    // outline, not run.
+    const going = stageLegend({ jobs: finished, stages: verify })
+
+    expect(going.notRun).toBe(0)
+    expect(going.stages.at(-1)).toMatchObject({ name: 'deploy-production', status: 'waiting' })
+  })
+
+  it("a merge's run has ended past its gate run, no other item's", () => {
+    expect(runEnded({ kind: 'merge', state: 'checking' })).toBe(true)
+    expect(runEnded({ kind: 'merge', state: 'deploying' })).toBe(true)
+    expect(runEnded({ kind: 'merge', state: 'testing' })).toBe(false)
+    expect(runEnded({ kind: 'main', state: 'smoke-testing' })).toBe(false)
+    expect(runEnded({ kind: 'pr', state: 'testing' })).toBe(false)
+  })
+
+  it('a stage named by an expression alone takes only what the named stages leave', () => {
+    expect(
+      stageLegend({
+        jobs: [
+          { name: 'lint', state: 'running' },
+          { name: 'static', state: 'success' },
+          { name: 'unit (1/2)', state: 'running' }
+        ],
+        stages: ['…', 'static', 'unit (…)']
+      }).stages.map(stage => `${stage.name} ${stage.status}`)
+    ).toEqual(['… running', 'static done', 'unit running'])
+  })
+
+  it('matches a stage by name, a matrix by its `…`, a called workflow by its prefix', () => {
+    expect(isStageJob('unit (…)', 'unit (2/3)')).toBe(true)
+    expect(isStageJob('unit (…)', 'unit')).toBe(false)
+    expect(isStageJob('e2e (…, …)', 'e2e (chromium, 1/2)')).toBe(true)
+    expect(isStageJob('static', 'static')).toBe(true)
+    expect(isStageJob('static', 'static-extra')).toBe(false)
+    expect(isStageJob('reusable', 'reusable / lint')).toBe(true)
+    expect(isStageJob('a.b', 'axb')).toBe(false)
+  })
+})
+
+describe('history', () => {
+  it('a requeued merge says how it came back; a failed one its last event', () => {
+    expect(historyNote(item('magoz/o-o#847', failingMerges.items), failingNow)).toBe(
+      'queued (normal) again after failed at gate: GitHub 404 · 7m ago'
+    )
+    expect(
+      historyNote(
+        {
+          ...item('magoz/o-o#848', failingMerges.items),
+          history: [
+            { at: failingNow - 9 * minute, what: 'queued (normal)' },
+            { at: failingNow - 8000, what: 'failed at gate: run gone (404)' }
+          ]
+        },
+        failingNow
+      )
+    ).toBe('failed at gate: run gone (404) · 8s ago')
+    // Neither failed nor requeued: nothing; no history (an older entry): nothing.
+    expect(historyNote(item('magoz/o-o#850'), mergesNow)).toBeUndefined()
+    expect(historyNote(item('magoz/o-o#849', failingMerges.items), failingNow)).toBeUndefined()
   })
 })
 

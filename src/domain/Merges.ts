@@ -61,10 +61,22 @@ export const MergesRun = Schema.Struct({
   class: Schema.String,
   /** Admitted: its jobs may take slots. */
   admitted: Schema.Boolean,
-  jobs: Schema.Array(MergesJob)
+  jobs: Schema.Array(MergesJob),
+  /** Its workflow's name (`verify`, `dev-smoke`), once read. */
+  workflow: Schema.optional(Schema.String),
+  /**
+   * Every job its workflow file declares, in the file's order (`unit (…)`: a matrix, its jobs
+   * `unit (1/3)`…), once read: what it will run before GitHub lists its jobs.
+   */
+  stages: Schema.optional(Schema.Array(Schema.String))
 })
 
 export type MergesRun = typeof MergesRun.Type
+
+/** One event of a merge's history: when, and what happened. */
+export const MergesEvent = Schema.Struct({ at: Schema.Number, what: Schema.String })
+
+export type MergesEvent = typeof MergesEvent.Type
 
 export const MergesItem = Schema.Struct({
   /** Unique in the list (`magoz/o-o#850`, `magoz/o-o@48160447163`). */
@@ -92,7 +104,9 @@ export const MergesItem = Schema.Struct({
   failedAt: Schema.optional(Schema.String),
   failure: Schema.optional(Schema.String),
   /** One line of cause or advice under a failure. */
-  cause: Schema.optional(Schema.String)
+  cause: Schema.optional(Schema.String),
+  /** A merge's history, oldest first (`queued (normal) again after failed at gate: …`), capped. */
+  history: Schema.optional(Schema.Array(MergesEvent))
 })
 
 export type MergesItem = typeof MergesItem.Type
