@@ -20,4 +20,4 @@ area from `pointermove`s on Vltra's document, or a `pointerout` whose `relatedTa
 own document gets its moves, and `relatedTarget` is the iframe. So the header's usage and host
 tooltips stayed open over an open chat. The hunk takes a `pointerout` into an `iframe`, `frame`,
 `object` or `embed` outside the area as leaving; `src/app/kit/TooltipFrame.dom.test.ts` holds it.
-Not filed upstream yet.
+Upstream: effect#11731 (issue) and effect#11732 (fix PR); drop this hunk when a release ships it.
