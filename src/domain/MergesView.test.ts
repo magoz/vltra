@@ -14,6 +14,7 @@ import {
   mergesReading,
   historyNote,
   isStageJob,
+  runCompleted,
   runEnded,
   mergesSections,
   minterNote,
@@ -264,7 +265,23 @@ describe('stage squares', () => {
         ],
         stages: ['…', 'static', 'unit (…)']
       }).stages.map(stage => `${stage.name} ${stage.status}`)
-    ).toEqual(['… running', 'static done', 'unit running'])
+    ).toEqual(['lint running', 'static done', 'unit running'])
+  })
+
+  it("folds not run once GitHub says the run completed, else when its merge's state says so", () => {
+    const merge = item('magoz/o-o#850')
+
+    const withRun = (status: string | undefined, state: MergesItem['state']) => ({
+      ...merge,
+      state,
+      run: { id: 1, class: 'full', admitted: true, jobs: [], status }
+    })
+
+    expect(runCompleted(withRun('completed', 'testing'))).toBe(true)
+    expect(runCompleted(withRun('in_progress', 'deploying'))).toBe(false)
+    // Before merge-queue#21, or not read yet: the merge's state.
+    expect(runCompleted(withRun(undefined, 'deploying'))).toBe(true)
+    expect(runCompleted(withRun(undefined, 'testing'))).toBe(false)
   })
 
   it('matches a stage by name, a matrix by its `…`, a called workflow by its prefix', () => {

@@ -62,6 +62,8 @@ export const MergesRun = Schema.Struct({
   /** Admitted: its jobs may take slots. */
   admitted: Schema.Boolean,
   jobs: Schema.Array(MergesJob),
+  /** GitHub's word on it (`queued`, `in_progress`, `completed`…), once read. */
+  status: Schema.optional(Schema.String),
   /** Its workflow's name (`verify`, `dev-smoke`), once read. */
   workflow: Schema.optional(Schema.String),
   /**
@@ -105,6 +107,8 @@ export const MergesItem = Schema.Struct({
   failure: Schema.optional(Schema.String),
   /** One line of cause or advice under a failure. */
   cause: Schema.optional(Schema.String),
+  /** A merge with no run yet: what its gate run will run (its gate workflow's jobs), once read. */
+  stages: Schema.optional(Schema.Array(Schema.String)),
   /** A merge's history, oldest first (`queued (normal) again after failed at gate: …`), capped. */
   history: Schema.optional(Schema.Array(MergesEvent))
 })

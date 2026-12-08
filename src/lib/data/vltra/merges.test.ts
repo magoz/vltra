@@ -198,9 +198,13 @@ describe('fromQueue', () => {
           { name: 'static', state: 'success' },
           { name: 'unit (1/3)', state: 'running' }
         ],
+        status: 'in_progress',
         workflow: 'verify',
         stages: ['static', 'unit (…)', 'test']
       })
+      // A merge with no run yet: its gate workflow's stages at the base's tip (merge-queue#21).
+      expect(merges.items[6]?.stages).toEqual(['static', 'test'])
+      expect(merges.items[7]?.stages).toBeUndefined()
       expect(merges.items[0]?.history?.map(event => event.what)).toEqual([
         'queued (normal) again after failed at gate: run gone (404)',
         'its turn: gating',
@@ -435,7 +439,9 @@ describe('fromQueue', () => {
             run(2, { event: 'push', branch: 'main', workflow: 'verify' }),
             run(3, { event: 'push', branch: 'main', workflow: 'dev-smoke', state: 'waiting' }),
             // The word, not a name holding it.
-            run(4, { event: 'push', branch: 'main', workflow: 'smokey-check' })
+            run(4, { event: 'push', branch: 'main', workflow: 'smokey-check' }),
+            run(5, { event: 'push', branch: 'main', workflow: 'smoke_test' }),
+            run(6, { event: 'push', branch: 'main', workflow: 'Smoke' })
           ]
         )
       )
@@ -443,7 +449,9 @@ describe('fromQueue', () => {
       ['magoz/o-o@1', 'smoke-testing'],
       ['magoz/o-o@2', 'testing'],
       ['magoz/o-o@3', 'waiting-slot'],
-      ['magoz/o-o@4', 'testing']
+      ['magoz/o-o@4', 'testing'],
+      ['magoz/o-o@5', 'smoke-testing'],
+      ['magoz/o-o@6', 'smoke-testing']
     ])
   })
 
