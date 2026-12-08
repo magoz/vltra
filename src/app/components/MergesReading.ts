@@ -6,18 +6,17 @@ import { cn } from '../kit/ClassNames.ts'
 // column draw it.
 
 /**
- * `M 3·2` (Aha page v7, option A), as compact as the usage line's and the host load's: the letter
- * muted, what runs in ink, what waits muted; the figures red while a merge or `main` failed; the
- * letter alone, muted, when nothing runs, waits or failed; nothing in ink after a minute without a
- * fresh read.
+ * `Merges 3·2` as the host load writes `CPU 41%`: the word muted, what runs in ink, what waits
+ * muted; the figures red while a merge or `main` failed; the word alone, muted, when nothing runs,
+ * waits or failed; nothing in ink after a minute without a fresh read.
  */
 export const MergesReading = <M>(h: Html.H<M>, reading: Reading) => {
-  if (reading.idle) return ['M']
+  if (reading.idle) return ['Merges']
 
   const failing = reading.failed > 0
 
   return [
-    'M\u00a0',
+    'Merges\u00a0',
     h.span
       .class(cn(failing && 'text-destructive'))
       .children(

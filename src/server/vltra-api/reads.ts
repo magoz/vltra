@@ -7,6 +7,7 @@ import { SessionSummaries, SessionSummaryInput } from '@/lib/data/vltra/session-
 import { loadSettings } from '@/lib/data/vltra/settings'
 import { loadMerges } from '@/lib/data/vltra/merges'
 import { MergesStatus } from '@/domain/Merges'
+import type { MergesUnavailable } from '@/domain/Merges'
 import { VltraStore } from '@/lib/data/vltra/store'
 import {
   BranchSuggestion,
@@ -168,7 +169,11 @@ export const mergesResponse = loadMerges.pipe(
   Effect.withSpan('api.vltra.merges'),
   Effect.catchTags({
     // `MergeQueue` logs it going down and up, not every read here.
-    MergeQueueUnavailableError: error => Effect.succeed(json({ error: error.message }, 503)),
+    MergeQueueUnavailableError: error => {
+      const body: MergesUnavailable = { unavailable: 'merge-queue', error: error.message }
+
+      return Effect.succeed(json(body, 503))
+    },
     SchemaError: internalError('api.vltra.merges')
   })
 )

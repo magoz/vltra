@@ -1,14 +1,16 @@
 import { MergesStatus } from '#domain/Merges'
+import type { MergeQueueUnreachable } from '#domain/Merges'
 import { mergesFacts, mergesReading, readingLabel, unreachableLabel } from '#domain/MergesView'
-import { Option, Predicate, Schema } from 'effect'
+import { Duration, Effect, Option, Predicate, Schema, Stream } from 'effect'
 import { AsyncResult } from 'effect/reactivity'
-import { UiSchema } from 'effect/ui'
+import { Subscription, UiSchema } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { Popover, PopoverDismissReason } from 'effect/ui/kit'
 import { cn } from '../kit/ClassNames.ts'
 import { Sheet } from '../kit/Sheet.ts'
 import { MergesPanel } from './MergesPanel.ts'
 import { MergesReading } from './MergesReading.ts'
+import type { VltraDisconnected } from '../vltra/services/Vltra.ts'
 import { tooltipPopupClass, tooltipPositionerClass, tooltipTriggerClass } from './UsageLine.ts'
 
 // The box's merges in the desktop header, between the usage line and the host's load, in the host
@@ -25,14 +27,21 @@ export type MergesRead = typeof MergesRead.Type
 
 /**
  * The shell's read of the merges: the answer (a failed refresh keeps the last, which the reading
- * dims after a minute), `Unreachable` when no read has answered, nothing while the first one runs.
+ * dims after a minute), `Unreachable` when no read has answered because `merge-queue` is down;
+ * nothing while the first read runs, or while Vltra's own server does not answer (the header's
+ * connection says so).
  */
 export const mergesRead = (
-  result: AsyncResult.AsyncResult<MergesStatus, unknown>
+  result: AsyncResult.AsyncResult<MergesStatus, VltraDisconnected | MergeQueueUnreachable>
 ): MergesRead | undefined =>
   Option.match(AsyncResult.value(result), {
     onSome: merges => MergesRead.Shown({ merges }),
-    onNone: () => (AsyncResult.isFailure(result) ? MergesRead.Unreachable() : undefined)
+    onNone: () =>
+      Option.match(AsyncResult.error(result), {
+        onSome: error =>
+          Predicate.isTagged(error, 'MergeQueueUnreachable') ? MergesRead.Unreachable() : undefined,
+        onNone: () => undefined
+      })
   })
 
 /** The reading's name: `Merges: 3 running, 2 waiting`, or `Merges: merge-queue unreachable`. */
@@ -52,10 +61,18 @@ const refocusing: ReadonlySet<PopoverDismissReason> = new Set([
   'close-watcher'
 ])
 
+/**
+ * How long after a close the focus coming back to the reading is taken as given back (a browser
+ * moves it at once); past it, or once the reading loses the focus, a focus opens it again.
+ */
+const returnWindow = Duration.millis(300)
+
 export const MergesIndicatorMessage = UiSchema.TaggedEnum({
   RequestedOpenPanel: {},
   RequestedClosePanel: { reason: PopoverDismissReason },
-  FocusedReading: { focusVisible: Schema.Boolean }
+  FocusedReading: { focusVisible: Schema.Boolean },
+  BlurredReading: {},
+  ElapsedReturn: {}
 })
 
 /**
@@ -64,7 +81,7 @@ export const MergesIndicatorMessage = UiSchema.TaggedEnum({
  * so its links are reachable and a screen reader reads it; the mouse resting on the reading opens
  * it too and may move into it, and so does the keyboard's focus arriving on it (not the focus
  * coming back to it as the popover closes). Escape, a press outside or the focus leaving closes it.
- * At most 70% of the window tall, scrolling. While `merge-queue` does not answer, the letter alone,
+ * At most 70% of the window tall, scrolling. While `merge-queue` does not answer, `Merges` alone,
  * muted, named so. Whether it shows is its own.
  */
 export const MergesIndicator = Html.component({
@@ -84,8 +101,21 @@ export const MergesIndicator = Html.component({
         ? $.evolve({ returning: false })
         : focusVisible && !$.model.open
           ? $.evolve({ open: true })
-          : $
+          : $,
+    // The focus never came back (or left again): the next keyboard focus opens it.
+    BlurredReading: $ => $.evolve({ returning: false }),
+    ElapsedReturn: $ => $.evolve({ returning: false })
   },
+  subscriptions: ({ model }) =>
+    model.returning
+      ? [
+          Subscription.make('returning', true, () =>
+            Stream.fromEffect(
+              Effect.as(Effect.sleep(returnWindow), MergesIndicatorMessage.ElapsedReturn())
+            )
+          )
+        ]
+      : [],
   view: (h, model) => {
     const { read, now } = h.props
 
@@ -105,11 +135,12 @@ export const MergesIndicator = Html.component({
               .on('focus', ({ focusVisible }) =>
                 MergesIndicatorMessage.FocusedReading({ focusVisible })
               )
+              .on('blur', () => MergesIndicatorMessage.BlurredReading())
               .class(tooltipTriggerClass)
               .children(
                 Predicate.isTagged(read, 'Shown')
                   ? MergesReading(h, mergesReading(read.merges, now))
-                  : 'M'
+                  : 'Merges'
               )
           ),
           popover.portal(h.div)?.children(

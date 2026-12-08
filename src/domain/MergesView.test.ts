@@ -77,10 +77,15 @@ describe('the one list', () => {
     expect(mergesSections(busyMerges, mergesNow + 60 * minute).mergedCount).toBe(0)
   })
 
-  it('puts failed merges first, then the rest in order', () => {
-    expect(mergesSections(failingMerges, failingNow).groups.map(entry => entry.pr)).toEqual([
-      850, 848, 849, 847
-    ])
+  it('what merges on top, what waits next, what failed and merged at the bottom', () => {
+    const sections = mergesSections(failingMerges, failingNow)
+
+    expect(sections.groups.map(entry => entry.pr)).toEqual([849, 847])
+    // Newest first.
+    expect(sections.failed.map(entry => entry.pr)).toEqual([848, 850])
+    expect(sections.merged.map(entry => entry.pr)).toEqual([829, 789])
+    // Failed items are not in the groups or WAITING.
+    expect(mergesSections(busyMerges, mergesNow).failed).toEqual([])
   })
 })
 

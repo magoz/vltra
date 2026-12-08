@@ -1,3 +1,4 @@
+import { MergeQueueUnreachable } from '#domain/Merges'
 import type { MergesStatus } from '#domain/Merges'
 import { defaultSettings } from '#domain/Vltra'
 import type {
@@ -42,7 +43,7 @@ export type MemoryVltra = {
   /** The host's load; `undefined` answers as off Linux (`503`). */
   readonly host: Ref.Ref<HostSummary | undefined>
   readonly hostUsage: Ref.Ref<HostUsage | undefined>
-  /** The box's merges; `undefined` answers as `merge-queue` down (`503`). */
+  /** The box's merges; `undefined` answers as `merge-queue` down (`503`, `MergeQueueUnreachable`). */
   readonly merges: Ref.Ref<MergesStatus | undefined>
   /** How many times the merges were read. */
   readonly mergesReads: Ref.Ref<number>
@@ -96,7 +97,11 @@ export const makeMemoryVltra = (initial: VltraSnapshot) =>
       host: Effect.flatMap(Ref.get(host), present),
       merges: Ref.update(mergesReads, n => n + 1).pipe(
         Effect.andThen(Ref.get(merges)),
-        Effect.flatMap(present)
+        Effect.flatMap(value =>
+          value === undefined
+            ? Effect.fail(new MergeQueueUnreachable({ reason: 'merge-queue unreachable' }))
+            : Effect.succeed(value)
+        )
       ),
       hostUsage: range =>
         Ref.update(hostUsageReads, reads => [...reads, range]).pipe(

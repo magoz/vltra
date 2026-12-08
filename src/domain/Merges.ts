@@ -120,3 +120,20 @@ export const MergesStatus = Schema.Struct({
 })
 
 export type MergesStatus = typeof MergesStatus.Type
+
+/**
+ * `GET /api/vltra/merges`'s `503`: `merge-queue` did not answer Vltra's server (`error` says how).
+ * A failure without it is Vltra's own (its server unreachable), not `merge-queue`'s.
+ */
+export const MergesUnavailable = Schema.Struct({
+  unavailable: Schema.Literal('merge-queue'),
+  error: Schema.String
+})
+
+export type MergesUnavailable = typeof MergesUnavailable.Type
+
+/** The merges read reached Vltra's server, and `merge-queue` did not answer it. */
+export class MergeQueueUnreachable extends Schema.TaggedError<MergeQueueUnreachable>()(
+  'MergeQueueUnreachable',
+  { reason: Schema.String }
+) {}

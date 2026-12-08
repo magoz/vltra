@@ -65,7 +65,9 @@ export const makeMergeQueue = (base: string) =>
             Effect.flatMap(Ref.getAndSet(unreadable, status.unreadable), before =>
               before === status.unreadable
                 ? Effect.void
-                : Effect.logWarning('merge-queue items left out unread', status.unreadable)
+                : status.unreadable === 0
+                  ? Effect.logInfo('merge-queue items all readable again')
+                  : Effect.logWarning('merge-queue items left out unread', status.unreadable)
             )
           ])
         )

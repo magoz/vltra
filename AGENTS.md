@@ -221,7 +221,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   `max-lg:` fallbacks.
 - Merges (DESIGN.md "Merges"): the box's merges and test runs as one reading, never a tab, and one
   list in its popover. On the desktop header's right between the usage line and the host's load, a
-  hairline on each side (beside it the usage line leaves under 90rem, not 84rem), `M 3·2`
+  hairline on each side (beside it the usage line leaves under 90rem, not 84rem), `Merges 3·2`
   (`MergesReading.ts`, the one place its form lives) in `MergesIndicator`: a kit `Popover`,
   non-modal, opened by a press with the focus inside, by the mouse resting (`openOnHover`) or by the
   keyboard's focus arriving (the focus given back on close does not reopen it); its
@@ -232,15 +232,16 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   `MergesSheet`, the shell's `meterSheet: 'merges'`). Session, merge and PR links are never
   underlined (the host panel's session titles, the Merges popover's items, `PrBadge`'s PR and issue
   links): a hover inks muted text. The words are `MergesView.ts`'s, pure. The shell's query
-  `GetMerges` reads `GET /api/vltra/merges` every 15 s while the page shows; nothing while
-  `merge-queue` is down (`503`) the letter alone, `Merges: merge-queue unreachable` (`MergesRead`);
-  a failed read keeps the last (the reading dims after a minute).
+  `GetMerges` reads `GET /api/vltra/merges` every 15 s while the page shows. While `merge-queue` is
+  down (the route's `503`, `MergeQueueUnreachable`) and no read has answered, the reading is
+  `Merges` alone, muted, named `Merges: merge-queue unreachable` (`MergesRead`); while Vltra's own
+  server is (`VltraDisconnected`), nothing. A failed read keeps the last (dimmed after a minute).
   Server: `loadMerges` (`src/lib/data/vltra/merges.ts`) over `MergeQueue`
   (`src/lib/services/merge-queue/`: `GET /api/status`, the part Vltra reads copied in `wire.ts`,
   tolerant: word fields any string, each entry and item read on its own (`readStatus`, the
   unreadable left out and counted); it logs going down and coming back, not every read;
-  fake `makeFakeMergeQueue`, `liveStatus` a capture from the box, `contractQueue` merge-queue's own
-  `queue.contract.json`); Vltra reads no minter file and asks GitHub nothing for it. `fromQueue`
+  fake `makeFakeMergeQueue`, `liveStatus` a capture from the box, `contractStatus` with
+  merge-queue's own `queue.contract.json`); Vltra reads no minter file and asks GitHub nothing for it. `fromQueue`
   lists `queue` in its order, then the merges of `queues` it does not hold; `mergesOf` picks it.
 - Usage line (desktop header, right side, `UsageLine`; under 84rem it leaves, so the centred count line keeps room): the subscription quotas from the `usage` dashboard
   ([magoz/usage](https://github.com/magoz/usage), `GET /api/usage` on loopback; `src/lib/services/usage/`, projected by `usage.ts` into
