@@ -73,6 +73,8 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Browser RPCs (`/api/rpc`)        | `src/domain/SessionRpcs.ts`, `src/server/rpc/`, `src/app/rpc/`      | Same origin + JSON; handlers `*-rpc-handlers.server.ts`      |
 | Agents tab (client)              | `src/app/shell/Shell.ts`, `src/app/agents/`, `src/app/sessions/`    | Overrides, toasts, keys; chat frame `sessions/ChatFrame.ts`  |
 | Launcher (client)                | `src/app/components/LauncherDialog.ts`, `src/app/launches/`         | Shell-owned; `LaunchRpcs`; `followLaunch` opens when ready   |
+| Phone launcher (client)          | `src/app/components/LauncherPhone.ts`                               | Views `LauncherDialog` draws when `phone`; its state there   |
+| Settings (client)                | `src/app/settings/`, `src/app/push/`                                | `SettingsRpcs`, `PushRpcs`; `BrowserPush`, lazy page         |
 | Phone layout (client)            | `src/app/agents/AgentsPhone.ts`, `components/UsageMeters.ts`        | `phoneQuery`, `kit/Sheet.ts`, `kit/Swipe.ts`, `ChatBar`      |
 | Usage line, host load (client)   | `src/app/components/UsageLine.ts`, `HostLoad.ts`, `HostPanel.ts`    | The shell's queries `GetUsage`, `GetHost`, `GetHostUsage`    |
 | Node server, client files        | `src/server/server.ts`, `client-files.ts`, `opencode-paths.ts`      | API, OpenCode proxy, `dist/client` (`/_app/*` immutable)     |
@@ -152,7 +154,15 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   shell acknowledges it (`expectMount(TrackSwipes({}))`). The launcher is the shell's
   (`RequestedLauncher { request }`; `LauncherDialog` lazy, its Commands in
   `launches/Launcher.ts`); its list (`GetLauncherList`) persists through the shell's
-  `QueryPersistence` and is read again on open and after a launch (`ReloadLauncherList`).
+  `QueryPersistence` and is read again on open and after a launch (`ReloadLauncherList`). On the
+  phone the same dialog draws `components/LauncherPhone.ts`'s screens; Android's back is the kit
+  `Dialog`'s `close-watcher` request (the form returns to the list). Settings
+  (`settings/SettingsPage.ts`, lazy) shares the shell's `GetSettings` entry: `SaveSettings` is an
+  optimistic patch of it (the shell's keys follow at once, a failure puts it back); its toasts go
+  through the shell (`Toasted` → `RequestedToast`); while it records a shortcut the shell's key
+  listeners stand down (`recordingKey`). Its Commands live in `settings/Settings.ts`, which the
+  shell provides; push is `BrowserPush` (`makeBrowserPush`: Turn on asks for permission
+  synchronously as its Command starts, inside the click).
 - Code style: no semicolons, single quotes, no trailing commas, 100 columns (oxfmt).
   `DESIGN.md` is excluded from formatting.
 

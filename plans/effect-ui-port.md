@@ -61,8 +61,11 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
     `/api/vltra/version` reads `dist/BUILD_ID` on each ask (a deploy replaces the files before the
     restart).
 
-  Left: RPC groups for the other server actions (launcher, retire, branches, settings, the rest of
-  push, projects; each with its slice); a failed upstream WebSocket dial shows as an opened then
+  - Since (3b): `SettingsRpcs` (SaveSettings, `src/domain/SettingsRpcs.ts`,
+    `src/server/settings/`), `PushRpcs` RemovePushDevice and TestPush (`PushDeviceInput` moved to
+    `src/domain/PushRpcs.ts`).
+
+  Left: RPC groups for the other server actions (retire, branches, projects; each with its slice); a failed upstream WebSocket dial shows as an opened then
   closed socket (1011), not an HTTP error.
 
 - [ ] **2. Client shell.** Done:
@@ -174,9 +177,8 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
     sheet, the snooze sheet, the usage sheet, the CPU sheet (real samples), `reconnecting…`, and
     the home at 412×915; all 0–47 pixels apart but the CPU sheet's live figures. Not shot: Next up
     (a blocked session always needs you there; the Play covers it).
-  - Left: the launcher (its own slice: `c`, `⌘K`, `+ New session` emit `RequestedLauncher`; the
-    phone's `+` too), the other tabs (their keys: Projects' `j` / `k`, Stats' `[` / `]`, `e` beside
-    their split; Projects' phone list).
+  - Left: the other tabs (their keys: Projects' `j` / `k`, Stats' `[` / `]`, `e` beside their
+    split; Projects' phone list). The launcher came in 3a / 3b, Settings in 3b.
 
 - [ ] **3. Pages.** One PR each, parity screenshots against the running Next app (desktop and phone,
       light and dark): Agents (desktop, phone, snooze, handled/undo) → Launcher (palette, phone) →
@@ -204,12 +206,36 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
     test (fallback branch, refusal). Parity (`/tmp/vltra-parity/3a/`, 1440×900, light and dark,
     git repos and worktrees under a temp `VLTRA_LAUNCHER_ROOTS`): the list, filtered, the
     highlight moved with its bar, the form with the fallback suggestion; 3–154 pixels apart.
-  - **3a left: the phone launcher** (`app/launcher-phone.tsx`, `LauncherPhone`): the full-screen
-    screen in the same dialog when `phone` (52px header, search never focused, 60px radio rows,
-    `foldedWorktrees` 10 then `N more · show`, `matchedCharacters` marks, the dock with
-    `placeTarget`, the form keeping its task across back, Android's back: form → list → close),
-    its tests (`app/launcher-phone.test.tsx`) and parity (phone list, folded worktrees, form,
-    390×844, light and dark). The dialog draws the palette on the phone meanwhile.
+  - **3b, the phone launcher and Settings (done)**: `components/LauncherPhone.ts` (view functions
+    the dialog draws when `phone`, its state in `LauncherDialog`'s Model: the tapped row, the
+    unfolded repositories and those showing all): the 52px header, the search (never focused;
+    Enter blurs it), 60px radio rows (`data-key` per row), `foldedWorktrees` 10 then `N more ·
+show`, `matchedCharacters` marks, the dock (`placeTarget`, `+ New session`, `New worktree…`
+    disabled for a folder), the form (Enter a new line, Create in the dock, the task kept across
+    back). Android's back: the kit `Dialog`'s own `CloseWatcher` asks to close with
+    `close-watcher`; on the phone's form that returns to the list. Settings
+    (`src/app/settings/`): `Settings.ts` (Schemas and Commands the shell provides: `LoadPush`,
+    `TurnPushOn`, `TurnPushOff`, `SendTestPush`, `RemovePushDevice`, each reading the devices
+    again; `SaveSettings`, queued, an optimistic `GetSettings.patch` so the shell's keys follow at
+    once and a failure puts it back, with a toast; `MoveLegacyWakeTime`, the shell's init),
+    `SettingsPage.ts` (lazy, `SettingsPageLazy`: this browser's state, the devices, the wake time
+    field, the shortcuts editor; toasts through the shell, `Toasted`), `services/UserSettings.ts`
+    (`SettingsRpcs`), `queries/GetNotifications.ts`. `BrowserPush` gained `status`, `turnOn` (the
+    permission asked synchronously as the Command starts, inside the click), `turnOff`, `test`,
+    `removeDevice` (`makeBrowserPush` over a `PushServer`, so a jsdom test drives it);
+    `push/PushStatus.ts`. Recording a shortcut: a capture document listener in the page, and the
+    shell's key listeners stand down (`recordingKey`, `ChangedRecording`; leaving Settings ends
+    it). Kit `Input.ts` (`inputClass`), `Icon`'s `chevronDown` / `chevronUp` and `strokeWidth`.
+    Tests: `Launcher.phone.play.test.ts` (7), `LauncherDialog.story.test.ts` (Android's back),
+    `Settings.play.test.ts` (17: push states and changes, devices, the wake time and its failure,
+    the legacy key, the shortcuts: swap, refusals, chords, Escape, resets, keys following),
+    `BrowserPush.dom.test.ts` (5), the RPC handlers. Bundle: the shell 228 → 168 kB plus a shared
+    67 kB chunk (`Settings`), the page 11 kB. Parity (`/tmp/vltra-parity/3b/`; git roots with 13
+    o-o worktrees; push states by an init script stubbing `Notification`, `PushManager` and the
+    service worker, `push-stub.js`, both servers on one VAPID key and a second device): the phone
+    launcher list, folded, all worktrees, a search and the form at 390×844 (0–1 pixels); Settings
+    off, on, denied, unsupported, iPhone outside the app, recording a key and a swap at 1440×900
+    and 390×844, light and dark (0–102 pixels: the header's live CPU figure).
 - [ ] **4. Side by side.** A second unit (`vltra-next`, port 3941, its own Caddy name) runs the new
       app against the live OpenCode. Handled markers live in OpenCode, so both agree. Its own push,
       settings and host-history files; its notifier off (one sender of pushes). Exit: a week of daily
@@ -242,6 +268,8 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
 | 2026-12-07 | The header's usage and host reads are the shell's queries; who uses the host only while open  |
 | 2026-12-08 | Phone layout measured before the first paint (no server guess); one tree per layout           |
 | 2026-12-08 | Swipes: one delegated `TrackSwipes` mount on the shell's root, rows marked by attributes      |
+| 2026-12-08 | Settings saves are an optimistic `GetSettings` patch (no copy in a Model), queued per page    |
+| 2026-12-08 | Android's back in the phone launcher is the kit `Dialog`'s `close-watcher` close request      |
 
 ## After the port
 
