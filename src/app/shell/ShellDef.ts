@@ -2,6 +2,7 @@ import { HostRange } from '#domain/Vltra'
 import { Schema } from 'effect'
 import { Html } from 'effect/ui/html'
 import { FollowVltra } from '../queries/FollowVltra.ts'
+import { GetCi } from '../queries/GetCi.ts'
 import { GetLauncherList } from '../queries/GetLauncherList.ts'
 import { GetHost } from '../queries/GetHost.ts'
 import { GetHostUsage } from '../queries/GetHostUsage.ts'
@@ -50,6 +51,7 @@ export const ShellDef = Html.component({
     launcher: { query: GetLauncherList, args: () => ({}) },
     usage: { query: GetUsage, args: () => ({}) },
     host: { query: GetHost, args: () => ({}) },
+    ci: { query: GetCi, args: () => ({}) },
     // The phone's needs-you cards: the latest answer of each finished run they show.
     summaries: {
       queryMany: GetRunSummary,

@@ -78,7 +78,7 @@ describe('meminfo', () => {
 })
 
 describe('pressure', () => {
-  it('reads some and full, avg10 and avg60', () => {
+  it('reads some and full, avg10, avg60 and avg300', () => {
     expect(
       parsePressure(
         [
@@ -87,12 +87,15 @@ describe('pressure', () => {
           ''
         ].join('\n')
       )
-    ).toEqual({ some: { avg10: 13.46, avg60: 11.16 }, full: { avg10: 12.58, avg60: 10.66 } })
+    ).toEqual({
+      some: { avg10: 13.46, avg60: 11.16, avg300: 10.83 },
+      full: { avg10: 12.58, avg60: 10.66, avg300: 10.41 }
+    })
   })
 
   it("leaves full out where the kernel's cpu file has only some", () => {
     expect(parsePressure('some avg10=0.00 avg60=6.56 avg300=5.35 total=72524736427\n')).toEqual({
-      some: { avg10: 0, avg60: 6.56 },
+      some: { avg10: 0, avg60: 6.56, avg300: 5.35 },
       full: undefined
     })
   })
@@ -125,7 +128,10 @@ describe('cgroups', () => {
           ''
         ].join('\n')
       )
-    ).toEqual({ some: { avg10: 16.04, avg60: 10.31 }, full: { avg10: 15.9, avg60: 10.02 } })
+    ).toEqual({
+      some: { avg10: 16.04, avg60: 10.31, avg300: 4.12 },
+      full: { avg10: 15.9, avg60: 10.02, avg300: 4.01 }
+    })
   })
 
   it('reads cgroup.procs, one pid per line', () => {

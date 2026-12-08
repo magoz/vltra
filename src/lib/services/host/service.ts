@@ -8,8 +8,12 @@ export type LoadAverage = {
   readonly fifteen: number
 }
 
-/** The share of time (%) tasks waited on a resource, over the last 10 and 60 seconds. */
-export type PressureWindow = { readonly avg10: number; readonly avg60: number }
+/** The share of time (%) tasks waited on a resource, over the last 10, 60 and 300 seconds. */
+export type PressureWindow = {
+  readonly avg10: number
+  readonly avg60: number
+  readonly avg300: number
+}
 
 /**
  * Pressure stall information (`/proc/pressure/*`): `some` (at least one task stalled), `full`

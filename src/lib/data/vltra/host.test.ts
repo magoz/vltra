@@ -49,8 +49,11 @@ describe('hostSummary', () => {
       hostSummary({
         ...quietHost,
         memory: { total: 64 * gib, available: 40 * gib, swapTotal: 0, swapFree: 0 },
-        cpuPressure: { some: { avg10: 12, avg60: 10 }, full: undefined },
-        memoryPressure: { some: { avg10: 1, avg60: 2 }, full: { avg10: 0.5, avg60: 1 } },
+        cpuPressure: { some: { avg10: 12, avg60: 10, avg300: 9 }, full: undefined },
+        memoryPressure: {
+          some: { avg10: 1, avg60: 2, avg300: 2 },
+          full: { avg10: 0.5, avg60: 1, avg300: 1 }
+        },
         disk: { total: 100 * gib, used: 60 * gib, available: 35 * gib }
       })
     ).toEqual({
@@ -66,7 +69,10 @@ describe('hostSummary', () => {
   })
 
   it("sends OpenCode's and Vltra's memory stall (avg60) from their cgroups, those known", () => {
-    const window = (avg60: number) => ({ some: { avg10: 30, avg60 }, full: undefined })
+    const window = (avg60: number) => ({
+      some: { avg10: 30, avg60, avg300: avg60 },
+      full: undefined
+    })
 
     const cgroups: CgroupReading = {
       opencode: { path: '/opencode.service', memory: window(7) },

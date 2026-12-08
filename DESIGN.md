@@ -212,6 +212,9 @@ events; on any disconnect, repeat. Pin OpenCode 2.0.20 and test against a real
   reached the cores, whether OpenCode or Vltra stalled, up to two spikes, a sixth of the range
   apart, named by the command using the most CPU in that bucket). Only the open panel reads it, so the header's summary
   stays small.
+- CI: `GET /api/vltra/ci` → `CiSummary` (`src/domain/Ci.ts`, "CI" below): the box's self-hosted
+  CI runs, admitted and waiting, the latest failure, the machine's slots and pressure and o-o's
+  merge queue; `503` where no minter runs (the header shows nothing).
 - The sampler: every pnpm command an agent runs is its own systemd scope (the dotfiles pnpm
   shim), so a leaf cgroup is one command; commands run in OpenCode's shell tool without pnpm live in
   OpenCode's own cgroup, so it is split into its agents' process trees (each a command, by its
@@ -240,13 +243,14 @@ it too), **Projects** (`?view=projects`; the old `/projects` redirects), **Stats
 (`?view=stats`) and **Settings** (`?view=settings`), `a` / `p` / `t` / `,`. One page on purpose: tabs switch in place, instantly,
 and Next's Cache Components never keeps a hidden copy of another page alive. Desktop: the tabs sit
 in the header, which also carries the count line (`6 need you · 17 working (5 waiting, 7 subagents) · 2 stuck`;
-every part only when any, so absence says zero; subagents counting those running now), a
+every part only when any, so absence says zero; subagents counting those running now; it is the one part that gives way: past the room it ends in an ellipsis, the whole line in its title, so the right side never leaves the screen), the box's CI
+(`CI ▶ 2 ◷ 3`, "CI" below; its own box separates it; beside it the usage line leaves under 90rem, not 84rem), a
 condensed usage line from the optional [`usage`](https://github.com/magoz/usage) dashboard (`Claude 45% · Codex 96% · Go 34% left`: each
 subscription's % left of its longest window (weekly, Go's monthly), red at 10% or less, details on hover), a hairline,
 then the host's load: `CPU 41% · RAM 38%` (CPU = the 1-minute load over the cores), or `CPU 93% · swap 79%`
 while what I use is slowed by memory (OpenCode's or Vltra's cgroup: memory pressure `some` over the last minute
 at 5% or more; swap in red; one hungry job stalling the machine alone leaves it RAM; without cgroup readings,
-the machine's pressure), CPU in red once the load reaches the cores. Hovering it opens the host panel (design
+the machine's pressure), CPU in red once the load reaches the cores. A press on it (or the mouse resting on it) opens the host panel, a non-modal dialog named for the host with the focus inside (design
 "B · By session"; one figure, one place; sections 16px apart, a hairline between, none inside a block): the host's
 name, `up 33 days · disk 38%` (the disk's figures on hover); CPU and memory, each a title row with its one figure
 (`CPU` … `20 of 32 cores · load 65%`, the load red at the cores; `MEMORY` … `41 of 62 GB · 20 in swap`, RAM + swap in
@@ -536,6 +540,79 @@ server plugin on the documented `session.prompt` hook that saves a video on the 
 with `ffmpeg` key frames (as image attachments) plus a note with the saved path; inputs via a
 terminal-plugin "Attach video" command (inline, ≤20 MB) and/or Taildrop (`tailscale file get`
 into `~/Taildrop`) with video paths in the prompt text resolved there.
+
+## CI
+
+The box runs its repositories' CI on self-hosted runners (box repo `ci-runner/`: the minter,
+`ci-runner-mint`, admits up to `CI_FULL_RUNS` full and `CI_FAST_RUNS` light runs at a time, the
+oldest first; the rest wait queued on GitHub). Vltra shows it as one reading in the header, never a
+tab (the owner's pick, variant D3 of the prototype, 2026-12-08: most of the day is spent on Agents,
+so the glance lives where the eye is).
+
+- **The reading** (desktop: the header's right, left of the usage line, which beside it leaves
+  under 90rem instead of 84rem so a typical count line stays centred at 1440px): segments
+  in one hairline box, `CI`, then
+  `▶ 2` runs admitted (ink, bold) and `◷ 3` runs waiting, and a red `✕` while the latest finished box
+  run failed (cleared by the next one that passes; a cancelled run, superseded by a newer push,
+  says neither). Nothing running or waiting: `CI` alone, dimmed (the red mark kept). Its name says
+  it all: `CI: 2 running, 3 waiting, last run failed`. Ink, not the prototype's blue: Vltra keeps
+  two signal colours.
+- **The popover** (a non-modal dialog named `CI on box`: a press on the reading, a click, Enter,
+  Space or a tap, opens it with the focus inside, so its links are reachable and a screen reader
+  reads it; the mouse resting on the reading opens it too and may move into it; Escape, a press
+  outside or the focus leaving closes it; the host's panel works the same; at most 70% of the
+  window, scrolling; no link to a tab, each run links to GitHub): `CI on box`, `09:40 · slots 9/16 ·
+  full 2/2 · light 1/1` (slots running a job out of `CI_SLOTS`, the runs admitted out of each cap;
+  the minter's `full-runs`, one under its memory guard, read only while `CI_FULL_RUNS` is past one:
+  the minter stops writing it at one); `minter polled 3m ago` when its answers are over a minute
+  old; **Running · N**: each admitted run, oldest first (`o-o gate/pr-820 · #820 Schedules`, `o-o
+  #831 · …`, `o-o push main · …`; the time since its first job on the box started), its box jobs as
+  chips (queued dashed, running, passed, failed in red, skipped and cancelled muted; `unit (all)` →
+  `unit`, `e2e (chromium 1/1)` → `e2e chromium`); **Waiting · N**, oldest first (the admission's
+  order) with how long each has waited since it started; **Merge queue · o-o** (only with the merge
+  gate's status folder and something in it): the next three pull requests (the one gating, those
+  waiting for the gate by arrival, merged ones whose deploy is watched), each with its stage as a
+  pill (`gate 3m`, `waiting 6m`, `deploy 18m`: the time since the stage began, `stageAt`; `failed at gate` red, `stopped at gate` when its
+  `tm.sh` is gone or was interrupted, `merged` / `deployed` muted for an hour after), the number still going, then
+  `+2 more: #827, #825`; **Box**: CPU and memory pressure `some` over 10 s · 1 min · 5 min
+  (`/proc/pressure/*`, the host's reading), red past the load rule (heavy suites wait above CPU 25%
+  or memory 5% avg60), and swap in use; **Last failure · 09:11**: the run, its first failed box job,
+  the failing test (its reporter's first annotation, `file:line › title`, the step's name without
+  one) and the message's first line.
+- **Phone:** the reading is a column of Agents' meter box, beside the quotas and the CPU as on the
+  desktop (the top row has no room for it beside the filter): `CI` (a red `✕` after it while the
+  latest run failed), `2·11` admitted · waiting (`idle`, muted, when neither), ten cells of the slots
+  running a job. A tap opens the same body as a sheet (`CI on box`, the slots line beside it).
+- **Sources**, box-local first. The minter's own files: `/opt/ci-runner/config.env` (repositories,
+  slots, caps, labels) and its runtime directory (`$XDG_RUNTIME_DIR/ci-runner`: `admitted.json`,
+  `skipped.json`, `full-runs`, `api.log` for its last poll) and its ETag cache (`etag/<sha256 of the
+  API path, 32 hex>.body`): the run lists (`queued`, `pending`, `in_progress`), each run's jobs and
+  the runners, as GitHub last answered the minter, which asks every 10-15 s while a slot waits.
+  Never the spool (`/var/lib/ci-runner`: one-use runner configs) or a token. Vltra asks GitHub
+  (`gh api`, the owner's login, conditional with ETags: a 304 costs nothing) only for what the
+  minter never reads: each repository's latest 20 finished runs at most once a minute while a page
+  reads the CI, a failed box run's jobs and its failed job's annotations once per run, a pull request
+  run's number once per run, the jobs of a run the minter has not read yet (queued after its last
+  poll: every slot busy) at most once a minute; and, while the minter has not polled for a minute
+  (every slot busy, drained), the lists and the admitted runs' jobs it would have read. A first read
+  of a path the minter kept carries its ETag (free when unchanged). Nothing while the minter backs
+  off after a rate limit (its `backoff` file: the quota is shared); after GitHub refuses Vltra (403
+  or 429), Vltra's own backoff (until the reset, `retry-after`, else 1 minute doubling to 15); a
+  failed lookup is tried again a minute later, never every summary (a failure's job, once read,
+  is kept: the retry asks for its annotations only). One answer serves every page
+  for 10 s; pages read every 15 s while they show. Lists are read item by item (a run GitHub
+  changed under Vltra drops alone); links go only to `https://github.com/`. A run is the box's when a job's `runs-on` names
+  `box` (full) or `box-light` (light).
+- **The merge queue** comes from `tm.sh` (`~/dev/repos/.review/tm.sh`, the o-o orchestrator's merge
+  script): one JSON file per pull request in `~/.cache/tm/` (`TM_STATUS_DIR`, Vltra's
+  `VLTRA_TM_STATUS_DIR`), written beside it and renamed in at each step: `{ version: 1, repo, pr,
+  head, title, stage: waiting | gate | merged | deploy | smoke, outcome: running | passed | failed |
+  stopped, detail, startedAt, stageAt (the stage's start), updatedAt (unix s), pid, dry, gateRun,
+  prRun, deployRun }` (`src/lib/data/vltra/ci-gate.ts` decodes it; files from before `stageAt` use
+  `updatedAt`); the folder 0700, files 0600. A failure's detail is the gate's first `FAIL` line or
+  its refusal (`HEAD MOVED`, `TIP MOVED`, `MERGE CONFLICT`…); an interrupt, even while waiting for
+  the lock, is `stopped`; a running one whose pid no longer runs `tm.sh` is stopped too. No folder:
+  no section.
 
 ## Notifications
 

@@ -1,4 +1,5 @@
 import { assert, layer } from '@effect/vitest'
+import { busyCi, quietCi } from '#domain/testing/CiFixtures'
 import { busyHost, busyUsage, hostHistoryUntil, quietHost } from '#domain/testing/HostFixtures'
 import type { Launch, UsagePool, VltraRow } from '#domain/Vltra'
 import { Effect, Layer, Option, Queue, Ref } from 'effect'
@@ -346,6 +347,39 @@ layer(shellPlatform(), { buildPerTest: true })('Shell keys and page', it => {
     })
   )
 
+  it.effect('the header shows the box’s CI left of the usage line, read every 15 s', () =>
+    Effect.gen(function* () {
+      // Off the box the CI answers 503: no reading.
+      const { play, vltra } = yield* mounted
+      const ci = HtmlLocator.role('button', { name: /^CI:/ })
+
+      yield* play.expect(ci).toBeAbsent()
+
+      yield* Ref.set(vltra.ci, busyCi)
+      yield* Ref.set(vltra.usage, { pools: [claudePool] })
+      yield* TestClock.adjust('1 minute')
+      yield* play
+        .expect(ci)
+        .toHaveAttribute('aria-label', 'CI: 3 running, 3 waiting, last run failed')
+      yield* play.expect(HtmlLocator.role('banner')).toHaveText(/CI33.*Claude 45% 5d/)
+
+      const reads = yield* Ref.get(vltra.ciReads)
+
+      yield* Ref.set(vltra.ci, quietCi)
+      yield* TestClock.adjust('15 seconds')
+      assert.strictEqual(yield* Ref.get(vltra.ciReads), reads + 1)
+      yield* play.expect(ci).toHaveAttribute('aria-label', 'CI: idle')
+
+      // A failed read keeps the last.
+      yield* Ref.set(vltra.ci, undefined)
+      yield* TestClock.adjust('15 seconds')
+      yield* play.expect(ci).toHaveAttribute('aria-label', 'CI: idle')
+
+      yield* play.click(ci)
+      yield* play.expect(HtmlLocator.role('region', { name: 'Running · 0' })).toExist()
+    })
+  )
+
   it.effect('the host panel reads who uses the host only while open, afresh each open', () =>
     Effect.gen(function* () {
       const { play, vltra } = yield* mountShell(rows, withHost)
@@ -353,7 +387,7 @@ layer(shellPlatform(), { buildPerTest: true })('Shell keys and page', it => {
       yield* TestClock.adjust('30 seconds')
       assert.deepStrictEqual(yield* Ref.get(vltra.hostUsageReads), [])
 
-      yield* play.focus(hostTrigger)
+      yield* play.click(hostTrigger)
       yield* play.expect(HtmlLocator.role('list', { name: 'Who' })).toExist()
       assert.deepStrictEqual(yield* Ref.get(vltra.hostUsageReads), ['10m'])
 
@@ -361,19 +395,19 @@ layer(shellPlatform(), { buildPerTest: true })('Shell keys and page', it => {
       yield* TestClock.adjust('10 seconds')
       assert.deepStrictEqual(yield* Ref.get(vltra.hostUsageReads), ['10m', '10m'])
 
-      yield* play.blur(hostTrigger)
+      yield* play.click(hostTrigger)
       yield* play.expect(HtmlLocator.role('region', { name: 'Resources' })).toBeAbsent()
       yield* TestClock.adjust('1 minute')
       assert.deepStrictEqual(yield* Ref.get(vltra.hostUsageReads), ['10m', '10m'])
 
-      yield* play.focus(hostTrigger)
+      yield* play.click(hostTrigger)
       yield* play.expect(HtmlLocator.role('list', { name: 'Who' })).toExist()
       assert.deepStrictEqual(yield* Ref.get(vltra.hostUsageReads), ['10m', '10m', '10m'])
 
       // Dropped on close: a later open never shows the last answer, even when its read fails.
-      yield* play.blur(hostTrigger)
+      yield* play.click(hostTrigger)
       yield* Ref.set(vltra.hostUsage, undefined)
-      yield* play.focus(hostTrigger)
+      yield* play.click(hostTrigger)
       yield* play.expect(Locator.text('Unavailable', { exact: true })).toExist()
       yield* play.expect(HtmlLocator.role('list', { name: 'Who' })).toBeAbsent()
     })

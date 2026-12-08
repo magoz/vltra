@@ -1,4 +1,5 @@
 import { fromSnapshot } from '#domain/Board'
+import { quietCi } from '#domain/testing/CiFixtures'
 import type { LiveVltra } from '#domain/Board'
 import { defaultSettings } from '#domain/Vltra'
 import type { LauncherList, UsageSummary, VltraRow } from '#domain/Vltra'
@@ -71,7 +72,8 @@ export const loadedQueries = (shown: ReadonlyArray<VltraRow> = rows) => ({
   settings: defaultSettings,
   launcher: noLaunchers,
   usage: noUsage,
-  host: quietHost
+  host: quietHost,
+  ci: quietCi
 })
 
 export const noUsage: UsageSummary = { pools: [] }

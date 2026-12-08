@@ -56,8 +56,11 @@ const pressureWindow = (line: string | undefined): PressureWindow | undefined =>
   const value = (key: string) => Number(new RegExp(`\\b${key}=([\\d.]+)`).exec(line)?.[1])
   const avg10 = value('avg10')
   const avg60 = value('avg60')
+  const avg300 = value('avg300')
 
-  return Number.isFinite(avg10) && Number.isFinite(avg60) ? { avg10, avg60 } : undefined
+  return Number.isFinite(avg10) && Number.isFinite(avg60) && Number.isFinite(avg300)
+    ? { avg10, avg60, avg300 }
+    : undefined
 }
 
 /**

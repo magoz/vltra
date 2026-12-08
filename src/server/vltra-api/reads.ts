@@ -1,4 +1,6 @@
 import { Effect, Option, Schema, Stream } from 'effect'
+import { CiSummary } from '@/domain/Ci'
+import { Ci } from '@/lib/data/vltra/ci'
 import { loadHostSummary, loadHostUsage } from '@/lib/data/vltra/host'
 import { hostRangeParam } from '@/domain/HostHistory'
 import { loadLauncher, suggestBranch, SuggestBranchInput } from '@/lib/data/vltra/launcher'
@@ -155,6 +157,22 @@ export const hostUsageResponse = (request: Request) => {
     Effect.catchTag('SchemaError', internalError('api.vltra.host.usage'))
   )
 }
+
+/**
+ * `GET /api/vltra/ci`: the box's CI (the minter's runs, the latest failure, the machine, o-o's merge
+ * queue); `503` where no minter runs.
+ */
+export const ciResponse = Effect.flatMap(Ci, ci => ci.summary).pipe(
+  Effect.flatMap(
+    Option.match({
+      onNone: () => Effect.succeed(json({ error: 'unavailable' }, 503)),
+      onSome: summary =>
+        Effect.map(Schema.encodeEffect(CiSummary)(summary), body => json(body, 200))
+    })
+  ),
+  Effect.withSpan('api.vltra.ci'),
+  Effect.catchTag('SchemaError', internalError('api.vltra.ci'))
+)
 
 /** `GET /api/vltra/usage`: the subscription quotas, one pool per provider (the usage line). */
 export const usageResponse = loadUsage.pipe(

@@ -35,6 +35,7 @@ describe('Shell page', () => {
         .keepPending('launcher')
         .keepPending('usage')
         .keepPending('host')
+        .keepPending('ci')
     })
   )
 

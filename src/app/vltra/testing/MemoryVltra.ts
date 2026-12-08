@@ -1,3 +1,4 @@
+import type { CiSummary } from '#domain/Ci'
 import { defaultSettings } from '#domain/Vltra'
 import type {
   HostSummary,
@@ -41,6 +42,10 @@ export type MemoryVltra = {
   /** The host's load; `undefined` answers as off Linux (`503`). */
   readonly host: Ref.Ref<HostSummary | undefined>
   readonly hostUsage: Ref.Ref<HostUsage | undefined>
+  /** The box's CI; `undefined` answers as off the box (`503`). */
+  readonly ci: Ref.Ref<CiSummary | undefined>
+  /** How many times the CI was read. */
+  readonly ciReads: Ref.Ref<number>
   /** Each range the host's usage was read for, in order. */
   readonly hostUsageReads: Ref.Ref<ReadonlyArray<string>>
   /** The latest answers by session (none: the summary fails). */
@@ -64,6 +69,8 @@ export const makeMemoryVltra = (initial: VltraSnapshot) =>
     const usage = yield* Ref.make<UsageSummary | undefined>({ pools: [] })
     const host = yield* Ref.make<HostSummary | undefined>(undefined)
     const hostUsage = yield* Ref.make<HostUsage | undefined>(undefined)
+    const ci = yield* Ref.make<CiSummary | undefined>(undefined)
+    const ciReads = yield* Ref.make(0)
     const hostUsageReads = yield* Ref.make<ReadonlyArray<string>>([])
     const answers = yield* Ref.make<ReadonlyMap<string, string>>(new Map())
     const summaryReads = yield* Ref.make<ReadonlyArray<string>>([])
@@ -87,6 +94,10 @@ export const makeMemoryVltra = (initial: VltraSnapshot) =>
       notifications: Ref.get(notifications),
       usage: Effect.flatMap(Ref.get(usage), present),
       host: Effect.flatMap(Ref.get(host), present),
+      ci: Ref.update(ciReads, n => n + 1).pipe(
+        Effect.andThen(Ref.get(ci)),
+        Effect.flatMap(present)
+      ),
       hostUsage: range =>
         Ref.update(hostUsageReads, reads => [...reads, range]).pipe(
           Effect.andThen(Ref.get(hostUsage)),
@@ -132,6 +143,8 @@ export const makeMemoryVltra = (initial: VltraSnapshot) =>
       usage,
       host,
       hostUsage,
+      ci,
+      ciReads,
       hostUsageReads,
       answers,
       summaryReads
