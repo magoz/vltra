@@ -76,6 +76,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Projects tab (client)            | `src/app/projects/`, `src/domain/ProjectRpcs.ts`, `ProjectActions.ts` | Shell fragments; state in the shell's Model; `Projects.ts`   |
 | Phone launcher (client)          | `src/app/components/LauncherPhone.ts`                                 | Views `LauncherDialog` draws when `phone`; its state there   |
 | Settings (client)                | `src/app/settings/`, `src/app/push/`                                  | `SettingsRpcs`, `PushRpcs`; `BrowserPush`, lazy page         |
+| Stats tab (client)               | `src/app/stats/` (`StatsTab.ts`, `StatsPage.ts`, `ChartGeometry.ts`)  | Lazy page; SVG charts; reads `StatsReads`; shell's sample    |
 | Phone layout (client)            | `src/app/agents/AgentsPhone.ts`, `components/UsageMeters.ts`          | `phoneQuery`, `kit/Sheet.ts`, `kit/Swipe.ts`, `ChatBar`      |
 | Usage line, host load (client)   | `src/app/components/UsageLine.ts`, `HostLoad.ts`, `HostPanel.ts`      | The shell's queries `GetUsage`, `GetHost`, `GetHostUsage`    |
 | Node server, client files        | `src/server/server.ts`, `client-files.ts`, `opencode-paths.ts`        | API, OpenCode proxy, `dist/client` (`/_app/*` immutable)     |
@@ -163,7 +164,13 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   through the shell (`Toasted` → `RequestedToast`); while it records a shortcut the shell's key
   listeners stand down (`recordingKey`). Its Commands live in `settings/Settings.ts`, which the
   shell provides; push is `BrowserPush` (`makeBrowserPush`: Turn on asks for permission
-  synchronously as its Command starts, inside the click).
+  synchronously as its Command starts, inside the click). Stats (`stats/StatsTab.ts` in the
+  shell, `StatsPage.ts` lazy in its own chunk, the shell's fallback its skeleton) reads the Stats
+  routes over HTTP (`StatsReads`, which the shell provides; `StatsQueries.ts`), draws the live
+  vltra the shell sampled (`statsSample`, taken on entering, on a range or filter change and on
+  each read's answer, so live events redraw no chart) and its charts in SVG at the measured width
+  with Recharts' geometry (`ChartGeometry.ts`, pure and tested); the project filter is the
+  shell's, in its `filter` slot.
 - Code style: no semicolons, single quotes, no trailing commas, 100 columns (oxfmt).
   `DESIGN.md` is excluded from formatting.
 
@@ -521,7 +528,8 @@ is:merged merged:A..B`, 100 a page, halves past the search's 1000 cap), is the u
   Pure projections in `StatsView.ts`; session-based charts (started, outcomes, lengths,
   subagents, scatter) read the live vltra, rows carrying `tokens` (fresh tokens, no cache reads).
   The skeleton (`stats-skeleton.tsx`, also the lazy chunk's `loading`) draws the same tiles and
-  cards (`skeletonCards`, held to the page's order by a test) at their sizes, the heatmaps empty.
+  cards (`skeletonCards` in `src/domain/StatsCards.ts`, held to the page's order by a test) at
+  their sizes, the heatmaps empty.
   Stacks keep three series and "rest" (more grey shades are hard to tell apart); heatmaps use
   five even ink steps (`inkLevel`) and hover tips (`HeatTips`: cells' `data-tip`). No cost: OpenCode prices subscription models at $0.
 - **Launcher** (DESIGN.md "Launcher and worktrees"; `launcher-dialog.tsx`, state in the shell,

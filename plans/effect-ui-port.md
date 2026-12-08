@@ -181,7 +181,7 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
     sheet, the snooze sheet, the usage sheet, the CPU sheet (real samples), `reconnecting…`, and
     the home at 412×915; all 0–47 pixels apart but the CPU sheet's live figures. Not shot: Next up
     (a blocked session always needs you there; the Play covers it).
-  - Left: Stats (its keys `[` / `]`, `e` beside its split: `SessionSplit` is there to reuse). The
+  - Left: nothing of the tabs (Stats came in 3d). The
     launcher came in 3a / 3b, Settings in 3b, Projects in 3c. Left from 3c: the shell chunk grew by
     Projects (+93 kB); splitting the tab (or its confirmations) into a lazy chunk is open.
 
@@ -266,6 +266,45 @@ show`, `matchedCharacters` marks, the dock (`placeTarget`, `+ New session`, `New
     are real): the list with the quiet fold, every stage, Clean up, only-local, Retire all,
     Retire one, the menu, Delete, a docked chat, at 1440×900 and 390×844 (the page full height),
     light and dark; 0–1 pixel rows apart, the live ages and CPU aside.
+  - **3d, Stats (done)**: `src/domain/StatsFormat.ts` (was `app/stats-format.ts`, plus `twoDigits`,
+    `dayText`, `monthText`), `StatsCards.ts` (`skeletonCards`, the page's order both apps' tests
+    hold), `StatsPeriod.ts` gained `statsQuery`, `steppedPreset`, `StatsPeriodSchema`; the Next app
+    imports them. `src/app/stats/`: `StatsTab.ts` (shell fragment: the lazy page, the shell's project
+    filter in its `filter` slot (`ProjectFilter`'s new `labelled` look, `Project` and a chip), the
+    docked chat, the snooze picker), `StatsPage.ts` (lazy, its own chunk; range picker and Custom
+    days, status line, tiles, every card; a card past the first row draws once `NearViewport`
+    answers, its skeleton body until then), `StatsCharts.ts` (`Bars`: bars over time, stacked, with
+    legend and tooltip, the hours and the distributions too; `Scatter`; `ShareTable`),
+    `StatsHeatmaps.ts` (weekday × hour, the year calendar; tips inside the hovered cell, kept 130px
+    inside by a CSS `clamp`), `StatsTiles.ts` (`Tile`, `Sparkline`), `StatsFrames.ts` and
+    `StatsSkeleton.ts` (what the shell's fallback draws: no chart code), `ChartGeometry.ts` (pure:
+    Recharts' plot box, nice ticks, bands, `preserveEnd` labels by the sans-serif's widths, d3 log
+    ticks, tooltip placement, sparklines, heatmap tips), `StatsMounts.ts` (`ChartPointer`: width and
+    pointer; `NearViewport`: `IntersectionObserver`, 600px ahead). Reads stay HTTP `GET`s of the
+    Stats routes (`services/StatsReads.ts`, the shell provides it; `StatsQueries.ts`: refetched
+    every 5 minutes and when the page shows, the last answer kept; loading is "no answer for this
+    query yet", so a background refetch dims nothing). The live vltra is sampled by the shell
+    (`statsSample`, `OpaqueLiveVltra` in its Model): taken on entering Stats, on a range or filter
+    change and on each read's answer (`Answered`), so a live event redraws no chart. Keys: `[` /
+    `]` (`shorterRange` / `longerRange`), `/` the filter, `e` / `i` / `u` / `d` / `G` beside the
+    split. The browser's time zone is an app prop (`appProps`). Tests: `Stats.play.test.ts` (17,
+    the Next app's `stats-page.test.tsx`: numbers, weeks, the sample, lazy cards, range and keys,
+    filter, failures, hours, merged PRs, GitHub failing, the calendar's merges, heatmap, calendar,
+    sparkline and bar tips, the skeleton's cards, `e` beside the open session),
+    `ChartGeometry.test.ts` (20). Bundle: the shell 261 → 263 kB, a shared 5 kB skeleton chunk, the
+    page 45 kB (15 kB gzipped). Parity (`/tmp/vltra-parity/3d/`; a throwaway OpenCode with prompts
+    that fail fast, three sessions marked done, a stand-in `gh` answering a year of merged PRs; for
+    tokens, models, tools, hours and prompts by project the four Stats reads routed to the same
+    fixture answers in both apps, `fx-*.json`): 1440×900 at three scroll positions, 1100×900 (two
+    columns), 800×900 and 390×844 (one column, the phone), light and dark, the tips on a bar, the
+    weekday × hour heatmap, the calendar and a sparkline, the skeleton (report held by an init
+    script), Custom, filtered, the filter open, the calendar's merges, a docked chat, real data at
+    24h, 90d and All: 0–600 pixels apart (live CPU figures, anti-aliasing of bar edges, the skeleton's
+    pulse phase). Differences left: the old Done chart sometimes stacks in Recharts' first-seen
+    series order (its Bars keep their registration when the series change), the new one always in
+    the legend's order; the scatter's x ticks with few sessions (Recharts drew its grid at the
+    dots' values, the new one at d3's log ticks); the filter popup's highlighted row (as Agents').
+
 - [ ] **4. Side by side.** A second unit (`vltra-next`, port 3941, its own Caddy name) runs the new
       app against the live OpenCode. Handled markers live in OpenCode, so both agree. Its own push,
       settings and host-history files; its notifier off (one sender of pushes). Exit: a week of daily
@@ -302,6 +341,9 @@ show`, `matchedCharacters` marks, the dock (`placeTarget`, `+ New session`, `New
 | 2026-12-08 | Android's back in the phone launcher is the kit `Dialog`'s `close-watcher` close request      |
 | 2026-12-08 | Projects is shell fragments (as Agents): its keys step its list, so its state is the shell's  |
 | 2026-12-08 | Projects' search, fold and chips outlive a tab switch (the Next app's reset on unmount)       |
+| 2026-12-08 | Stats' reads stay HTTP `GET`s (the routes exist, pass the signal on, share queries in flight) |
+| 2026-12-08 | Stats is a lazy page in the shell's tab; the shell samples the live vltra it draws            |
+| 2026-12-08 | Stats' charts: SVG at the measured width with Recharts' geometry (ticks, bands, labels, tips) |
 
 ## After the port
 
