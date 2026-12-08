@@ -405,6 +405,7 @@ const ThisDevice = (h: H, model: SettingsPageModel, ready: boolean) => {
     h.div.class('flex flex-wrap gap-2').children(
       off &&
         h.button
+          .key('turn-on')
           .attr('type', 'button')
           .disabled(!ready)
           .class(buttonClass({}))
@@ -412,6 +413,7 @@ const ThisDevice = (h: H, model: SettingsPageModel, ready: boolean) => {
           .children('Turn on'),
       on &&
         h.button
+          .key('test')
           .attr('type', 'button')
           .disabled(!ready)
           .class(buttonClass({ variant: 'outline' }))
@@ -419,6 +421,7 @@ const ThisDevice = (h: H, model: SettingsPageModel, ready: boolean) => {
           .children('Send a test'),
       on &&
         h.button
+          .key('turn-off')
           .attr('type', 'button')
           .disabled(!ready)
           .class(buttonClass({ variant: 'outline' }))
@@ -556,14 +559,17 @@ const ShortcutRow = (h: H, keymap: Keymap, action: ShortcutAction, recording: bo
     .attr('data-action', action)
     .class('flex items-center gap-3 border-b px-3 py-1.5 last:border-b-0')
     .children(
-      h.span.class('min-w-0 flex-1 truncate').children(shortcutLabels[action]),
+      h.span.key('name').class('min-w-0 flex-1 truncate').children(shortcutLabels[action]),
+      // Keyed: Reset appearing before the key must not take the key's element (and its focus).
       changed &&
         h.button
+          .key('reset')
           .attrs({ type: 'button', 'aria-label': `Reset ${shortcutLabels[action]}` })
           .class(buttonClass({ variant: 'ghost', size: 'sm' }))
           .on('click', SettingsPageMessage.ClickedReset({ action }))
           .children('Reset'),
       h.button
+        .key('key')
         .attrs({
           type: 'button',
           'aria-label': `${shortcutLabels[action]}: ${label}. Change`,
