@@ -72,6 +72,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Live vltra (client)              | `src/app/queries/FollowVltra.ts`, `src/domain/LiveFeed.ts`          | Stream query over `/api/vltra/events`; reconnect, backoff    |
 | Browser RPCs (`/api/rpc`)        | `src/domain/SessionRpcs.ts`, `src/server/rpc/`, `src/app/rpc/`      | Same origin + JSON; handlers `*-rpc-handlers.server.ts`      |
 | Agents tab (client)              | `src/app/shell/Shell.ts`, `src/app/agents/`, `src/app/sessions/`    | Overrides, toasts, keys; chat frame `sessions/ChatFrame.ts`  |
+| Phone layout (client)            | `src/app/agents/AgentsPhone.ts`, `components/UsageMeters.ts`        | `phoneQuery`, `kit/Sheet.ts`, `kit/Swipe.ts`, `ChatBar`      |
 | Usage line, host load (client)   | `src/app/components/UsageLine.ts`, `HostLoad.ts`, `HostPanel.ts`    | The shell's queries `GetUsage`, `GetHost`, `GetHostUsage`    |
 | Node server, client files        | `src/server/server.ts`, `client-files.ts`, `opencode-paths.ts`      | API, OpenCode proxy, `dist/client` (`/_app/*` immutable)     |
 | Test doubles                     | `src/lib/**/testing/`                                               | Fake OpenCode / Repos layers, throwaway `opencode serve`     |
@@ -141,7 +142,13 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   load are the shell's queries (`GetUsage` every minute, `GetHost` every 10 s, `GetHostUsage` only
   while the host panel is open, its args carrying the open count so a close drops the answer); the
   graph's range is `vltra.host.range` (`shell/HostRangeStore.ts`, read in `appProps`). Kit
-  tooltips draw their popup's content only while open (as Base UI unmounted it).
+  tooltips draw their popup's content only while open (as Base UI unmounted it). The phone
+  (below `lg`, `src/app/page/PhoneLayout.ts`) is one tree: `appProps` measures `phoneQuery`
+  before the first paint, the shell follows it (`phone` in its Model) and draws `AgentsPhone`,
+  `BottomTabs`, the connection line, `SessionPanel`'s `ChatBar` and the sheets (`kit/Sheet.ts`
+  over ui-kit's `Drawer`, Android's back through its `CloseWatcher`). Swipes are one
+  `TrackSwipes` mount on the shell's root over rows marked with `swipeRowAttrs`; a Scene of the
+  shell acknowledges it (`expectMount(TrackSwipes({}))`).
 - Code style: no semicolons, single quotes, no trailing commas, 100 columns (oxfmt).
   `DESIGN.md` is excluded from formatting.
 

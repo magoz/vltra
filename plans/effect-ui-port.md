@@ -150,9 +150,33 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
     Codex and a logged-out Claude pool on hover; the panel on 10M · 30M · 1H · 24H with real
     samples; light and dark. Apart: the live figures of the two servers' own samplers, and the
     popup's fade-out (it goes at once).
-  - Left: the launcher (its own slice: `c`, `⌘K`, `+ New session` emit `RequestedLauncher`), the
-    other tabs (their keys: Projects' `j` / `k`, Stats' `[` / `]`, `e` beside their split), the
-    phone (its usage meters and host sheet).
+  - **2e, the phone (below `lg`)**: one tree per layout, `phone` in the shell's Model:
+    `page/PhoneLayout.ts`'s `phoneQuery` measured in `appProps` before the first paint (no server
+    render to guess from, so no desktop flash), then `HtmlSubscription.onMediaQuery`. No header:
+    `HeaderConnection` with `line` (the reconnecting line) and `BottomTabs` (count, gear, `+`).
+    `agents/AgentsPhone.ts` (the wordmark and the compact filter, `StateBlock`, the meters,
+    Provisioning, needs-you cards with their answers, Working, Next up, the tiles over the dock's
+    `SectionRows`); answers by the shell's `queryMany` `GetRunSummary` (never stale, an hour
+    unwatched; `excerptText` moved to `VltraFormat.ts`). `components/UsageMeters.ts` (meters,
+    `UsageSheet`, the `HostSheet` component over `HostPanel`, every group; the host sheet opens
+    the header panel's query), `MeterCells.ts`. `SessionPanel`'s `ChatBar` and ⋯ sheet (Copy link:
+    `Page.copyLink`, a toast), the full-screen session, `SnoozeDialog`'s `phone` sheet. Kit:
+    `kit/Sheet.ts` over ui-kit's `Drawer` (Escape, scrim, swipe down and Android's back through the
+    kit's `CloseWatcher`; the Next app's `use-close-on-back.ts` has no counterpart to write),
+    `kit/Swipe.ts`: one `TrackSwipes` mount on the shell's root follows a finger on any
+    `data-swipe-row` (left Done, right the snooze picker, 80px; the desktop row's touch swipe too),
+    so rows carry attributes, not mounts. Tests: `Shell.phone.play.test.ts` (15: the layout and its
+    switch, answers read once per run, blocked cards, Done, the snooze sheet, swipes, the chat bar
+    and its menu, Reopen, working, next up and tiles, the meters and both sheets, the swap figure),
+    `Swipe.test.ts`, the connection line. Bundle: the shell 204 → 229 kB (75 kB gzipped). Parity
+    at 390×844 (`/tmp/vltra-parity/2e/`, light and dark; the answers and the quiet host routed in
+    the browser): the home, the tiles open, a card swiped either way, the chat with its bar, its ⋯
+    sheet, the snooze sheet, the usage sheet, the CPU sheet (real samples), `reconnecting…`, and
+    the home at 412×915; all 0–47 pixels apart but the CPU sheet's live figures. Not shot: Next up
+    (a blocked session always needs you there; the Play covers it).
+  - Left: the launcher (its own slice: `c`, `⌘K`, `+ New session` emit `RequestedLauncher`; the
+    phone's `+` too), the other tabs (their keys: Projects' `j` / `k`, Stats' `[` / `]`, `e` beside
+    their split; Projects' phone list).
 
 - [ ] **3. Pages.** One PR each, parity screenshots against the running Next app (desktop and phone,
       light and dark): Agents (desktop, phone, snooze, handled/undo) → Launcher (palette, phone) →
@@ -189,6 +213,8 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
 | 2026-12-07 | `Sessions` is provided by the shell, so its children (the panel) and tests share one          |
 | 2026-12-07 | Tooltips draw their popup's content only while open (Base UI's unmount); no fade-out          |
 | 2026-12-07 | The header's usage and host reads are the shell's queries; who uses the host only while open  |
+| 2026-12-08 | Phone layout measured before the first paint (no server guess); one tree per layout           |
+| 2026-12-08 | Swipes: one delegated `TrackSwipes` mount on the shell's root, rows marked by attributes      |
 
 ## After the port
 
