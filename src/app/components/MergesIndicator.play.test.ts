@@ -237,9 +237,9 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
       // Read by a screen reader all along; shown on the row's hover or focus.
       const note = Locator.text('queued (normal) again after failed at gate: GitHub 404 · 7m ago')
 
-      yield* failing.expect(note).toHaveAttribute('class', /(^| )h-0( |$)/)
-      yield* failing.expect(note).toHaveAttribute('class', /\bgroup-hover:h-auto\b/)
-      yield* failing.expect(note).toHaveAttribute('class', /\bgroup-focus-within:h-auto\b/)
+      yield* failing
+        .expect(note)
+        .toHaveAttribute('class', 'sr-only group-focus-within:not-sr-only group-hover:not-sr-only')
     })
   )
 

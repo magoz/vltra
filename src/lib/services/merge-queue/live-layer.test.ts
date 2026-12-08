@@ -159,6 +159,41 @@ describe('MergeQueueLive', () => {
     })
   )
 
+  it.effect('reads a malformed workflow, stages or history as absent, its item kept', () =>
+    Effect.gen(function* () {
+      const [gateRun, ...items] = contract.items
+
+      answer(
+        200,
+        JSON.stringify({
+          ...withEntries([{ ...liveEntries?.entries[0], history: 'queued' }]),
+          queue: {
+            ...contract,
+            items: [
+              { ...gateRun, workflow: 7, stages: [{ name: 'static' }], history: [{ at: 'now' }] },
+              ...items
+            ]
+          }
+        })
+      )
+
+      const status = yield* (yield* makeMergeQueue(base)).status
+      const [run] = status.queue?.items ?? []
+
+      expect(status.unreadable).toBe(0)
+      const entry = status.queues[0]?.entries[0]
+
+      expect(entry).toMatchObject({ pr: 813, source: 'merge-queue' })
+      expect(entry?.source === 'merge-queue' ? entry.history : 'not read').toBeUndefined()
+      expect(run).toMatchObject({ kind: 'run', id: 48161925457 })
+      expect(run?.kind === 'run' && [run.workflow, run.stages, run.history]).toEqual([
+        undefined,
+        undefined,
+        undefined
+      ])
+    })
+  )
+
   it.effect('leaves out and counts what it cannot read: one odd item never blanks the rest', () =>
     Effect.gen(function* () {
       answer(

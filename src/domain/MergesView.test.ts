@@ -14,6 +14,7 @@ import {
   mergesReading,
   historyNote,
   isStageJob,
+  runEnded,
   mergesSections,
   minterNote,
   unreadableNote,
@@ -216,18 +217,17 @@ describe('stage squares', () => {
     ])
   })
 
-  it('once every job is finished, a stage no job is did not run: counted, not drawn', () => {
-    const result = stageLegend({
-      jobs: [
-        { name: 'quarantine-plan', state: 'success' },
-        { name: 'static', state: 'success' },
-        { name: 'unit (1/1)', state: 'success' },
-        { name: 'e2e (1/1)', state: 'skipped' },
-        { name: 'test', state: 'success' },
-        { name: 'reusable / lint', state: 'success' }
-      ],
-      stages: verify
-    })
+  it('once its item says the run ended, a stage no job is did not run: counted, not drawn', () => {
+    const finished: MergesRun['jobs'] = [
+      { name: 'quarantine-plan', state: 'success' },
+      { name: 'static', state: 'success' },
+      { name: 'unit (1/1)', state: 'success' },
+      { name: 'e2e (1/1)', state: 'skipped' },
+      { name: 'test', state: 'success' },
+      { name: 'reusable / lint', state: 'success' }
+    ]
+
+    const result = stageLegend({ jobs: finished, stages: verify }, true)
 
     expect(result.stages.map(stage => stage.name)).toEqual([
       'quarantine-plan',
@@ -237,6 +237,34 @@ describe('stage squares', () => {
       'reusable'
     ])
     expect(result).toMatchObject({ skipped: 1, notRun: 1 })
+
+    // Every box job finished, the run not said to have ended (a hosted job may still run): an
+    // outline, not run.
+    const going = stageLegend({ jobs: finished, stages: verify })
+
+    expect(going.notRun).toBe(0)
+    expect(going.stages.at(-1)).toMatchObject({ name: 'deploy-production', status: 'waiting' })
+  })
+
+  it("a merge's run has ended past its gate run, no other item's", () => {
+    expect(runEnded({ kind: 'merge', state: 'checking' })).toBe(true)
+    expect(runEnded({ kind: 'merge', state: 'deploying' })).toBe(true)
+    expect(runEnded({ kind: 'merge', state: 'testing' })).toBe(false)
+    expect(runEnded({ kind: 'main', state: 'smoke-testing' })).toBe(false)
+    expect(runEnded({ kind: 'pr', state: 'testing' })).toBe(false)
+  })
+
+  it('a stage named by an expression alone takes only what the named stages leave', () => {
+    expect(
+      stageLegend({
+        jobs: [
+          { name: 'lint', state: 'running' },
+          { name: 'static', state: 'success' },
+          { name: 'unit (1/2)', state: 'running' }
+        ],
+        stages: ['…', 'static', 'unit (…)']
+      }).stages.map(stage => `${stage.name} ${stage.status}`)
+    ).toEqual(['… running', 'static done', 'unit running'])
   })
 
   it('matches a stage by name, a matrix by its `…`, a called workflow by its prefix', () => {

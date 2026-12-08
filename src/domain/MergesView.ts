@@ -237,40 +237,72 @@ export const isStageJob = (stage: string, job: string) =>
   new RegExp(`^${escapeRegExp(stage).replaceAll('…', '.*')}$`).test(job) ||
   job.startsWith(`${stage} / `)
 
-/** Its jobs are all finished, none queued or running: a stage none of them is did not run. */
-const isFinished = (jobs: ReadonlyArray<MergesJob>) =>
-  jobs.length > 0 && jobs.every(job => job.state !== 'queued' && job.state !== 'running')
+/**
+ * A stage whose whole name is an expression (`…`, `… (…)`): it would match any job, so it takes
+ * only what the named stages leave.
+ */
+const isOnlyExpression = (stage: string) => stage.replace(/[…\s()/,-]/g, '') === ''
+
+/** The states past a merge's gate run: its run has ended (merge-queue sends no run status yet). */
+const endedStates: ReadonlySet<MergesState> = new Set([
+  'checking',
+  'landing',
+  'deploying',
+  'smoke-testing',
+  'deployed',
+  'merged',
+  'failed'
+])
+
+/** Whether an item's state says its run has ended: a merge past its gate run. */
+export const runEnded = (item: Pick<MergesItem, 'kind' | 'state'>) =>
+  item.kind === 'merge' && endedStates.has(item.state)
 
 /**
  * A run's stage squares. With its workflow's stages (once read): each stage in the file's order,
  * its jobs by status (`e2e ×2`), a stage no job is yet not started (an outline: a waiting run's
- * stages before GitHub lists its jobs), or, once every job is finished, not run (an `if:` kept it
- * out, or it ran off the box; only counted, `+1 not run`); jobs of no stage after. Without them,
- * its jobs in GitHub's order. The skipped only counted (`+3 skipped`).
+ * stages before GitHub lists its jobs), or, once its item says the run has `ended`, not run (an
+ * `if:` kept it out; only counted, `+1 not run`); jobs of no stage after. A stage named by an
+ * expression alone takes only the jobs the named stages leave. Without stages, its jobs in GitHub's
+ * order. The skipped only counted (`+3 skipped`).
  */
-export const stageLegend = (run: Pick<MergesRun, 'jobs' | 'stages'>) => {
+export const stageLegend = (run: Pick<MergesRun, 'jobs' | 'stages'>, ended = false) => {
   const { jobs, stages } = run
 
   if (stages === undefined || stages.length === 0) {
     return { ...groupJobs(jobs, job => stageName(job.name)), notRun: 0 }
   }
 
-  const finished = isFinished(jobs)
+  // The named stages claim their jobs first, the expression-only ones after; shown in file order.
   const claimed = new Set<MergesJob>()
-  let skipped = 0
-  let notRun = 0
 
-  const declared = stages.flatMap((stage, index): ReadonlyArray<Stage> => {
+  const order = stages
+    .map((stage, index) => ({ stage, index }))
+    .toSorted(
+      (left, right) => Number(isOnlyExpression(left.stage)) - Number(isOnlyExpression(right.stage))
+    )
+
+  const matchedBy = new Map<number, ReadonlyArray<MergesJob>>()
+
+  for (const { stage, index } of order) {
     const matched = jobs.filter(job => !claimed.has(job) && isStageJob(stage, job.name))
 
     for (const job of matched) claimed.add(job)
 
+    matchedBy.set(index, matched)
+  }
+
+  let skipped = 0
+  let notRun = 0
+
+  const declared = stages.flatMap((stage, index): ReadonlyArray<Stage> => {
+    const matched = matchedBy.get(index) ?? []
     const name = stageName(stage)
 
     if (matched.length === 0) {
-      if (finished) notRun += 1
+      if (ended) notRun += 1
 
-      return finished ? [] : [{ key: `${index}:${name}:waiting`, name, status: 'waiting' }]
+      return ended ? [] : [{ key: `${index}:${name}:waiting`, name, status: 'waiting' }]
     }
 
     const grouped = groupJobs(matched, () => name)

@@ -1,4 +1,4 @@
-import { Array as Arr, Schema } from 'effect'
+import { Array as Arr, Option, Schema, SchemaGetter } from 'effect'
 
 // The part of `merge-queue`'s `GET /api/status` Vltra reads (magoz/merge-queue `src/api/status.ts`,
 // `src/api/box.ts` and `src/api/queue.ts` at 5b561b0), copied: a field Vltra does not read is left
@@ -68,8 +68,25 @@ export const EntryEvent = Schema.Struct({ at: Schema.Number, what: Schema.String
 
 export type EntryEvent = typeof EntryEvent.Type
 
+/**
+ * An optional extra (a run's workflow and stages, an entry's history: what Vltra only shows), read
+ * leniently: a value `schema` cannot read is taken as absent, its item kept.
+ */
+const lenient = <A>(schema: Schema.Codec<A, A>) => {
+  const read = Schema.decodeUnknownOption(schema)
+
+  return Schema.optionalKey(
+    Schema.Unknown.pipe(
+      Schema.decodeTo(Schema.UndefinedOr(schema), {
+        decode: SchemaGetter.transform(value => Option.getOrUndefined(read(value))),
+        encode: SchemaGetter.transform(value => value)
+      })
+    )
+  )
+}
+
 /** An entry's history, oldest first, capped (its first event, then the latest); absent before it. */
-const History = Schema.optionalKey(Schema.Array(EntryEvent))
+const History = lenient(Schema.Array(EntryEvent))
 
 /** The fields `merge-queue`'s entries and tm.sh's share. */
 const viewFields = {
@@ -206,9 +223,9 @@ export const QueueRun = Schema.Struct({
   /** Its jobs on the box, once read (none while it waits). */
   jobs: Schema.Array(BoxJob),
   /** Its workflow's name (`verify`, `dev-smoke`); absent until read. */
-  workflow: Schema.optionalKey(Schema.String),
+  workflow: lenient(Schema.String),
   /** Every job its workflow file declares, in the file's order; absent until read. */
-  stages: Schema.optionalKey(Schema.Array(WorkflowStage)),
+  stages: lenient(Schema.Array(WorkflowStage)),
   /** The `merge-queue` entry whose gate run it is. */
   entry: Schema.optionalKey(Schema.String),
   /** That entry's history. */

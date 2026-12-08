@@ -12,6 +12,7 @@ import {
   mergesSections,
   minterNote,
   historyNote,
+  runEnded,
   stageWords,
   unreadableNote,
   waitingForSlot
@@ -80,7 +81,7 @@ const stageText: Readonly<Record<StageStatus, string | undefined>> = {
 const Stages = <M>(h: Html.H<M>, item: MergesItem, className: string) => {
   if (item.run === undefined) return null
 
-  const { stages, skipped, notRun } = stageLegend(item.run)
+  const { stages, skipped, notRun } = stageLegend(item.run, runEnded(item))
 
   if (stages.length === 0 && skipped === 0 && notRun === 0) return null
 
@@ -122,18 +123,18 @@ const Stages = <M>(h: Html.H<M>, item: MergesItem, className: string) => {
 const HistoryLine = <M>(h: Html.H<M>, item: MergesItem, now: number, className: string) => {
   const note = historyNote(item, now)
 
+  // `sr-only` until shown (a screen reader reads it all along; one that prunes zero-size boxes
+  // still finds it); the padding on a wrapper, as `not-sr-only` resets its element's.
   return note === undefined
     ? null
-    : h.p
-        .attr('title', note)
-        .class(
-          cn(
-            // No height until shown, still read by a screen reader (`not-sr-only` drops padding).
-            'text-muted-foreground h-0 truncate text-[11px] group-focus-within:h-auto group-hover:h-auto',
-            className
-          )
+    : h.div
+        .class(cn('text-muted-foreground text-[11px]', className))
+        .children(
+          h.p
+            .attr('title', note)
+            .class('sr-only group-focus-within:not-sr-only group-hover:not-sr-only')
+            .children(note)
         )
-        .children(note)
 }
 
 /**

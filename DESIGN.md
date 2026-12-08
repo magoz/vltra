@@ -612,10 +612,11 @@ once it was live: `Merges 3·2`).
   words for a screen reader). The stages are its workflow file's jobs, in the file's order, once
   `merge-queue` has read the file (`stages`): each stage its jobs by status (a matrix's `unit (…)`
   its `unit (1/3)`…, a called workflow's `<stage> / <job>`), a stage no job is yet an outline (a run
-  waiting for a slot shows them all, before GitHub lists a job), and once every job is finished a
-  stage no job is did not run (an `if:` kept it out, or it ran off the box: folded into `+1 not
-  run`); jobs of no stage after. Without them, its jobs in GitHub's order. One name and status as
-  one, `e2e ×2`; a matrix's `(…)` dropped; the skipped folded into `+3 skipped`. A failed or
+  waiting for a slot shows them all, before GitHub lists a job), and once its item says the run has
+  ended (a merge past its gate run) a stage no job is did not run (an `if:` kept it out: folded into
+  `+N not run`); jobs of no stage after; a stage named by an expression alone (`…`) takes only the
+  jobs the named ones leave. Without them, its jobs in GitHub's order. One name and status as one,
+  `e2e ×2`; a matrix's `(…)` dropped; the skipped folded into `+3 skipped`. A failed or
   requeued merge's history (`history`, from `merge-queue`) gives a quiet line a hover or the focus
   on its row shows (a screen reader reads it all along): the last event once it failed, else how it
   was queued again (`queued (normal) again after failed at gate: run gone (404) · 12m ago`). Below,
@@ -629,9 +630,10 @@ once it was live: `Merges 3·2`).
   cells of the slots running a job. A tap opens the popover's body as a sheet (`Merges`, the facts
   beside it).
 - **From `merge-queue` since its #20:** a run's `workflow` (a push to `main` by a workflow named
-  `…smoke…` is `smoke-testing`), its `stages`, an entry's `history`. Each is optional: an older entry
-  or a run not read yet goes without. Not served: a run's own status, so a finished run is told by
-  its box jobs only (a stage running off the box once they finished reads `not run`).
+  with the word `smoke` is `smoke-testing`), its `stages`, an entry's `history`. Each is optional:
+  an older entry or a run not read yet goes without, and a malformed one is read as absent (its
+  item kept). Not served yet: a run's own status, so only a merge past its gate run counts its run
+  as ended.
 - **The contract:** `merge-queue`'s tests decode `/api/status` with a copy of `wire.ts`; a change to
   it is told to its owner, to copy it again.
 

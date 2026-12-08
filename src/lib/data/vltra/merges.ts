@@ -48,7 +48,8 @@ const toRun = (run: QueueRun): MergesRun => ({
 })
 
 /** A workflow that smoke-tests a deploy (o-o's `dev-smoke`): its `main` run is smoke-testing. */
-const isSmoke = (workflow: string | undefined) => workflow !== undefined && /smoke/i.test(workflow)
+const isSmoke = (workflow: string | undefined) =>
+  workflow !== undefined && /\bsmoke\b/i.test(workflow)
 
 /** A refusal in a few words: `merge conflict`, `head moved`. */
 const refusalWords = new Map([

@@ -433,14 +433,17 @@ describe('fromQueue', () => {
           [
             run(1, { event: 'push', branch: 'main', workflow: 'dev-smoke' }),
             run(2, { event: 'push', branch: 'main', workflow: 'verify' }),
-            run(3, { event: 'push', branch: 'main', workflow: 'dev-smoke', state: 'waiting' })
+            run(3, { event: 'push', branch: 'main', workflow: 'dev-smoke', state: 'waiting' }),
+            // The word, not a name holding it.
+            run(4, { event: 'push', branch: 'main', workflow: 'smokey-check' })
           ]
         )
       )
     ).toEqual([
       ['magoz/o-o@1', 'smoke-testing'],
       ['magoz/o-o@2', 'testing'],
-      ['magoz/o-o@3', 'waiting-slot']
+      ['magoz/o-o@3', 'waiting-slot'],
+      ['magoz/o-o@4', 'testing']
     ])
   })
 
