@@ -16,7 +16,7 @@
   "scripts": {
     "dev": "portless run next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "node dist/server/main.js",
     "lint": "oxlint --max-warnings 0 .",
     "lint:fix": "oxlint --fix .",
     "format:check": "oxfmt --check .",
@@ -28,7 +28,7 @@
     "test:integration": "vitest run --project integration",
     "test:lint": "vitest run --project unit tools/oxlint/anti-slop.test.js eslint-local-rules/rules.test.js",
     "verify": "pnpm format:check && pnpm typecheck && pnpm lint && pnpm test --run && pnpm build",
-    "ship": "pnpm build && systemctl --user restart vltra",
+    "ship": "pnpm build:app && systemctl --user restart vltra",
     "vltra:import-handled": "tsx scripts/import-handled.ts",
     "server:dev": "NODE_ENV=development VLTRA_PORT=3950 tsx watch src/server/main.ts",
     "client:dev": "vite",

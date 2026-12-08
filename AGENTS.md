@@ -853,7 +853,7 @@ pnpm server:build      # the Node server → dist/server/main.js (vite.server.co
 pnpm build:app         # client:build + server:build: the new app's production build
 pnpm start:app         # node dist/server/main.js (VLTRA_HOST, VLTRA_PORT; deploy/README.md)
 pnpm verify            # format + typecheck + lint + test + build
-pnpm ship              # build + systemctl --user restart vltra (a service run from this checkout)
+pnpm ship              # build:app + systemctl --user restart vltra (a service run from this checkout)
 pnpm vltra:import-handled [--dry-run]  # one-off rollout: viewed root runs → handled (never auto-run)
 ```
 
@@ -863,14 +863,12 @@ beside the live one against the same OpenCode: its own port, origin and state fi
 instances also share, harmlessly: both watchers mark a run the user stopped handled (the same
 value), and each follows the Watcher launches it started or found running at its boot (reads only).
 
-**A checkout may be production.** If a `vltra` service runs `next start` from this checkout's
-`.next` (check `systemctl --user status vltra`), `pnpm build` and `pnpm verify` rewrite `.next`
-under the running server: its HTML keeps pointing at hashed CSS/JS that no longer exist, they
-answer 500, and the live page renders unstyled until a restart. There: checks without the build
-(`pnpm format:check && pnpm typecheck && pnpm lint && pnpm test --run`), or `pnpm ship` to build
-and restart together; never a bare `pnpm build` / `pnpm verify`. Full `pnpm verify` belongs in a
-separate worktree. `pnpm dev` is safe (Next 16 writes `.next/dev`). Commit before shipping: the
-working tree at build time is what goes live.
+**A checkout may be production.** `vltra.service` runs `node dist/server/main.js` from its
+checkout (check `systemctl --user status vltra`). `pnpm build:app` there rewrites `dist/` under the
+running server: open pages reload on the new build, but the server's code changes only with a
+restart. So ship with `pnpm ship` (build and restart together), and keep full checks and
+experiments in a separate worktree. Commit before shipping: the working tree at build time is what
+goes live.
 
 ## CONFIGURATION
 
