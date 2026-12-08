@@ -1,8 +1,9 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { Component, Router } from 'effect/ui'
-import { FocusComposer, ScrollChat, ScrollChatToEnd } from './Shell.ts'
-import { ShellEvents, ShellMessage } from './ShellModel.ts'
+import { FocusComposer, ReloadLauncherList, ScrollChat, ScrollChatToEnd } from './Shell.ts'
+import { ShellMessage } from './ShellModel.ts'
+import { LauncherRequest } from '../launches/Launcher.ts'
 import { routeAt } from './testing/ShellFixtures.ts'
 import { pendingRoutes, storyAt } from './testing/ShellStories.ts'
 
@@ -43,12 +44,13 @@ describe('Shell keys', () => {
     })
   )
 
-  it.effect('c and ⌘K ask the root for the launcher', () =>
+  it.effect('c and ⌘K open the launcher', () =>
     Effect.gen(function* () {
       const story = yield* storyAt('/')
 
       story.send(ShellMessage.PressedKey({ key: 'new' }))
-      story.emitted(ShellEvents.RequestedLauncher())
+      assert.deepStrictEqual(story.model.launcher, LauncherRequest.Pick())
+      story.resolve(ReloadLauncherList, Component.noop)
     })
   )
 

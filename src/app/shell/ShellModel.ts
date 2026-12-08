@@ -3,6 +3,7 @@ import type { RowOverride } from '#domain/Board'
 import { HostRange, VltraRow } from '#domain/Vltra'
 import { Schema } from 'effect'
 import { UiSchema } from 'effect/ui'
+import { LauncherRequest } from '../launches/Launcher.ts'
 import { AppRoute } from '../routes.ts'
 
 // The shell's state and messages (`Shell.ts`), apart so its views (`agents/`) can name them.
@@ -45,6 +46,14 @@ export const CursorSchema = Schema.Struct({
 
 /** The one page's route (`AppRoute`'s `Dashboard`). */
 export const DashboardRouteSchema = AppRoute.subset(['Dashboard'])
+
+/** Where the user was when a launch started (`seen`: the launch showed up in the live vltra). */
+export const AwaitedLaunchSchema = Schema.Struct({
+  id: Schema.String,
+  seen: Schema.Boolean,
+  selected: Schema.NullOr(Schema.String),
+  screen: Schema.String
+})
 
 /** The phone's meter sheets: the usage left, the host's load. */
 export const MeterSheetSchema = Schema.Literals(['usage', 'host'])
@@ -95,7 +104,13 @@ export const ShellModel = Schema.Struct({
   /** The page lays out for the phone (below `lg`, `phoneQuery`). */
   phone: Schema.Boolean,
   /** The phone's meter sheet that shows: every account's windows, or the host panel. */
-  meterSheet: Schema.NullOr(MeterSheetSchema)
+  meterSheet: Schema.NullOr(MeterSheetSchema),
+  /** The launcher, while open: what it opened on. */
+  launcher: Schema.NullOr(LauncherRequest),
+  /** How many times it opened: each opening starts from its request. */
+  launcherOpens: Schema.Number,
+  /** A launch started here: its session opens once ready unless the user moved on meanwhile. */
+  awaitedLaunch: Schema.NullOr(AwaitedLaunchSchema)
 })
 
 export type ShellModel = typeof ShellModel.Type
@@ -162,6 +177,12 @@ export const ShellMessage = UiSchema.TaggedEnum({
   RequestedCloseMeterSheet: {},
   RequestedCopyLink: { sessionID: Schema.String },
   CopiedLink: { copied: Schema.Boolean },
+  /** Opens the launcher on `request` (`c`, `⌘K`, `+ New session`, a project's New worktree…). */
+  RequestedLauncher: { request: LauncherRequest },
+  RequestedCloseLauncher: {},
+  StartedLauncherSession: { sessionID: Schema.String, place: Schema.String },
+  FailedLauncherSession: { message: Schema.String },
+  LaunchedWorktree: { launchID: Schema.String, branch: Schema.String },
   ClickedDismissLaunch: { id: Schema.String },
   SucceededDismissLaunch: { id: Schema.String },
   FailedDismissLaunch: { id: Schema.String, message: Schema.String },
@@ -179,12 +200,6 @@ export const ShellMessage = UiSchema.TaggedEnum({
   },
   PressedToastAction: { id: Schema.String },
   LeftOpenSession: { sessionID: Schema.String }
-})
-
-/** What the shell tells the root. */
-export const ShellEvents = UiSchema.TaggedEnum({
-  /** `+ New session`: the launcher (its own slice; nothing opens yet). */
-  RequestedLauncher: {}
 })
 
 export type ShellMessage = typeof ShellMessage.Type

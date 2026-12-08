@@ -115,8 +115,6 @@ export const AppNoDeps = Html.component({
                 hostRange: h.props.hostRange,
                 phone: h.props.phone
               },
-              // The launcher comes in its own slice: `+ New session` and `c` / `⌘K` open nothing yet.
-              onEmit: { RequestedLauncher: () => undefined },
               fallback: result => shellFallback(h, Predicate.isTagged(result, 'Failure'))
             })
           : NotFound(h)

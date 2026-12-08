@@ -13,7 +13,6 @@ import { GetUsage } from '../queries/GetUsage.ts'
 import {
   AgentsSectionSchema,
   DashboardRouteSchema,
-  ShellEvents,
   ShellMessage,
   ShellModel
 } from './ShellModel.ts'
@@ -39,7 +38,6 @@ export const ShellDef = Html.component({
   }),
   model: ShellModel,
   message: ShellMessage,
-  events: ShellEvents,
   queries: {
     live: {
       query: FollowVltra,

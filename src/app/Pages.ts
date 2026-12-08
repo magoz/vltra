@@ -18,3 +18,7 @@ export const SnoozeDialogLazy = Component.lazy('SnoozeDialog', () =>
 export const ShortcutsDialogLazy = Component.lazy('ShortcutsDialog', () =>
   import('./components/ShortcutsDialog.ts').then(module => module.ShortcutsDialog)
 )
+
+export const LauncherDialogLazy = Component.lazy('LauncherDialog', () =>
+  import('./components/LauncherDialog.ts').then(module => module.LauncherDialog)
+)

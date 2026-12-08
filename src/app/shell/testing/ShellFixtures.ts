@@ -101,6 +101,9 @@ export const shellAt = (url: string, fields: Partial<ShellModel> = {}): ShellMod
   hostRange: '10m',
   phone: false,
   meterSheet: null,
+  launcher: null,
+  launcherOpens: 0,
+  awaitedLaunch: null,
   ...fields
 })
 

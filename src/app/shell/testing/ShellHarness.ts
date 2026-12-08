@@ -49,8 +49,7 @@ export const harnessOf = (services: Layer.Layer<ShellServices>) => {
                   mac: false,
                   hostRange: h.props.hostRange,
                   phone: h.props.phone
-                },
-                onEmit: { RequestedLauncher: () => undefined }
+                }
               })
           ]
         })

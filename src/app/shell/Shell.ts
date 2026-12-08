@@ -10,7 +10,7 @@ import { wakeText } from '#domain/SnoozeTime'
 import { Clock, Duration, Effect, Layer, Option, Predicate, Ref, Schema, Stream } from 'effect'
 import { KeyValueStore } from 'effect/persistence'
 import { AsyncResult } from 'effect/reactivity'
-import { Command, Component, Mount, Router, Subscription } from 'effect/ui'
+import { Command, Component, Mount, QueryPersistence, Router, Subscription } from 'effect/ui'
 import { HtmlSubscription } from 'effect/ui/html'
 import type { Html } from 'effect/ui/html'
 import { Toaster } from 'effect/ui/kit'
@@ -18,7 +18,9 @@ import { AgentsTab } from '../agents/AgentsTab.ts'
 import { appWindowQueries } from '../keys/InstalledApp.ts'
 import { Launches } from '../launches/services/Launches.ts'
 import { Page } from '../page/Page.ts'
-import { ShortcutsDialogLazy } from '../Pages.ts'
+import { LauncherDialogLazy, ShortcutsDialogLazy } from '../Pages.ts'
+import { followLaunch } from '../launches/AwaitLaunch.ts'
+import { LaunchWorktree, LauncherRequest, StartSession } from '../launches/Launcher.ts'
 import { BrowserPush } from '../push/services/BrowserPush.ts'
 import { HostLoad, hostUsageRead } from '../components/HostLoad.ts'
 import { UsageLine } from '../components/UsageLine.ts'
@@ -46,7 +48,7 @@ import { scrollChat, scrollChatToEnd } from '../sessions/ChatScroll.ts'
 import { Sessions } from '../sessions/services/Sessions.ts'
 import { Vltra } from '../vltra/services/Vltra.ts'
 import { ShellDef } from './ShellDef.ts'
-import { AgentsSectionSchema, SessionWrite, ShellEvents, ShellMessage } from './ShellModel.ts'
+import { AgentsSectionSchema, SessionWrite, ShellMessage } from './ShellModel.ts'
 import type { ShellKey, ShellModel, Undo } from './ShellModel.ts'
 import { capturedKeyMessage, doneTarget, pressedKeyMessage, snoozeTarget } from './ShellKeys.ts'
 import type { KeyContext } from './ShellKeys.ts'
@@ -263,6 +265,14 @@ export class CopyLink extends Command.Service<CopyLink>()('page/CopyLink', {
   )
 }
 
+/** Reads the launcher's list again (opening it, after a launch or a new session). */
+export class ReloadLauncherList extends Command.Service<ReloadLauncherList>()(
+  'launcher/ReloadLauncherList',
+  { invalidates: () => [GetLauncherList] }
+) {
+  static readonly layer = this.toLayer(() => Effect.void)
+}
+
 /** Reloads the page (a deploy's new build). */
 export class ReloadPage extends Command.Service<ReloadPage>()('page/ReloadPage', {}) {
   static readonly layer = this.toLayer(
@@ -324,6 +334,7 @@ type ShellCommand =
   | ReturnType<typeof ScrollChat.make>
   | ReturnType<typeof ScrollChatToEnd.make>
   | ReturnType<typeof FocusComposer.make>
+  | ReturnType<typeof ReloadLauncherList.make>
 
 /**
  * What a message does, built up by the helpers below and applied once
@@ -638,6 +649,13 @@ const pressedKey = (plan: Plan, state: ShellState, key: Exclude<ShellKey, 'new'>
 }
 
 /** A plan as an update slice: its Model, then its Commands (`applied(plan)($, message)`). */
+/** Opens the launcher on `request`, reading its list again. */
+const openLauncher = (plan: Plan, request: LauncherRequest): Plan =>
+  running(
+    evolved(plan, { launcher: request, launcherOpens: plan.model.launcherOpens + 1 }),
+    ReloadLauncherList.make({})
+  )
+
 const applied = (plan: Plan) => ShellDef.update($ => $.set(plan.model).run(...plan.commands))
 
 // --- the component -------------------------------------------------------------------------------
@@ -768,6 +786,21 @@ const ShellView = ShellDef.view((h, model) => {
               RequestedSession: ({ sessionID }) => ShellMessage.RequestedHostSession({ sessionID })
             }
           }),
+        model.launcher !== null &&
+          now !== undefined &&
+          LauncherDialogLazy(h, {
+            key: `launcher-${model.launcherOpens}`,
+            props: { list: state.launcherList ?? null, request: model.launcher, now },
+            onEmit: {
+              RequestedClose: () => ShellMessage.RequestedCloseLauncher(),
+              StartedSession: ({ sessionID, place }) =>
+                ShellMessage.StartedLauncherSession({ sessionID, place }),
+              FailedSession: ({ message }) => ShellMessage.FailedLauncherSession({ message }),
+              Launched: ({ launchID, branch }) =>
+                ShellMessage.LaunchedWorktree({ launchID, branch })
+            },
+            fallback: () => h.span.attr('hidden', '')
+          }),
         model.helpOpen &&
           ShortcutsDialogLazy(h, {
             props: {
@@ -828,12 +861,22 @@ export const ShellNoDeps = ShellDef.make({
       hostPanelOpens: 0,
       hostRange: $.props.hostRange,
       phone: $.props.phone,
-      meterSheet: null
+      meterSheet: null,
+      launcher: null,
+      launcherOpens: 0,
+      awaitedLaunch: null
     }).run(RefreshPush.make({})),
   update: {
     ChangedRoute: ($, { route }) =>
       $.evolve({
         route,
+        // Opening something else, or another tab, gives up waiting for a launch.
+        awaitedLaunch: awaited =>
+          awaited !== null &&
+          (awaited.selected !== (route.search.session ?? null) ||
+            awaited.screen !== screenOf(route))
+            ? null
+            : awaited,
         // A tab switch ends the entry Vltra pushed for the session (Back no longer closes it).
         pushedOn: pushed =>
           pushed === screenOf(route) && route.search.session !== undefined ? pushed : null,
@@ -847,10 +890,27 @@ export const ShellNoDeps = ShellDef.make({
       const listed =
         selected !== undefined && AsyncResult.isSuccess(live) && live.value.rows.has(selected)
 
-      const step = $.evolve({
+      const followed = followLaunch(
+        $.model.awaitedLaunch,
+        AsyncResult.isSuccess(live) ? live.value.launches : [],
+        { selected: selected ?? null, screen: screenOf($.model.route) }
+      )
+
+      const evolvedLive = $.evolve({
         linked,
-        listedOpen: current => (listed && current !== selected ? selected : current)
+        listedOpen: current => (listed && current !== selected ? selected : current),
+        awaitedLaunch: followed.awaited,
+        cursor: current => (followed.open === undefined ? current : null)
       })
+
+      // The awaited launch is ready where the user still is: its session opens.
+      const step =
+        followed.open === undefined
+          ? evolvedLive
+          : evolvedLive.run(
+              push(AppRoute.Dashboard({ search: { session: followed.open } })),
+              ReloadLauncherList.make({})
+            )
 
       // Each (re)connect: a deploy restarts the server, so ask which build it serves now.
       return linked && !$.model.linked && $.props.build !== null
@@ -899,7 +959,58 @@ export const ShellNoDeps = ShellDef.make({
       )($, message),
     ClickedSection: ($, message) =>
       applied(toggleSection(planOf($.model), message.section))($, message),
-    ClickedNewSession: $ => $.emit(ShellEvents.RequestedLauncher()),
+    ClickedNewSession: ($, message) =>
+      applied(openLauncher(planOf($.model), LauncherRequest.Pick()))($, message),
+    RequestedLauncher: ($, message) =>
+      applied(openLauncher(planOf($.model), message.request))($, message),
+    RequestedCloseLauncher: $ => $.evolve({ launcher: null }),
+    StartedLauncherSession: ($, message) =>
+      applied(
+        running(
+          running(
+            running(
+              evolved(planOf($.model), {
+                launcher: null,
+                cursor: null,
+                toasts: $.model.toasts + 1
+              }),
+              push(AppRoute.Dashboard({ search: { session: message.sessionID } }))
+            ),
+            ShowToast.make({
+              id: `launcher:${$.model.toasts + 1}`,
+              type: 'message',
+              title: `New session in ${message.place}`
+            })
+          ),
+          ReloadLauncherList.make({})
+        )
+      )($, message),
+    FailedLauncherSession: ($, { message }) =>
+      $.evolve({ toasts: toasts => toasts + 1 }).run(
+        ShowToast.make({
+          id: `error:${$.model.toasts + 1}`,
+          type: 'error',
+          title: `Could not start a session: ${message}`
+        })
+      ),
+    LaunchedWorktree: ($, { launchID, branch }) =>
+      $.evolve({
+        launcher: null,
+        toasts: toasts => toasts + 1,
+        awaitedLaunch: () => ({
+          id: launchID,
+          seen: false,
+          selected: $.model.route.search.session ?? null,
+          screen: screenOf($.model.route)
+        })
+      }).run(
+        ShowToast.make({
+          id: `launcher:${$.model.toasts + 1}`,
+          type: 'message',
+          title: `Provisioning ${branch}…`
+        }),
+        ReloadLauncherList.make({})
+      ),
     PickedProjectFilter: ($, { project }) =>
       $.evolve({ filterOpen: false }).run(
         replace(withProject($.model.route, project ?? undefined))
@@ -909,7 +1020,11 @@ export const ShellNoDeps = ShellDef.make({
     PressedKey: ($, message) => {
       const { key } = message
 
-      if (key === 'new') return $.evolve({ leaderAt: null }).emit(ShellEvents.RequestedLauncher())
+      if (key === 'new') {
+        return applied(
+          openLauncher(evolved(planOf($.model), { leaderAt: null }), LauncherRequest.Pick())
+        )($, message)
+      }
 
       const plan = evolved(planOf($.model), { leaderAt: null })
 
@@ -1254,6 +1369,9 @@ export const shellLayer = <E, R>(
     ScrollChatToEnd.layer,
     FocusComposer.layer,
     CheckVersion.layer,
+    ReloadLauncherList.layer,
+    StartSession.layer,
+    LaunchWorktree.layer,
     CheckPageBusy.layer,
     ReloadPage.layer,
     RefreshPush.layer,
@@ -1270,4 +1388,10 @@ export const ShellLayer = shellLayer(
   ).pipe(Layer.provideMerge(Vltra.layerBrowser))
 )
 
-export const Shell = ShellNoDeps.pipe(Component.provide(ShellLayer))
+/**
+ * The queries marked `persist` (the launcher's list) restored from this browser's storage, so a
+ * page just opened shows the last answer while it reads again.
+ */
+const ShellPersistence = QueryPersistence.layerKvs({ prefix: 'vltra', maxAge: '7 days' })
+
+export const Shell = ShellNoDeps.pipe(Component.provide(Layer.merge(ShellLayer, ShellPersistence)))

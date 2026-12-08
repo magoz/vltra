@@ -5,9 +5,9 @@ import { Component, Router } from 'effect/ui'
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing'
 import { Locator } from 'effect/ui/testing'
 import { now, row, working } from '../testing/Fixtures.ts'
-import { ShellEvents, ShellMessage } from './ShellModel.ts'
+import { ShellMessage } from './ShellModel.ts'
 import { TrackSwipes } from '../kit/Swipe.ts'
-import { ShellNoDeps, ShowToast, WriteSession } from './Shell.ts'
+import { ReloadLauncherList, ShellNoDeps, ShowToast, WriteSession } from './Shell.ts'
 import {
   liveOf,
   loadedQueries,
@@ -198,14 +198,14 @@ describe('Shell', () => {
     })
   )
 
-  it.effect('`+ New session` names its keys and asks for the launcher', () =>
+  it.effect('`+ New session` names its keys and opens the launcher, reading its list again', () =>
     Effect.gen(function* () {
       const s = yield* sceneAt('/?project=prj_vltra')
 
       s.expect(HtmlLocator.role('button', { name: /New session/ }))
         .toHaveAttribute('title', /\(⌘K, c\)$/)
         .click(HtmlLocator.role('button', { name: /New session/ }))
-        .emitted(ShellEvents.RequestedLauncher())
+        .resolve(ReloadLauncherList, Component.noop)
     })
   )
 })

@@ -6,13 +6,15 @@ import type { VltraRow } from '#domain/Vltra'
 import { now, row } from '../testing/Fixtures.ts'
 import {
   CloseToast,
+  ReloadLauncherList,
   SaveOpenSection,
   ShellNoDeps,
   ShowToast,
   undoWindow,
   WriteSession
 } from './Shell.ts'
-import { SessionWrite, ShellEvents, ShellMessage } from './ShellModel.ts'
+import { SessionWrite, ShellMessage } from './ShellModel.ts'
+import { LauncherRequest } from '../launches/Launcher.ts'
 import { loadedQueries, routeAt } from './testing/ShellFixtures.ts'
 import { pendingRoutes, storyAt } from './testing/ShellStories.ts'
 
@@ -357,12 +359,13 @@ describe('Shell', () => {
     })
   )
 
-  it.effect('`+ New session` asks the root for the launcher', () =>
+  it.effect('`+ New session` opens the launcher on its list, read again', () =>
     Effect.gen(function* () {
       const story = yield* storyAt('/')
 
       story.send(ShellMessage.ClickedNewSession())
-      story.emitted(ShellEvents.RequestedLauncher())
+      assert.deepStrictEqual(story.model.launcher, LauncherRequest.Pick())
+      story.resolve(ReloadLauncherList, Component.noop)
     })
   )
 })
