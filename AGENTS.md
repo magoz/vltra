@@ -849,10 +849,19 @@ pnpm build             # next build
 pnpm server:dev        # the Node server on 3950 (NODE_ENV=development; OPENCODE_URL to a throwaway)
 pnpm client:dev        # Vite on 3952, proxying /api and OpenCode's paths to server:dev
 pnpm client:build      # the Effect UI client → dist/client + dist/BUILD_ID (the server serves it)
+pnpm server:build      # the Node server → dist/server/main.js (vite.server.config.ts; packages external)
+pnpm build:app         # client:build + server:build: the new app's production build
+pnpm start:app         # node dist/server/main.js (VLTRA_HOST, VLTRA_PORT; deploy/README.md)
 pnpm verify            # format + typecheck + lint + test + build
 pnpm ship              # build + systemctl --user restart vltra (a service run from this checkout)
 pnpm vltra:import-handled [--dry-run]  # one-off rollout: viewed root runs → handled (never auto-run)
 ```
+
+A second instance (`deploy/vltra-next.service`, `deploy/README.md`) runs the built Node server
+beside the live one against the same OpenCode: its own port, origin and state files
+(`VLTRA_PUSH_FILE`, `VLTRA_SETTINGS_FILE`, `VLTRA_HOST_HISTORY_FILE`), `VLTRA_NOTIFY=off`. Two
+instances also share, harmlessly: both watchers mark a run the user stopped handled (the same
+value), and each follows the Watcher launches it started or found running at its boot (reads only).
 
 **A checkout may be production.** If a `vltra` service runs `next start` from this checkout's
 `.next` (check `systemctl --user status vltra`), `pnpm build` and `pnpm verify` rewrite `.next`
@@ -879,3 +888,5 @@ working tree at build time is what goes live.
 | `VLTRA_HOST_HISTORY_FILE`           | `$XDG_STATE_HOME/vltra/host-history.json` | Host panel's hour and day, kept across restarts (`host-history.dev.json` in `next dev`) |
 | `VLTRA_LAUNCHER`                    | `opencode`                                | Where launches run: in-process, or `watcher` (a Watcher daemon)                         |
 | `VLTRA_WATCHER_SOCKET`              | `$XDG_RUNTIME_DIR/watcher.sock`           | Watcher's API socket                                                                    |
+| `VLTRA_NOTIFY`                      | `on`                                      | `off`: no notifier (a second instance beside the live one; one sender of pushes)        |
+| `VLTRA_HOST`, `VLTRA_PORT`          | `127.0.0.1`, `3940`                       | The Node server's bind (`dist/server/main.js`); `next start` takes `-H` / `-p`          |

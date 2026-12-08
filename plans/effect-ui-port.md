@@ -69,8 +69,8 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
     `src/domain/ProjectRpcs.ts`, whose inputs the server actions and `src/lib/` now import;
     `src/server/projects/`).
 
-  Left: a failed upstream WebSocket dial shows as an opened then closed socket (1011), not an HTTP
-  error.
+  Since (phase 4 prep): the proxy dials OpenCode's WebSocket before the browser's upgrade, so a
+  refused or failed dial answers 502 (it used to open, then close with 1011).
 
 - [ ] **2. Client shell.** Done:
   - The wire contract and the pure projections the client needs moved to `src/domain/`
@@ -305,10 +305,34 @@ show`, `matchedCharacters` marks, the dock (`placeTarget`, `+ New session`, `New
     the legend's order; the scatter's x ticks with few sessions (Recharts drew its grid at the
     dots' values, the new one at d3's log ticks); the filter popup's highlighted row (as Agents').
 
-- [ ] **4. Side by side.** A second unit (`vltra-next`, port 3941, its own Caddy name) runs the new
+- [ ] **4. Side by side.** A second unit (`vltra-next`, port 3945, its own Caddy name) runs the new
       app against the live OpenCode. Handled markers live in OpenCode, so both agree. Its own push,
       settings and host-history files; its notifier off (one sender of pushes). Exit: a week of daily
       use without falling back.
+  - **Prep (done, nothing installed)**: `vite.server.config.ts` builds `src/server/main.ts` into
+    one ESM file for Node 24, `dist/server/main.js` (383 kB, its source map beside it; `@/` by
+    tsconfig's paths, `#domain/*` by package imports; packages stay in `node_modules`).
+    `pnpm server:build`, `pnpm build:app` (client + server), `pnpm start:app`. Proven against a
+    throwaway OpenCode with `NODE_ENV=production`: the page, `/_app/*`, the API, the event stream,
+    the OpenCode proxy (UI, API, a terminal's WebSocket by ticket), SIGTERM with a stream open
+    exits 143 after 2.0 s. RSS, the same throwaway OpenCode, one dashboard open (Agents), idle:
+    the new server 230 MB at boot, 235 MB after a minute, 206 MB after three; `next start` 234,
+    241, 248 MB. Both keep vltra.service's `--max-old-space-size=768`. `VLTRA_NOTIFY=off` drops
+    the notifier (`notifySwitch`, tests in `notifier.test.ts`). What else runs on its own in
+    `VltraLayer`: the watcher (auto-marks a run the user stopped handled: two instances write the
+    same value), the launch registry (at boot lists Watcher's running launches and follows them by
+    reading `GET /runs/:id`: harmless twice; each instance shows only the launches it started or
+    found at boot), the host sampler (its own history file by env), the shell-port checks and
+    caches (reads only; `gh` and git reads doubled). Push, settings and host history are files of
+    each instance's own (`VLTRA_PUSH_FILE`, `VLTRA_SETTINGS_FILE`, `VLTRA_HOST_HISTORY_FILE`).
+    `deploy/vltra-next.service` (modelled on vltra.service: this worktree, 127.0.0.1:3945, since
+    3944 is Caddy's own HTTP port; production, notifications off, `~/.local/state/vltra-next/`,
+    Watcher launches, the same roots, the hostname a placeholder) and `deploy/README.md` (build,
+    Caddy block, install, pair, stop). The proxy's refused WebSocket is now a 502 (above). Not
+    done: the Projects tab's lazy chunk. Its confirmations are shell fragments typed against the
+    shell's Model and messages. A lazy chunk needs them as a component with Schema props
+    (`ProjectSummary`, the worktree lines) and some ten events mapped back, which is more than a
+    small item.
 - [ ] **5. Cutover.** `vltra.service`'s `ExecStart` to the Node server (dotfiles), notifier on,
       state files the live ones, `pnpm ship` = Vite build + server build + restart. Rollback: the
       previous commit and `pnpm ship`. Exit: the old unit gone; push and the ocb plugin work.
@@ -344,6 +368,8 @@ show`, `matchedCharacters` marks, the dock (`placeTarget`, `+ New session`, `New
 | 2026-12-08 | Stats' reads stay HTTP `GET`s (the routes exist, pass the signal on, share queries in flight) |
 | 2026-12-08 | Stats is a lazy page in the shell's tab; the shell samples the live vltra it draws            |
 | 2026-12-08 | Stats' charts: SVG at the measured width with Recharts' geometry (ticks, bands, labels, tips) |
+| 2026-12-08 | The server's production build: one Vite SSR bundle, `dist/server/main.js`, packages external  |
+| 2026-12-08 | The second instance on 3945 (3944 is Caddy's HTTP port), `VLTRA_NOTIFY=off`, own state files  |
 
 ## After the port
 
