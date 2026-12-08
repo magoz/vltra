@@ -13,7 +13,7 @@ import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing'
 import { Locator, TestHost } from 'effect/ui/testing'
 import { MergesIndicator, MergesRead } from './MergesIndicator.ts'
 
-// The box's merges and test runs in the desktop header: the reading (`M 3·2`), and the popover a
+// The box's merges and test runs in the desktop header: the reading (`Merges 3·2`), and the popover a
 // press or the mouse opens, a sibling of the host panel's.
 
 const reading = HtmlLocator.role('button', { name: /^Merges:/ })
@@ -49,7 +49,7 @@ const platform = Layer.mergeAll(TestGlobalEvents.layer, TestHtmlHost.layer()).pi
 )
 
 layer(platform, { buildPerTest: true })('MergesIndicator', it => {
-  it.effect('reads M 3·2: the letter muted, running in ink, waiting muted', () =>
+  it.effect('reads Merges 3·2: the word muted, running in ink, waiting muted', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(MergesIndicator, {
         read: MergesRead.Shown({ merges: busyMerges }),
@@ -57,7 +57,7 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
       })
 
       yield* play.expect(reading).toHaveAttribute('aria-label', 'Merges: 3 running, 2 waiting')
-      yield* play.expect(reading).toHaveText('M 3·2')
+      yield* play.expect(reading).toHaveText('Merges 3·2')
       yield* play
         .expect(within(reading, Locator.text('3', { exact: true })))
         .toHaveAttribute('class', 'text-foreground')
@@ -71,7 +71,7 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
     })
   )
 
-  it.effect('a failure turns the figures red; idle is the letter alone; stale dims them', () =>
+  it.effect('a failure turns the figures red; idle is the word alone; stale dims them', () =>
     Effect.gen(function* () {
       const failing = yield* HtmlPlay.make(MergesIndicator, {
         read: MergesRead.Shown({ merges: failingMerges }),
@@ -81,7 +81,7 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
       yield* failing
         .expect(reading)
         .toHaveAttribute('aria-label', 'Merges: 2 running, 0 waiting, 2 failed')
-      yield* failing.expect(reading).toHaveText('M 2·0')
+      yield* failing.expect(reading).toHaveText('Merges 2·0')
       yield* failing
         .expect(within(reading, Locator.className('text-destructive')))
         .toHaveText('2·0')
@@ -93,7 +93,7 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
       })
 
       yield* idle.expect(reading).toHaveAttribute('aria-label', 'Merges: idle')
-      yield* idle.expect(reading).toHaveText('M')
+      yield* idle.expect(reading).toHaveText('Merges')
 
       const stale = yield* HtmlPlay.make(MergesIndicator, {
         read: MergesRead.Shown({ merges: busyMerges }),
@@ -180,7 +180,7 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
     })
   )
 
-  it.effect('failing: failed merges first, their state red and one line of cause', () =>
+  it.effect('failing: what merges on top, what failed below with its cause, then merged', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(MergesIndicator, {
         read: MergesRead.Shown({ merges: failingMerges }),
@@ -195,16 +195,19 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
       yield* play
         .expect(HtmlLocator.role('list', { name: 'Running' }))
         .toHaveText(
-          /^#850 kit lows .*18so-o · merge · failed at prepare: merge conflict · 18s agothe merge conflicts in docs\/review-findings\.md › merge the base.*#848 no zone.*8so-o · merge · failed at gate: GitHub 404 · 8s agoa flake: queue it again#849 .*07\/97mo-o · merge · deploying · 2 jobs still queued.*#847 .*6so-o · merge · starting its tests/
+          /^#849 .*07\/97mo-o · merge · deploying · 2 jobs still queued.*#847 .*6so-o · merge · starting its tests/
+        )
+      // Ended: the failures, newest first, each its state in red and a line of cause.
+      yield* play
+        .expect(region('Failed'))
+        .toHaveText(
+          /^Failed2#848 no zone.* · failed at gate: GitHub 4048sa flake: queue it again#850 kit lows.* · failed at prepare: merge conflict18sthe merge conflicts in docs\/review-findings\.md › merge the base.*$/
         )
       yield* play
-        .expect(
-          within(
-            HtmlLocator.role('list', { name: 'Running' }),
-            Locator.text('failed at prepare: merge conflict')
-          )
-        )
+        .expect(within(region('Failed'), Locator.text('failed at prepare: merge conflict')))
         .toHaveAttribute('class', 'text-destructive')
+      // The popover reads top to bottom: merging, failed, merged.
+      yield* play.expect(popup).toHaveText(/#849 .*#847 .*Failed2.*Merged · last hour2/)
     })
   )
 
@@ -241,7 +244,7 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
     })
   )
 
-  it.effect('while merge-queue does not answer: the letter alone, muted, named so', () =>
+  it.effect('while merge-queue does not answer: the word alone, muted, named so', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(MergesIndicator, {
         read: MergesRead.Unreachable(),
@@ -249,7 +252,7 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
       })
 
       yield* play.expect(reading).toHaveAttribute('aria-label', 'Merges: merge-queue unreachable')
-      yield* play.expect(reading).toHaveText('M')
+      yield* play.expect(reading).toHaveText('Merges')
       yield* play.expect(within(reading, Locator.className('text-foreground'))).toBeAbsent()
 
       yield* play.click(reading)

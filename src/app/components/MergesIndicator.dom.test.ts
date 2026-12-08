@@ -12,37 +12,35 @@ import { MergesIndicator, MergesRead } from './MergesIndicator.ts'
 const popup = () => document.querySelector('[data-slot="merges-popover"]')
 
 describe('the Merges reading', () => {
-  it.live(
-    'a press moves the focus inside; Escape brings it back and the popover stays closed',
-    () =>
-      Effect.gen(function* () {
-        yield* popovers
-        yield* cssEscape
+  it.live('a press moves the focus inside', () =>
+    Effect.gen(function* () {
+      yield* popovers
+      yield* cssEscape
 
-        const root = yield* container
+      const root = yield* container
 
-        yield* BrowserHost.mountEffect(
-          MergesIndicator,
-          { read: MergesRead.Shown({ merges: busyMerges }), now: mergesNow },
-          root
-        )
-        yield* until('mounted', () => root.querySelector('button') !== null)
+      yield* BrowserHost.mountEffect(
+        MergesIndicator,
+        { read: MergesRead.Shown({ merges: busyMerges }), now: mergesNow },
+        root
+      )
+      yield* until('mounted', () => root.querySelector('button') !== null)
 
-        const trigger = root.querySelector('button')
+      const trigger = root.querySelector('button')
 
-        assert.isNotNull(trigger)
-        // A press, as a browser makes it: the button takes the focus (no ring), then the click.
-        trigger.dispatchEvent(
-          new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })
-        )
-        trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
-        trigger.focus()
-        trigger.click()
-        yield* until('open, the focus inside', () => {
-          const inside = popup()
+      assert.isNotNull(trigger)
+      // A press, as a browser makes it: the button takes the focus (no ring), then the click.
+      trigger.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })
+      )
+      trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+      trigger.focus()
+      trigger.click()
+      yield* until('open, the focus inside', () => {
+        const inside = popup()
 
-          return inside !== null && inside.contains(document.activeElement)
-        })
-      }).pipe(Effect.scoped)
+        return inside !== null && inside.contains(document.activeElement)
+      })
+    }).pipe(Effect.scoped)
   )
 })

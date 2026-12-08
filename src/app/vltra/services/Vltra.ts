@@ -1,4 +1,4 @@
-import { MergesStatus } from '#domain/Merges'
+import { MergeQueueUnreachable, MergesStatus, MergesUnavailable } from '#domain/Merges'
 import {
   HostSummary,
   HostUsage,
@@ -11,7 +11,7 @@ import {
   VltraSnapshot
 } from '#domain/Vltra'
 import type { HostRange } from '#domain/Vltra'
-import { Cause, Context, Effect, Layer, Option, Queue, Schema, Stream } from 'effect'
+import { Cause, Context, Effect, Layer, Option, Predicate, Queue, Schema, Stream } from 'effect'
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 
 /** The link to Vltra dropped, or a read failed: the live query reconnects. */
@@ -50,8 +50,11 @@ export class Vltra extends Context.Service<
     readonly usage: Effect.Effect<UsageSummary, VltraDisconnected>
     /** The host's load (`GET /api/vltra/host`); fails off Linux (`503`). */
     readonly host: Effect.Effect<HostSummary, VltraDisconnected>
-    /** The box's merges and test runs (`GET /api/vltra/merges`); fails while `merge-queue` is down. */
-    readonly merges: Effect.Effect<MergesStatus, VltraDisconnected>
+    /**
+     * The box's merges and test runs (`GET /api/vltra/merges`): `MergeQueueUnreachable` when the
+     * server answers that `merge-queue` is down (its `503`), else as every read.
+     */
+    readonly merges: Effect.Effect<MergesStatus, VltraDisconnected | MergeQueueUnreachable>
     /** Who uses the host and the graph of `range` (`GET /api/vltra/host/usage?range=`). */
     readonly hostUsage: (range: HostRange) => Effect.Effect<HostUsage, VltraDisconnected>
     /**
@@ -68,7 +71,8 @@ export class Vltra extends Context.Service<
   static readonly layerBrowser = Layer.effect(
     Vltra,
     Effect.gen(function* () {
-      const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
+      const raw = yield* HttpClient.HttpClient
+      const client = HttpClient.filterStatusOk(raw)
 
       const read = <A, I>(path: string, schema: Schema.Codec<A, I>) =>
         HttpClientRequest.get(path).pipe(
@@ -109,7 +113,26 @@ export class Vltra extends Context.Service<
         notifications: read('/api/vltra/notifications', PushSettings),
         usage: read('/api/vltra/usage', UsageSummary),
         host: read('/api/vltra/host', HostSummary),
-        merges: read('/api/vltra/merges', MergesStatus),
+        merges: HttpClientRequest.get('/api/vltra/merges').pipe(
+          HttpClientRequest.setHeader('cache-control', 'no-store'),
+          raw.execute,
+          Effect.flatMap(response =>
+            response.status === 503
+              ? Effect.flatMap(
+                  HttpClientResponse.schemaBodyJson(MergesUnavailable)(response),
+                  body => Effect.fail(new MergeQueueUnreachable({ reason: body.error }))
+                )
+              : Effect.flatMap(
+                  HttpClientResponse.filterStatusOk(response),
+                  HttpClientResponse.schemaBodyJson(MergesStatus)
+                )
+          ),
+          Effect.mapError(error =>
+            Predicate.isTagged(error, 'MergeQueueUnreachable')
+              ? error
+              : new VltraDisconnected({ reason: error.message })
+          )
+        ),
         hostUsage: range => read(`/api/vltra/host/usage?range=${range}`, HostUsage),
         runSummary: (sessionID, idle) =>
           read(

@@ -1,8 +1,16 @@
 import { assert, describe, it } from '@effect/vitest'
 import { busyMerges, mergesNow } from '#domain/testing/MergesFixtures'
-import { Effect } from 'effect'
+import { MergeQueueUnreachable } from '#domain/Merges'
+import { Cause, Effect } from 'effect'
+import { AsyncResult } from 'effect/reactivity'
 import { Story } from 'effect/ui/testing'
-import { MergesIndicator, MergesIndicatorMessage, MergesRead } from './MergesIndicator.ts'
+import { VltraDisconnected } from '../vltra/services/Vltra.ts'
+import {
+  MergesIndicator,
+  MergesIndicatorMessage,
+  MergesRead,
+  mergesRead
+} from './MergesIndicator.ts'
 
 // The keyboard's focus arriving on the reading opens the popover; the focus the popover gives back
 // as it closes (Escape, its close, Android's back) does not open it again.
@@ -47,4 +55,42 @@ describe('MergesIndicator', () => {
       assert.isTrue(s.model.open)
     })
   )
+})
+
+describe('MergesIndicator, the focus given back', () => {
+  it.effect('lasts until the reading loses the focus or a moment passes', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(MergesIndicator, props)
+
+      s.send(focused(true))
+      s.send(closed('escape-key'))
+      s.send(MergesIndicatorMessage.BlurredReading())
+      s.send(focused(true))
+      assert.isTrue(s.model.open, 'after a blur')
+
+      s.send(closed('escape-key'))
+      s.send(MergesIndicatorMessage.ElapsedReturn())
+      s.send(focused(true))
+      assert.isTrue(s.model.open, 'after the moment')
+    })
+  )
+})
+
+describe('mergesRead', () => {
+  it("says merge-queue is unreachable only when Vltra's server said so", () => {
+    const failed = (error: VltraDisconnected | MergeQueueUnreachable) =>
+      mergesRead(AsyncResult.failure(Cause.fail(error)))
+
+    assert.deepStrictEqual(
+      failed(new MergeQueueUnreachable({ reason: 'merge-queue unreachable' })),
+      MergesRead.Unreachable()
+    )
+    // Vltra's own server not answering: the header's connection says it, not the reading.
+    assert.isUndefined(failed(new VltraDisconnected({ reason: 'Failed to fetch' })))
+    assert.isUndefined(mergesRead(AsyncResult.initial()))
+    assert.deepStrictEqual(
+      mergesRead(AsyncResult.success(busyMerges)),
+      MergesRead.Shown({ merges: busyMerges })
+    )
+  })
 })

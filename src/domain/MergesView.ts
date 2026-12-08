@@ -42,9 +42,8 @@ const kindWords: Readonly<Record<MergesItem['kind'], string>> = {
   other: 'run'
 }
 
-/** The states the bold groups show (a failure first); the rest are WAITING's or MERGED's. */
+/** What is merging, the bold groups; the rest are WAITING's, FAILED's or MERGED's. */
 const groupStates: ReadonlySet<MergesState> = new Set([
-  'failed',
   'testing',
   'starting',
   'checking',
@@ -57,7 +56,7 @@ const waitingStates: ReadonlySet<MergesState> = new Set(['waiting-slot', 'next-t
 
 const mergedStates: ReadonlySet<MergesState> = new Set(['deployed', 'merged'])
 
-/** A merge or `main` that failed: red in the header and first in the popover. */
+/** A merge or `main` that failed: red in the header. */
 export const isFailure = (item: MergesItem) =>
   item.state === 'failed' && (item.kind === 'merge' || item.kind === 'main')
 
@@ -65,23 +64,29 @@ export const isFailure = (item: MergesItem) =>
 export const mergedShown = 3
 
 /**
- * The one list in the popover's three parts: the groups (failed merges and `main` first, then
- * what runs, in the list's order), WAITING (for a slot, or next to merge), and what merged in the
- * last hour, newest first.
+ * The one list in the popover's parts, top to bottom (the owner's order, 2026-12-08): what is
+ * merging (the groups: testing, starting, checking, landing, deploying, smoke-testing, in the
+ * list's order), what waits (WAITING: for a slot or next to merge, in the queue's order), then what
+ * ended: what failed (newest first) and what merged in the last hour (newest first).
  */
 export const mergesSections = (status: MergesStatus, now: number) => {
   const groups = status.items.filter(item => groupStates.has(item.state))
+
+  const failed = status.items
+    .filter(item => item.state === 'failed')
+    .toSorted((left, right) => right.since - left.since)
 
   const merged = status.items
     .filter(item => mergedStates.has(item.state) && item.since >= now - hour)
     .toSorted((left, right) => right.since - left.since)
 
   return {
-    groups: [...groups.filter(isFailure), ...groups.filter(item => !isFailure(item))],
+    groups,
     waiting: status.items.filter(item => waitingStates.has(item.state)),
     merged: merged.slice(0, mergedShown),
     mergedCount: merged.length,
-    more: Math.max(0, merged.length - mergedShown)
+    more: Math.max(0, merged.length - mergedShown),
+    failed
   }
 }
 
@@ -316,11 +321,7 @@ export const mergesFacts = (status: MergesStatus, now: number) => {
   const sections = mergesSections(status, now)
 
   const repos = [
-    ...new Set(
-      [...sections.groups, ...sections.waiting].flatMap(item =>
-        item.state === 'failed' ? [] : [repoName(item.repo)]
-      )
-    )
+    ...new Set([...sections.groups, ...sections.waiting].map(item => repoName(item.repo)))
   ]
 
   const facts = [
@@ -340,10 +341,8 @@ export const staleAfter = minute
  */
 export const mergesReading = (status: MergesStatus, now: number) => {
   const sections = mergesSections(status, now)
-  const failed = sections.groups.filter(isFailure).length
-
-  const running =
-    sections.groups.length - sections.groups.filter(item => item.state === 'failed').length
+  const failed = sections.failed.filter(isFailure).length
+  const running = sections.groups.length
 
   const waiting = sections.waiting.length
 
@@ -370,7 +369,7 @@ export const readingLabel = (reading: MergesReading) =>
         ].join(', ')
   }${reading.stale ? ', no fresh read for over a minute' : ''}`
 
-/** The reading's name while `merge-queue` does not answer (the letter alone, muted). */
+/** The reading's name while `merge-queue` does not answer (`Merges` alone, muted). */
 export const unreachableLabel = 'Merges: merge-queue unreachable'
 
 /**

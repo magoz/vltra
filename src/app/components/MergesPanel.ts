@@ -111,12 +111,11 @@ const Stages = <M>(h: Html.H<M>, item: MergesItem, className: string) => {
 }
 
 /**
- * A group: the title row (`#850 kit lows…`, its slots, done, age), the meta line (`o-o · merge ·
- * testing · then checks › land…`, a failure's state in red), a failure's cause, the stages.
+ * A group, something merging: the title row (`#850 kit lows…`, its slots, done, age), the meta
+ * line (`o-o · merge · testing · then checks › land…`), the stages.
  */
 const GroupBlock = <M>(h: Html.H<M>, item: MergesItem, now: number) => {
   const meta = metaParts(item, now)
-  const failed = item.state === 'failed'
 
   return h.li
     .key(item.key)
@@ -128,20 +127,17 @@ const GroupBlock = <M>(h: Html.H<M>, item: MergesItem, now: number) => {
         .class('text-muted-foreground truncate text-[11px]')
         .children(
           meta.lead,
-          h.span.class(failed ? 'text-destructive' : 'text-foreground').children(meta.state),
+          h.span.class('text-foreground').children(meta.state),
           meta.tail === undefined ? null : ` · ${meta.tail}`
         ),
-      failed &&
-        item.cause !== undefined &&
-        h.p
-          .attr('title', item.cause)
-          .class('text-muted-foreground truncate text-[11px]')
-          .children(item.cause),
-      !failed && Stages(h, item, 'mt-0.5 pl-3')
+      Stages(h, item, 'mt-0.5 pl-3')
     )
 }
 
-/** A quiet row: its title and state word (`· waiting for a slot`), its age. */
+/**
+ * A quiet row: its title and state word (`· waiting for a slot`; a failure's in red), its age; a
+ * failure's cause on a line under it, its jobs' squares when it has any.
+ */
 const QuietRow = <M>(h: Html.H<M>, item: MergesItem, now: number) => [
   h.li
     .key(item.key)
@@ -154,11 +150,23 @@ const QuietRow = <M>(h: Html.H<M>, item: MergesItem, now: number) => [
           ItemLink(h, item, 'min-w-0'),
           h.span
             .class('shrink-0 whitespace-pre')
-            .children(' · ', h.span.class('text-foreground').children(stateText(item)))
+            .children(
+              ' · ',
+              h.span
+                .class(item.state === 'failed' ? 'text-destructive' : 'text-foreground')
+                .children(stateText(item))
+            )
         ),
       Figures(h, { age: itemFigures(item, now).age })
     ),
-  item.run !== undefined && item.run.jobs.length > 0
+  item.state === 'failed' && item.cause !== undefined
+    ? h.li
+        .key(`${item.key}:cause`)
+        .attr('title', item.cause)
+        .class('truncate pl-6 text-[11px]')
+        .children(item.cause)
+    : null,
+  item.state !== 'failed' && item.run !== undefined && item.run.jobs.length > 0
     ? h.li.key(`${item.key}:stages`).children(Stages(h, item, 'pl-6 opacity-75'))
     : null
 ]
@@ -222,8 +230,9 @@ const Bars = <M>(h: Html.H<M>, status: MergesStatus) => {
 
 /**
  * The popover's body (the phone's sheet too; the header, `Merges` and its facts, is theirs): the
- * bar blocks, then the one list under SLOTS · DONE · AGE: the groups (failed merges first), WAITING,
- * and MERGED · LAST HOUR (three, then `N more`).
+ * bar blocks, then the one list under SLOTS · DONE · AGE, top to bottom: what is merging (the
+ * groups), WAITING in the queue's order, then what ended: FAILED (a cause line each) and MERGED ·
+ * LAST HOUR (three, then `N more`).
  */
 export const MergesPanel = <M>(
   h: Html.H<M>,
@@ -234,7 +243,10 @@ export const MergesPanel = <M>(
   const sections = mergesSections(status, now)
 
   const empty =
-    sections.groups.length === 0 && sections.waiting.length === 0 && sections.mergedCount === 0
+    sections.groups.length === 0 &&
+    sections.waiting.length === 0 &&
+    sections.failed.length === 0 &&
+    sections.mergedCount === 0
 
   const notes = [minterNote(status), unreadableNote(status)].filter(note => note !== undefined)
 
@@ -261,6 +273,14 @@ export const MergesPanel = <M>(
                 label: 'Waiting',
                 count: sections.waiting.length,
                 items: sections.waiting,
+                more: 0,
+                now
+              }),
+            sections.failed.length > 0 &&
+              QuietSection(h, {
+                label: 'Failed',
+                count: sections.failed.length,
+                items: sections.failed,
                 more: 0,
                 now
               }),

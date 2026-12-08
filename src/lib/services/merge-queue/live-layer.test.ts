@@ -192,33 +192,39 @@ describe('MergeQueueLive', () => {
       })
   )
 
-  it.effect('logs going down and coming back, not every failed read', () => {
-    const lines: Array<string> = []
+  it.effect(
+    'logs going down and coming back, and items unread or readable again, once each',
+    () => {
+      const lines: Array<string> = []
 
-    const logger = Logger.make(({ message }) => {
-      lines.push(Array.isArray(message) ? message.join(' ') : String(message))
-    })
+      const logger = Logger.make(({ message }) => {
+        lines.push(Array.isArray(message) ? message.join(' ') : String(message))
+      })
 
-    return Effect.gen(function* () {
-      const mergeQueue = yield* makeMergeQueue(base)
-      const read = Effect.ignore(mergeQueue.status)
+      return Effect.gen(function* () {
+        const mergeQueue = yield* makeMergeQueue(base)
+        const read = Effect.ignore(mergeQueue.status)
 
-      answer(503, JSON.stringify({ error: 'down' }))
-      yield* read
-      yield* read
-      yield* read
-      answer(200, JSON.stringify(live))
-      yield* read
-      yield* read
-      answer(200, JSON.stringify(withEntries([{ pr: 'eight' }])))
-      yield* read
-      yield* read
+        answer(503, JSON.stringify({ error: 'down' }))
+        yield* read
+        yield* read
+        yield* read
+        answer(200, JSON.stringify(live))
+        yield* read
+        yield* read
+        answer(200, JSON.stringify(withEntries([{ pr: 'eight' }])))
+        yield* read
+        yield* read
+        answer(200, JSON.stringify(live))
+        yield* read
 
-      expect(lines).toEqual([
-        'merge-queue unreachable merge-queue answered 503',
-        'merge-queue reachable again',
-        'merge-queue items left out unread 1'
-      ])
-    }).pipe(Effect.provide(Logger.layer([logger])))
-  })
+        expect(lines).toEqual([
+          'merge-queue unreachable merge-queue answered 503',
+          'merge-queue reachable again',
+          'merge-queue items left out unread 1',
+          'merge-queue items all readable again'
+        ])
+      }).pipe(Effect.provide(Logger.layer([logger])))
+    }
+  )
 })
