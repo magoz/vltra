@@ -21,8 +21,7 @@ import type {
   SuggestBranchInput
 } from '@/lib/data/vltra/launcher'
 import type { DismissLaunchInput } from '@/domain/LaunchRpcs'
-import type { SavePushDeviceInput } from '@/domain/PushRpcs'
-import type { PushDeviceInput } from '@/lib/data/vltra/push'
+import type { PushDeviceInput, SavePushDeviceInput } from '@/domain/PushRpcs'
 import type { SaveSettingsInput } from '@/lib/data/vltra/settings'
 import type {
   BranchDeletions,

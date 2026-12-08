@@ -4,7 +4,8 @@ import { Effect, Schema } from 'effect'
 import { headers } from 'next/headers'
 import { VltraActionResult, toActionResult } from '@/app/vltra-action-result'
 import { requireSameOrigin } from '@/server/http/same-origin'
-import { PushDeviceInput, removePushDevice } from '@/lib/data/vltra/push'
+import { PushDeviceInput } from '@/domain/PushRpcs'
+import { removePushDevice } from '@/lib/data/vltra/push'
 import { runVltra } from '@/lib/runtime/vltra-runtime'
 
 /** Stop notifying a device (this browser, or another from Settings' list). */

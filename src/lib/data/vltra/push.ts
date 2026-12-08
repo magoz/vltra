@@ -1,16 +1,10 @@
-import { Effect, Schema } from 'effect'
+import { Effect } from 'effect'
 import type { PushSettings } from '@/domain/Vltra'
-import type { SavePushDeviceInput } from '@/domain/PushRpcs'
+import type { PushDeviceInput, SavePushDeviceInput } from '@/domain/PushRpcs'
 import { Push } from '@/lib/services/push/service'
 
 // Settings' notifications (DESIGN.md "Notifications"): turn a browser on or off, test it, list
 // the devices. The pushes themselves come from the notifier (`notifier.ts`).
-
-const DeviceID = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(100))
-
-export const PushDeviceInput = Schema.Struct({ deviceID: DeviceID })
-
-export type PushDeviceInput = typeof PushDeviceInput.Type
 
 /** Turns a browser on, or refreshes it (each app open, in case its subscription changed). */
 export const savePushDevice = (input: SavePushDeviceInput) =>
