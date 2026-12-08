@@ -344,6 +344,29 @@ describe('OpenCode proxy', () => {
       ).toEqual([4001, 'bye'])
     }).pipe(Effect.scoped, Effect.provide(NodeWS.layerWebSocketConstructor))
   )
+
+  it.live('answers a WebSocket OpenCode refuses (or cannot take) with an HTTP error', () =>
+    Effect.gen(function* () {
+      const { proxy } = yield* setup
+      // The fake OpenCode upgrades only `/api/pty/:id/connect`: `/api/headers` answers plain JSON.
+      const refused = yield* upgradeStatus(new URL('/api/headers', proxy))
+
+      expect(refused).toEqual({ upgraded: false, status: 502 })
+
+      const down = yield* proxyTo(new URL('http://127.0.0.1:9'))
+
+      expect(yield* upgradeStatus(new URL('/api/pty/pty_1/connect', down))).toEqual({
+        upgraded: false,
+        status: 502
+      })
+
+      // A socket OpenCode takes is still upgraded.
+      expect(yield* upgradeStatus(new URL('/api/pty/pty_1/connect', proxy))).toEqual({
+        upgraded: true,
+        status: 101
+      })
+    }).pipe(Effect.scoped)
+  )
 })
 
 // A throwaway, isolated `opencode serve` (src/lib/services/opencode/testing/opencode-server.ts).
@@ -420,3 +443,30 @@ const createRequestRaw = (
       resolve({ encoding: response.headers['content-encoding'], body: Buffer.concat(chunks) })
     )
   }).end()
+
+/** A browser's WebSocket handshake to `url`, raw: upgraded, or the HTTP status it got instead. */
+const upgradeStatus = (url: URL) =>
+  Effect.promise(
+    () =>
+      new Promise<{ upgraded: boolean; status: number | undefined }>((resolve, reject) => {
+        const handshake = httpRequest(url, {
+          headers: {
+            connection: 'Upgrade',
+            upgrade: 'websocket',
+            'sec-websocket-version': '13',
+            'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ=='
+          }
+        })
+
+        handshake.on('upgrade', (response, socket) => {
+          socket.destroy()
+          resolve({ upgraded: true, status: response.statusCode })
+        })
+        handshake.on('response', response => {
+          response.resume()
+          resolve({ upgraded: false, status: response.statusCode })
+        })
+        handshake.on('error', reject)
+        handshake.end()
+      })
+  )

@@ -7,6 +7,7 @@ import {
   HttpServerRequest,
   HttpServerResponse
 } from 'effect/http'
+import type { NonEmptyReadonlyArray } from 'effect/Array'
 import type { Headers, HttpServerError } from 'effect/http'
 import * as Socket from 'effect/socket/Socket'
 import { isSameOrigin } from '@/server/http/same-origin'
@@ -116,21 +117,25 @@ const closeEventFor = (error: Socket.SocketError): Socket.CloseEvent => {
   return new Socket.CloseEvent(code, reason.closeReason)
 }
 
-// Pulls every batch from one side and writes it to the other, until the source ends; then closes
-// the other side with the source's close code. Fails never: both directions end together.
-const pipe = (from: Socket.Socket, to: Socket.Writer) =>
-  Effect.gen(function* () {
-    const { pull } = yield* from.reader
-
-    while (true) {
-      const frames = yield* pull
-
-      yield* to.writeAll(frames)
-    }
-  }).pipe(
-    Effect.scoped,
+// Writes every batch `pull` gives to the other side, until the source ends; then closes the other
+// side with the source's close code. Fails never: both directions end together.
+const forward = (
+  pull: Effect.Effect<NonEmptyReadonlyArray<string | Uint8Array>, Socket.SocketError>,
+  to: Socket.Writer
+) =>
+  Effect.forever(Effect.flatMap(pull, frames => to.writeAll(frames))).pipe(
     Effect.catchTag('SocketError', error => Effect.ignore(to.write(closeEventFor(error))))
   )
+
+// The same from a socket not read yet (the browser's): its reader for as long as it forwards.
+const pipe = (from: Socket.Socket, to: Socket.Writer) =>
+  Effect.scoped(Effect.flatMap(from.reader, reader => forward(reader.pull, to))).pipe(
+    Effect.catchTag('SocketError', error => Effect.ignore(to.write(closeEventFor(error))))
+  )
+
+// OpenCode refused the socket (a stale ticket, its auth) or is down: the browser's upgrade is
+// answered as an HTTP error, never opened then closed.
+const refusedSocket = HttpServerResponse.text('OpenCode refused the WebSocket', { status: 502 })
 
 const proxyWebSocket = (request: HttpServerRequest.HttpServerRequest, target: URL) =>
   Effect.gen(function* () {
@@ -149,19 +154,24 @@ const proxyWebSocket = (request: HttpServerRequest.HttpServerRequest, target: UR
       openTimeout: '10 seconds'
     })
 
-    const downstream = yield* request.upgrade
-
-    yield* Effect.scoped(
+    return yield* Effect.scoped(
       Effect.gen(function* () {
+        // Dialled and open before the browser's upgrade: a refusal is still an HTTP answer.
+        const fromOpenCode = yield* upstream.reader
+        const downstream = yield* request.upgrade
         const toBrowser = yield* downstream.writer
         const toOpenCode = yield* upstream.writer
 
-        // Whichever side ends first closes the other; then both pipes stop.
-        yield* Effect.raceFirst(pipe(upstream, toBrowser), pipe(downstream, toOpenCode))
-      })
-    )
+        // Whichever side ends first closes the other; then both stop.
+        yield* Effect.raceFirst(forward(fromOpenCode.pull, toBrowser), pipe(downstream, toOpenCode))
 
-    return HttpServerResponse.empty()
+        return HttpServerResponse.empty()
+      })
+    ).pipe(
+      Effect.catchTag('SocketError', error =>
+        Effect.as(Effect.logWarning('OpenCode refused a WebSocket', error.message), refusedSocket)
+      )
+    )
   })
 
 /** One handler for every OpenCode path: HTTP requests and WebSocket upgrades. */
