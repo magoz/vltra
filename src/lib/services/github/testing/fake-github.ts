@@ -1,6 +1,10 @@
 import { Effect, Layer, Option, Ref } from 'effect'
-import { GitHub, GitHubUnavailableError } from '@/lib/services/github/service'
-import type { MergedPull, MergeWindow } from '@/lib/services/github/service'
+import {
+  GitHub,
+  GitHubRateLimitedError,
+  GitHubUnavailableError
+} from '@/lib/services/github/service'
+import type { MergedPull, MergeWindow, RestSeed } from '@/lib/services/github/service'
 
 export type FakeGitHubCall = { readonly op: 'merged' | 'mergedCount' } & MergeWindow
 
@@ -14,6 +18,10 @@ export type FakeGitHub = {
   readonly setRest: (path: string, body: string | undefined) => Effect.Effect<void>
   /** Every path `rest` was asked, in order. */
   readonly restCalls: Effect.Effect<ReadonlyArray<string>>
+  /** The ETag of each `rest` call's seed, in order (none: asked without one). */
+  readonly restSeeds: Effect.Effect<ReadonlyArray<string | undefined>>
+  /** `rest` fails as rate limited until this time (epoch ms) from now on (none: answers again). */
+  readonly setRateLimited: (until: number | undefined) => Effect.Effect<void>
 }
 
 const inWindow = (pulls: ReadonlyArray<MergedPull>, { from, to }: MergeWindow) =>
@@ -30,10 +38,19 @@ export const makeFakeGitHub = (initial: ReadonlyArray<MergedPull> = []) =>
     const calls = yield* Ref.make<ReadonlyArray<FakeGitHubCall>>([])
     const bodies = yield* Ref.make<ReadonlyMap<string, string>>(new Map())
     const restCalls = yield* Ref.make<ReadonlyArray<string>>([])
+    const limitedUntil = yield* Ref.make<number | undefined>(undefined)
+    const restSeeds = yield* Ref.make<ReadonlyArray<string | undefined>>([])
 
-    const rest = (path: string) =>
+    const rest = (path: string, seed?: RestSeed) =>
       Effect.gen(function* () {
         yield* Ref.update(restCalls, list => [...list, path])
+        yield* Ref.update(restSeeds, list => [...list, seed?.etag])
+
+        const limited = yield* Ref.get(limitedUntil)
+
+        if (limited !== undefined) {
+          return yield* new GitHubRateLimitedError({ message: 'rate limited', until: limited })
+        }
 
         const failing = yield* Ref.get(failure)
 
@@ -81,7 +98,9 @@ export const makeFakeGitHub = (initial: ReadonlyArray<MergedPull> = []) =>
 
           return next
         }),
-      restCalls: Ref.get(restCalls)
+      restCalls: Ref.get(restCalls),
+      restSeeds: Ref.get(restSeeds),
+      setRateLimited: until => Ref.set(limitedUntil, until)
     }
 
     return fake

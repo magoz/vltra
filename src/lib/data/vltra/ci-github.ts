@@ -1,4 +1,4 @@
-import { Option, Schema } from 'effect'
+import { Option, Predicate, Schema } from 'effect'
 import type { CiClass, CiEvent, CiJob, CiJobState } from '@/domain/Ci'
 
 // GitHub's Actions answers as the CI indicator reads them (runs, jobs, runners, annotations):
@@ -24,8 +24,6 @@ export const GitHubRun = Schema.Struct({
 
 export type GitHubRun = typeof GitHubRun.Type
 
-const GitHubRunList = Schema.Struct({ workflow_runs: Schema.Array(GitHubRun) })
-
 const GitHubStep = Schema.Struct({ name: Schema.String, conclusion: NullableString })
 
 /** A job of a run's attempt (`…/runs/<id>/attempts/<n>/jobs`). */
@@ -42,8 +40,6 @@ export const GitHubJob = Schema.Struct({
 
 export type GitHubJob = typeof GitHubJob.Type
 
-const GitHubJobList = Schema.Struct({ jobs: Schema.Array(GitHubJob) })
-
 /** A self-hosted runner (`…/actions/runners`). */
 export const GitHubRunner = Schema.Struct({
   name: Schema.String,
@@ -53,41 +49,53 @@ export const GitHubRunner = Schema.Struct({
 
 export type GitHubRunner = typeof GitHubRunner.Type
 
-const GitHubRunnerList = Schema.Struct({ runners: Schema.Array(GitHubRunner) })
-
 /** A check run's annotation (`…/check-runs/<job id>/annotations`): a reporter's failure line. */
 export const GitHubAnnotation = Schema.Struct({
-  path: Schema.String,
-  start_line: Schema.Number,
+  path: NullableString,
+  start_line: Schema.NullOr(Schema.Number),
   annotation_level: Schema.String,
-  message: Schema.String,
+  message: NullableString,
   title: Schema.optional(NullableString)
 })
 
 export type GitHubAnnotation = typeof GitHubAnnotation.Type
 
-const decodeOption = <A, I>(schema: Schema.Codec<A, I>) =>
-  Schema.decodeUnknownOption(Schema.fromJsonString(schema))
+const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
 
-const decodeRunList = decodeOption(GitHubRunList)
+/**
+ * A list GitHub answers (`{ <field>: [...] }`, or a bare array): each item decoded on its own, so
+ * one GitHub changed under Vltra leaves the rest; none when the answer is no such list.
+ */
+const items =
+  <A, I>(schema: Schema.Codec<A, I>, field: string | undefined) =>
+  (body: string): Option.Option<ReadonlyArray<A>> => {
+    const decodeItem = Schema.decodeUnknownOption(schema)
 
-const decodeRun = decodeOption(GitHubRun)
+    return Option.flatMap(decodeJson(body), json => {
+      const list =
+        field === undefined ? json : Predicate.hasProperty(json, field) ? json[field] : undefined
 
-const decodeJobList = decodeOption(GitHubJobList)
+      return Array.isArray(list)
+        ? Option.some(list.flatMap(item => Option.toArray(decodeItem(item))))
+        : Option.none()
+    })
+  }
 
-const decodeRunnerList = decodeOption(GitHubRunnerList)
+export const parseRunList = items(GitHubRun, 'workflow_runs')
 
-const decodeAnnotations = decodeOption(Schema.Array(GitHubAnnotation))
+export const parseRun = Schema.decodeUnknownOption(Schema.fromJsonString(GitHubRun))
 
-export const parseRunList = (body: string) => Option.map(decodeRunList(body), _ => _.workflow_runs)
+export const parseJobList = items(GitHubJob, 'jobs')
 
-export const parseRun = (body: string) => decodeRun(body)
+export const parseRunnerList = items(GitHubRunner, 'runners')
 
-export const parseJobList = (body: string) => Option.map(decodeJobList(body), _ => _.jobs)
+export const parseAnnotations = items(GitHubAnnotation, undefined)
 
-export const parseRunnerList = (body: string) => Option.map(decodeRunnerList(body), _ => _.runners)
-
-export const parseAnnotations = (body: string) => decodeAnnotations(body)
+/** The run's page on GitHub, only ever a `https://github.com/` address. */
+export const runUrl = (repo: string, run: Pick<GitHubRun, 'id' | 'html_url'>) =>
+  run.html_url.startsWith('https://github.com/')
+    ? run.html_url
+    : `https://github.com/${repo}/actions/runs/${run.id}`
 
 // The API paths, exactly as the minter asks them (`bin/ci-runner-mint`): its kept answers are
 // found by the path.
@@ -207,7 +215,7 @@ export const runningSince = (jobs: ReadonlyArray<GitHubJob>, labels: BoxLabels) 
 
 /** An exit code says nothing a reporter's line would: those are skipped. */
 const isExitLine = (annotation: GitHubAnnotation) =>
-  /^Process completed with exit code \d+/.test(annotation.message)
+  /^Process completed with exit code \d+/.test(annotation.message ?? '')
 
 /** The first line of a message, trimmed, at most `max` characters. */
 const firstLine = (text: string, max = 240) => {
@@ -239,17 +247,22 @@ export const failureCause = (annotations: ReadonlyArray<GitHubAnnotation>) => {
 
   if (annotation === undefined) return undefined
 
-  const place = annotation.path.startsWith('.github') ? undefined : annotation.path
+  const path = annotation.path ?? ''
+  const place = path === '' || path.startsWith('.github') ? undefined : path
   const title = testTitle(annotation.title ?? undefined, place)
 
-  const test = [place === undefined ? undefined : `${place}:${annotation.start_line}`, title]
+  const line = annotation.start_line === null ? '' : `:${annotation.start_line}`
+
+  const test = [place === undefined ? undefined : `${place}${line}`, title]
     .filter(part => part !== undefined && part !== '')
     .join(' › ')
 
-  return {
-    test: test === '' ? undefined : test,
-    message: firstLine(annotation.message) || undefined
-  }
+  const message = firstLine(annotation.message ?? '')
+
+  // An annotation that names nothing says nothing.
+  return test === '' && message === ''
+    ? undefined
+    : { test: test === '' ? undefined : test, message: message === '' ? undefined : message }
 }
 
 /** A failed job's first failed step. */

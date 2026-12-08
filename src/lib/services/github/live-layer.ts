@@ -1,7 +1,7 @@
 import * as NodeChildProcessSpawner from '@effect/platform-node/NodeChildProcessSpawner'
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
 import * as NodePath from '@effect/platform-node/NodePath'
-import { Duration, Effect, Layer, Option, Semaphore, Stream } from 'effect'
+import { Clock, Duration, Effect, Layer, Option, Semaphore, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import {
   failureMessage,
@@ -12,9 +12,25 @@ import {
   searchDocument
 } from '@/lib/services/github/search'
 import type { SearchPage } from '@/lib/services/github/search'
-import { isRestPath, parseRestAnswer, remember } from '@/lib/services/github/rest'
-import { GitHub, GitHubUnavailableError } from '@/lib/services/github/service'
-import type { GitHubOperations, MergedPull, MergeWindow } from '@/lib/services/github/service'
+import {
+  isRateLimited,
+  isRestPath,
+  parseRestAnswer,
+  remember,
+  restBackoff
+} from '@/lib/services/github/rest'
+import type { RestBackoff } from '@/lib/services/github/rest'
+import {
+  GitHub,
+  GitHubRateLimitedError,
+  GitHubUnavailableError
+} from '@/lib/services/github/service'
+import type {
+  GitHubOperations,
+  MergedPull,
+  MergeWindow,
+  RestSeed
+} from '@/lib/services/github/service'
 
 export type GitHubOptions = {
   /** Extra environment for `gh` (tests put a fake one first on `PATH`). */
@@ -73,14 +89,26 @@ export const makeGitHub = (options: GitHubOptions = {}) =>
       )
 
     /** The last answer to each REST path, with its ETag. */
-    const answers = new Map<string, { readonly etag: string; readonly body: string }>()
+    const answers = new Map<string, RestSeed>()
+
+    /** The rate limit's backoff, while one runs. */
+    let backoff: RestBackoff | undefined
 
     // `gh api` exits 1 on a 304: the status line in its output (`-i`) tells, not the exit code.
-    const restAnswer = (apiPath: string) =>
+    const restAnswer = (apiPath: string, seed: RestSeed | undefined) =>
       Effect.gen(function* () {
         if (!isRestPath(apiPath)) return yield* unavailable(`not a repository path: ${apiPath}`)
 
-        const kept = answers.get(apiPath)
+        const before = yield* Clock.currentTimeMillis
+
+        if (backoff !== undefined && before < backoff.until) {
+          return yield* new GitHubRateLimitedError({
+            message: 'GitHub rate limit: backing off',
+            until: backoff.until
+          })
+        }
+
+        const kept = answers.get(apiPath) ?? seed
 
         const [stdout, exitCode] = yield* gh([
           'api',
@@ -91,7 +119,22 @@ export const makeGitHub = (options: GitHubOptions = {}) =>
 
         const answer = parseRestAnswer(stdout)
 
-        if (answer?.status === 304 && kept !== undefined) return kept.body
+        if (answer !== undefined && isRateLimited(answer)) {
+          backoff = restBackoff(answer, yield* Clock.currentTimeMillis, backoff)
+
+          return yield* new GitHubRateLimitedError({
+            message: `GitHub answered ${answer.status} for ${apiPath}: rate limited`,
+            until: backoff.until
+          })
+        }
+
+        if (answer !== undefined) backoff = undefined
+
+        if (answer?.status === 304 && kept !== undefined) {
+          remember(answers, apiPath, kept)
+
+          return kept.body
+        }
 
         if (answer?.status === 200) {
           if (answer.etag !== undefined) {
@@ -169,7 +212,7 @@ export const makeGitHub = (options: GitHubOptions = {}) =>
     const operations: GitHubOperations = {
       merged: window => merged(window).pipe(Effect.withSpan('github.merged')),
       mergedCount: window => mergedCount(window).pipe(Effect.withSpan('github.mergedCount')),
-      rest: apiPath => restAnswer(apiPath).pipe(Effect.withSpan('github.rest'))
+      rest: (apiPath, seed) => restAnswer(apiPath, seed).pipe(Effect.withSpan('github.rest'))
     }
 
     return operations

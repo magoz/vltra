@@ -85,6 +85,8 @@ describe('the merge queue', () => {
     const entry = busyCi.mergeQueue?.entries[0]
 
     expect(entry && gateStateText(entry, ciNow)).toBe('gate 3m')
+    // A later write within the stage (the title, a run found) keeps its time.
+    expect(entry && gateStateText({ ...entry, updatedAt: ciNow - 1000 }, ciNow)).toBe('gate 3m')
     expect(entry && gateStateText({ ...entry, outcome: 'failed' }, ciNow)).toBe('failed at gate')
     expect(entry && gateStateText({ ...entry, outcome: 'stopped' }, ciNow)).toBe('stopped at gate')
     expect(entry && gateStateText({ ...entry, stage: 'smoke', outcome: 'passed' }, ciNow)).toBe(

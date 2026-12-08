@@ -16,7 +16,15 @@ export type MinterState = {
   readonly fullRuns: string | undefined
   /** When it last looked at GitHub, epoch ms (`api.log`'s last `poll`); absent when unknown. */
   readonly polledAt: number | undefined
+  /**
+   * Until when it holds off GitHub after a rate limit, epoch ms (`backoff`: `<until s> <delay>`);
+   * absent when it does not. Vltra asks GitHub nothing meanwhile: the quota is shared.
+   */
+  readonly backoffUntil: number | undefined
 }
+
+/** The minter's last answer to an API path and the ETag GitHub sent with it (absent: none). */
+export type KeptAnswer = { readonly body: string; readonly etag: string | undefined }
 
 export type CiFilesOperations = {
   /** The minter's state; none where it does not run (no config or runtime directory). */
@@ -25,7 +33,7 @@ export type CiFilesOperations = {
    * The minter's last GitHub answer to an API path (its ETag cache, `etag/<key>.body`), as it
    * asked it; none when it never asked that path. Never a credential: lists and jobs only.
    */
-  readonly answer: (path: string) => Effect.Effect<Option.Option<string>>
+  readonly answer: (path: string) => Effect.Effect<Option.Option<KeptAnswer>>
   /**
    * The merge gate's status files' texts (`tm.sh`, `pr-<N>.json`); none without its directory.
    */

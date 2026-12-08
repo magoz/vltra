@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, describe, expect, it } from '@effect/vitest'
 import { Effect, Option } from 'effect'
-import { answerKey, lastPoll, makeCiFiles } from '@/lib/services/ci-files/live-layer'
+import { answerKey, backoffEnd, lastPoll, makeCiFiles } from '@/lib/services/ci-files/live-layer'
 
 const base = mkdtempSync(path.join(tmpdir(), 'vltra-ci-files-'))
 
@@ -42,6 +42,11 @@ describe('CiFiles', () => {
     expect(lastPoll('1796724501 304 runs-list\n')).toBeUndefined()
   })
 
+  it("reads the minter's backoff: until when, in epoch ms", () => {
+    expect(backoffEnd('1796724600 120\n')).toBe(1_796_724_600_000)
+    expect(backoffEnd('nonsense')).toBeUndefined()
+  })
+
   it.effect('answers nothing where no minter runs, no queue without its folder', () =>
     Effect.gen(function* () {
       expect(yield* files.minter).toEqual(Option.none())
@@ -65,6 +70,8 @@ describe('CiFiles', () => {
         `${'1796724000 304 jobs\n'.repeat(2000)}1796724500 poll poll\n1796724501 304 runs-list\n`
       )
       writeFileSync(path.join(runtimeDir, 'etag', `${answerKey(listPath)}.body`), '{"x":1}')
+      writeFileSync(path.join(runtimeDir, 'etag', `${answerKey(listPath)}.etag`), 'W/"e1"\n')
+      writeFileSync(path.join(runtimeDir, 'backoff'), '1796724600 60\n')
       writeFileSync(path.join(gateDir, 'pr-820.json'), '{"pr":820}')
       // A status file on its way in, and anything else there, are not read.
       writeFileSync(path.join(gateDir, '.pr-821.json.77'), '{"pr":821}')
@@ -77,10 +84,13 @@ describe('CiFiles', () => {
           admitted: '[]\n',
           skipped: '[]',
           fullRuns: '2\n',
-          polledAt: 1_796_724_500_000
+          polledAt: 1_796_724_500_000,
+          backoffUntil: 1_796_724_600_000
         })
       )
-      expect(yield* files.answer(listPath)).toEqual(Option.some('{"x":1}'))
+      expect(yield* files.answer(listPath)).toEqual(
+        Option.some({ body: '{"x":1}', etag: 'W/"e1"' })
+      )
       expect(yield* files.gateStatuses).toEqual(Option.some(['{"pr":820}']))
       expect(yield* files.command(42)).toEqual(Option.some('bash ./tm.sh 820'))
       expect(yield* files.command(-1)).toEqual(Option.none())

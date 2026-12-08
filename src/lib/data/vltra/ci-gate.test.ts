@@ -71,6 +71,32 @@ describe("tm.sh's file", () => {
   })
 })
 
+describe('stages', () => {
+  it("times a stage from its start, the file's last write when it has none", () => {
+    const [timed, older] = mergeQueue(
+      [
+        status(821, { stage: 'gate', stageAt: seconds(9), updatedAt: seconds(1) }),
+        status(822, { updatedAt: seconds(4) })
+      ],
+      () => true,
+      now
+    ).entries
+
+    expect(timed?.stageAt).toBe(now - 9 * 60_000)
+    expect(older?.stageAt).toBe(now - 4 * 60_000)
+  })
+
+  it('reads a gate stopped by an interrupt as stopped, whatever its pid', () => {
+    expect(
+      mergeQueue(
+        [status(823, { outcome: 'stopped', detail: 'interrupted at waiting' })],
+        () => true,
+        now
+      ).entries[0]
+    ).toMatchObject({ outcome: 'stopped', detail: 'interrupted at waiting' })
+  })
+})
+
 describe('mergeQueue', () => {
   const alive = (pid: number) => pid !== 999
 

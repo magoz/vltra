@@ -140,7 +140,9 @@ export const GateEntry = Schema.Struct({
   detail: Schema.optional(Schema.String),
   /** When `tm.sh` started for it, epoch ms. */
   startedAt: Schema.Number,
-  /** When its stage last changed, epoch ms. */
+  /** When its stage began, epoch ms (the pill's time). */
+  stageAt: Schema.Number,
+  /** When `tm.sh` last wrote it, epoch ms. */
   updatedAt: Schema.Number,
   /** A `--dry` run: it gates, never merges. */
   dry: Schema.Boolean,

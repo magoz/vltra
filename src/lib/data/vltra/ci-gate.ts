@@ -7,12 +7,13 @@ import type { GateEntry, MergeQueue } from '@/domain/Ci'
 //
 //   { "version": 1, "repo": "magoz/o-o", "pr": 820, "head": "<40-hex sha>", "title": "…",
 //     "stage": "waiting" | "gate" | "merged" | "deploy" | "smoke",
-//     "outcome": "running" | "passed" | "failed", "detail": "…",
-//     "startedAt": <unix s>, "updatedAt": <unix s>, "pid": <tm.sh's pid>, "dry": false,
+//     "outcome": "running" | "passed" | "failed" | "stopped", "detail": "…",
+//     "startedAt": <unix s>, "stageAt": <unix s>, "updatedAt": <unix s>, "pid": <tm.sh's pid>,
+//     "dry": false,
 //     "gateRun": <run id>, "prRun": <run id>, "deployRun": <run id> }
 //
-// `title`, `detail` and the run ids only once known. Vltra reads them (DESIGN.md "CI"), never
-// writes them.
+// `title`, `detail` and the run ids only once known; `stageAt` changes only with the stage (files
+// from before it fall back to `updatedAt`). Vltra reads them (DESIGN.md "CI"), never writes them.
 
 /** One status file as `tm.sh` writes it. */
 export const GateStatusFile = Schema.Struct({
@@ -22,9 +23,10 @@ export const GateStatusFile = Schema.Struct({
   head: Schema.String,
   title: Schema.optional(Schema.String),
   stage: GateStage,
-  outcome: Schema.Literals(['running', 'passed', 'failed']),
+  outcome: Schema.Literals(['running', 'passed', 'failed', 'stopped']),
   detail: Schema.optional(Schema.String),
   startedAt: Schema.Number,
+  stageAt: Schema.optional(Schema.Number),
   updatedAt: Schema.Number,
   pid: Schema.Number,
   dry: Schema.Boolean,
@@ -88,6 +90,7 @@ export const mergeQueue = (
         outcome,
         detail: file.detail,
         startedAt: file.startedAt * 1000,
+        stageAt: (file.stageAt ?? file.updatedAt) * 1000,
         updatedAt,
         dry: file.dry,
         gateRun: file.gateRun,

@@ -22,6 +22,7 @@ import {
   runnerListPath,
   runningSince,
   runPath,
+  runUrl,
   timeOf
 } from '@/lib/data/vltra/ci-github'
 import type { BoxLabels, GitHubJob, GitHubRun, GitHubRunner } from '@/lib/data/vltra/ci-github'
@@ -84,7 +85,8 @@ export const minterConfig = (state: Pick<MinterState, 'config' | 'fullRuns'>): M
   return {
     repos: repos.filter(repo => /^[\w.-]+\/[\w.-]+$/.test(repo)),
     slots: count(env.get('CI_SLOTS'), 0),
-    fullRuns: count(state.fullRuns, configured),
+    // The minter writes `full-runs` only while configured past one: a stale file says nothing then.
+    fullRuns: configured > 1 ? Math.min(configured, count(state.fullRuns, configured)) : configured,
     fastRuns: count(env.get('CI_FAST_RUNS'), 1),
     labels: {
       full: env.get('CI_DEMAND_LABEL') ?? 'box',
@@ -140,7 +142,7 @@ const toCiRun = (
   return {
     repo,
     id: run.id,
-    url: run.html_url,
+    url: runUrl(repo, run),
     event,
     branch: run.head_branch ?? '',
     pr,
@@ -271,7 +273,7 @@ export const ciFailure = (
   return {
     repo,
     id: run.id,
-    url: run.html_url,
+    url: runUrl(repo, run),
     event,
     branch: run.head_branch ?? '',
     pr,
@@ -304,6 +306,12 @@ const liveStatuses = ['queued', 'pending', 'in_progress'] as const
 const parsed = <A>(body: Option.Option<string>, parse: (text: string) => Option.Option<A>) =>
   Option.flatMap(body, parse)
 
+/** A lookup kept per run: its answer, or when to try again after a failed read. */
+type Lookup<A> = { readonly value: A } | { readonly retryAt: number }
+
+const answered = <A>(lookup: Lookup<A> | undefined, now: number) =>
+  lookup !== undefined && ('value' in lookup || lookup.retryAt > now)
+
 export const makeCi = Effect.gen(function* () {
   const files = yield* CiFiles
   const github = yield* GitHub
@@ -321,39 +329,100 @@ export const makeCi = Effect.gen(function* () {
   }>({ at: Number.NEGATIVE_INFINITY, runs: new Map() })
 
   // Kept per run (the latest `restCacheSize`): its PR number, whether it ran on the box, why it
-  // failed.
-  const prs = new Map<string, number | null>()
+  // failed, and its jobs as Vltra read them itself (a run the minter has not read yet). A failed
+  // read is kept as such until `finishedEvery` later, never retried on every summary.
+  const prs = new Map<string, Lookup<number | undefined>>()
   const boxRuns = new Map<string, boolean>()
-  const failures = new Map<string, FailureDetail>()
+  const failures = new Map<string, Lookup<FailureDetail>>()
+  const ownJobs = new Map<string, { readonly at: number; readonly body: string }>()
 
-  /** The minter's answer while it polls; else GitHub's (its own ETags), the minter's on failure. */
-  const answer = (apiPath: string, fresh: boolean) =>
-    fresh
-      ? files.answer(apiPath)
-      : github.rest(apiPath).pipe(
-          Effect.map(Option.some),
-          Effect.catch(() => files.answer(apiPath))
+  /**
+   * One summary's way to GitHub: none while the minter backs off after a rate limit (the quota
+   * is shared; `GitHub.rest` keeps Vltra's own backoff), else a conditional read seeded with the
+   * minter's ETag for the path, so a first read of an unchanged answer is free too.
+   */
+  const asker = (state: MinterState, now: number) => {
+    const allowed = state.backoffUntil === undefined || state.backoffUntil <= now
+
+    const ask = (apiPath: string) =>
+      Effect.gen(function* () {
+        if (!allowed) return Option.none<string>()
+
+        const kept = yield* files.answer(apiPath)
+
+        const seed = Option.flatMap(kept, ({ body, etag }) =>
+          etag === undefined ? Option.none() : Option.some({ body, etag })
         )
 
-  const liveRuns = (config: MinterConfig, admitted: ReadonlyArray<RunKey>, fresh: boolean) =>
+        return yield* github.rest(apiPath, Option.getOrUndefined(seed)).pipe(
+          Effect.map(Option.some),
+          Effect.catch(() => Effect.succeed(Option.none<string>()))
+        )
+      })
+
+    return { allowed, ask }
+  }
+
+  type Ask = ReturnType<typeof asker>['ask']
+
+  const kept = (apiPath: string) =>
+    Effect.map(files.answer(apiPath), answer => Option.map(answer, ({ body }) => body))
+
+  /** The minter's answer while it polls; else GitHub's, the minter's when GitHub has none. */
+  const answer = (apiPath: string, fresh: boolean, ask: Ask) =>
+    fresh
+      ? kept(apiPath)
+      : Effect.flatMap(ask(apiPath), read =>
+          Option.isSome(read) ? Effect.succeed(read) : kept(apiPath)
+        )
+
+  const liveRuns = (
+    config: MinterConfig,
+    admitted: ReadonlyArray<RunKey>,
+    fresh: boolean,
+    ask: Ask,
+    now: number
+  ) =>
     Effect.gen(function* () {
       const isAdmitted = (repo: string, id: number) =>
         admitted.some(key => key.repo === repo && key.id === id)
 
-      // Without the minter, GitHub is asked only for the admitted runs' jobs: a waiting run's
-      // kept answer only places it in the queue.
+      // The minter's jobs of a run while it polls (and of a waiting run always: they only place it
+      // in the queue); an admitted run's from GitHub once it stopped. A run the minter has not
+      // read (queued after its last poll) is read from GitHub, again at most once a minute.
       const jobsOf = (repo: string, run: GitHubRun) =>
-        Effect.map(
-          answer(jobListPath(repo, run.id, run.run_attempt), fresh || !isAdmitted(repo, run.id)),
-          body => Option.getOrUndefined(parsed(body, parseJobList))
-        )
+        Effect.gen(function* () {
+          const path = jobListPath(repo, run.id, run.run_attempt)
+          const minters = yield* kept(path)
+
+          if (Option.isSome(minters) && (fresh || !isAdmitted(repo, run.id))) {
+            return Option.getOrUndefined(parseJobList(minters.value))
+          }
+
+          const key = keyOf(repo, run.id)
+          const own = ownJobs.get(key)
+
+          if (Option.isNone(minters) && own !== undefined && now - own.at < finishedEvery) {
+            return Option.getOrUndefined(parseJobList(own.body))
+          }
+
+          const read = yield* ask(path)
+
+          if (Option.isSome(read)) remember(ownJobs, key, { at: now, body: read.value })
+
+          const body = Option.isSome(read)
+            ? read
+            : Option.orElse(minters, () => Option.fromUndefinedOr(own?.body))
+
+          return Option.getOrUndefined(parsed(body, parseJobList))
+        })
 
       const perRepo = yield* Effect.forEach(
         config.repos,
         repo =>
           Effect.gen(function* () {
             const lists = yield* Effect.forEach(liveStatuses, status =>
-              answer(runListPath(repo, status), fresh)
+              answer(runListPath(repo, status), fresh, ask)
             )
 
             const runs = lists.flatMap(body =>
@@ -366,7 +435,7 @@ export const makeCi = Effect.gen(function* () {
             const missing = yield* Effect.forEach(
               admitted.filter(key => key.repo === repo && !listed.has(key.id)),
               key =>
-                Effect.map(answer(runPath(repo, key.id), fresh), body =>
+                Effect.map(answer(runPath(repo, key.id), fresh, ask), body =>
                   Option.toArray(parsed(body, parseRun)).filter(run => run.status !== 'completed')
                 )
             )
@@ -383,41 +452,37 @@ export const makeCi = Effect.gen(function* () {
 
   /**
    * The pull request of each pull request run shown: read once (the minter's answer when it kept
-   * one), a run with none remembered as such.
+   * one); a run with none remembered as such, a failed read tried again a minute later.
    */
-  const learnPrs = (shown: ReadonlyArray<CiRun>) =>
+  const learnPrs = (shown: ReadonlyArray<CiRun>, ask: Ask, now: number) =>
     Effect.forEach(
       shown.filter(
         row =>
-          row.event === 'pull_request' && row.pr === undefined && !prs.has(keyOf(row.repo, row.id))
+          row.event === 'pull_request' &&
+          row.pr === undefined &&
+          !answered(prs.get(keyOf(row.repo, row.id)), now)
       ),
       row =>
         Effect.gen(function* () {
           const path = runPath(row.repo, row.id)
-          const kept = parsed(yield* files.answer(path), parseRun)
-
-          const read = Option.isSome(kept)
-            ? kept
-            : yield* github.rest(path).pipe(
-                Effect.map(parseRun),
-                Effect.catch(() => Effect.succeed(Option.none<GitHubRun>()))
-              )
+          const minters = parsed(yield* kept(path), parseRun)
+          const read = Option.isSome(minters) ? minters : parsed(yield* ask(path), parseRun)
 
           remember(
             prs,
             keyOf(row.repo, row.id),
             Option.match(read, {
-              onNone: () => null,
-              onSome: value => value.pull_requests?.[0]?.number ?? null
+              onNone: (): Lookup<number | undefined> => ({ retryAt: now + finishedEvery }),
+              onSome: value => ({ value: value.pull_requests?.[0]?.number })
             })
           )
         }),
       { concurrency: 2, discard: true }
     )
 
-  const runners = (config: MinterConfig, fresh: boolean) =>
+  const runners = (config: MinterConfig, fresh: boolean, ask: Ask) =>
     Effect.map(
-      Effect.forEach(config.repos, repo => answer(runnerListPath(repo), fresh), {
+      Effect.forEach(config.repos, repo => answer(runnerListPath(repo), fresh, ask), {
         concurrency: 2
       }),
       bodies => bodies.flatMap(body => Option.getOrElse(parsed(body, parseRunnerList), () => []))
@@ -432,7 +497,7 @@ export const makeCi = Effect.gen(function* () {
       if (known !== undefined) return known
 
       const jobs = parsed(
-        yield* files.answer(jobListPath(entry.repo, entry.run.id, entry.run.run_attempt)),
+        yield* kept(jobListPath(entry.repo, entry.run.id, entry.run.run_attempt)),
         parseJobList
       )
 
@@ -446,28 +511,30 @@ export const makeCi = Effect.gen(function* () {
       return box
     })
 
-  /** Each repository's latest finished runs, at most once a minute; a failed read keeps its last. */
-  const finishedRuns = (config: MinterConfig, now: number) =>
+  /**
+   * Each repository's latest finished runs, at most once a minute (none asked while GitHub may
+   * not be); a failed read keeps its last.
+   */
+  const finishedRuns = (config: MinterConfig, now: number, ask: Ask, allowed: boolean) =>
     Effect.gen(function* () {
-      const kept = yield* Ref.get(finished)
+      const known = yield* Ref.get(finished)
 
-      if (now - kept.at < finishedEvery) return Array.from(kept.runs.values()).flat()
+      if (!allowed || now - known.at < finishedEvery) {
+        return Array.from(known.runs.values()).flat()
+      }
 
-      const runs = new Map(kept.runs)
+      const runs = new Map(known.runs)
 
       yield* Effect.forEach(
         config.repos,
         repo =>
-          github.rest(finishedListPath(repo)).pipe(
-            Effect.map(body =>
-              Option.map(parseRunList(body), list =>
-                runs.set(
-                  repo,
-                  list.map(run => ({ repo, run }))
-                )
+          Effect.map(ask(finishedListPath(repo)), body =>
+            Option.map(parsed(body, parseRunList), list =>
+              runs.set(
+                repo,
+                list.map(run => ({ repo, run }))
               )
-            ),
-            Effect.ignore
+            )
           ),
         { concurrency: 2, discard: true }
       )
@@ -477,47 +544,55 @@ export const makeCi = Effect.gen(function* () {
       return Array.from(runs.values()).flat()
     })
 
-  /** A failed run's failing job and why: read once (a failed read is tried again next time). */
-  const failureDetail = (config: MinterConfig, entry: FinishedRun) =>
+  /**
+   * A failed run's failing job and why: read once; a failed read keeps what it has and is tried
+   * again a minute later.
+   */
+  const failureDetail = (config: MinterConfig, entry: FinishedRun, ask: Ask, now: number) =>
     Effect.gen(function* () {
       const key = `${keyOf(entry.repo, entry.run.id)}#${entry.run.run_attempt}`
       const known = failures.get(key)
 
-      if (known !== undefined) return known
+      if (known !== undefined && 'value' in known) return known.value
 
-      const jobs = yield* github
-        .rest(jobListPath(entry.repo, entry.run.id, entry.run.run_attempt))
-        .pipe(Effect.map(parseJobList))
+      if (known !== undefined && known.retryAt > now) return undefined
 
-      const job = Option.getOrElse(jobs, () => []).find(
+      const retry = () => {
+        remember(failures, key, { retryAt: now + finishedEvery })
+
+        return undefined
+      }
+
+      const jobs = parsed(
+        yield* ask(jobListPath(entry.repo, entry.run.id, entry.run.run_attempt)),
+        parseJobList
+      )
+
+      if (Option.isNone(jobs)) return retry()
+
+      const job = jobs.value.find(
         candidate =>
           jobClass(candidate, config.labels) !== undefined && isFailure(candidate.conclusion)
       )
 
-      if (job === undefined) {
-        const none: FailureDetail = {}
+      const annotations =
+        job === undefined
+          ? Option.none()
+          : parsed(yield* ask(annotationsPath(entry.repo, job.id)), parseAnnotations)
 
-        remember(failures, key, none)
-
-        return none
-      }
-
-      const annotations = yield* github
-        .rest(annotationsPath(entry.repo, job.id))
-        .pipe(Effect.map(parseAnnotations))
+      if (job !== undefined && Option.isNone(annotations)) return retry()
 
       const cause = Option.flatMap(annotations, list => Option.fromUndefinedOr(failureCause(list)))
 
-      const detail: FailureDetail = {
-        job: job.name,
-        step: failedStep(job),
-        ...Option.getOrUndefined(cause)
-      }
+      const detail: FailureDetail =
+        job === undefined
+          ? {}
+          : { job: job.name, step: failedStep(job), ...Option.getOrUndefined(cause) }
 
-      remember(failures, key, detail)
+      remember(failures, key, { value: detail })
 
       return detail
-    }).pipe(Effect.catch(() => Effect.succeed(undefined)))
+    })
 
   const queue = Effect.gen(function* () {
     const texts = yield* files.gateStatuses
@@ -545,9 +620,10 @@ export const makeCi = Effect.gen(function* () {
     const state = minter.value
     const config = minterConfig(state)
     const fresh = state.polledAt !== undefined && now - state.polledAt < minterFresh
+    const { allowed, ask } = asker(state, now)
     const admitted = parseRunKeys(state.admitted)
     const skipped = parseRunKeys(state.skipped)
-    const live = yield* liveRuns(config, admitted, fresh)
+    const live = yield* liveRuns(config, admitted, fresh, ask, now)
     const merge = yield* queue
 
     for (const { repo, run, jobs } of live) {
@@ -557,7 +633,11 @@ export const makeCi = Effect.gen(function* () {
     }
 
     const facts: RunFacts = {
-      pr: (repo, id) => prs.get(keyOf(repo, id)) ?? undefined,
+      pr: (repo, id) => {
+        const lookup = prs.get(keyOf(repo, id))
+
+        return lookup !== undefined && 'value' in lookup ? lookup.value : undefined
+      },
       gateTitle: (repo, pr) =>
         Option.isSome(merge) && merge.value.repo === repo
           ? merge.value.entries.find(entry => entry.pr === pr)?.title
@@ -567,10 +647,10 @@ export const makeCi = Effect.gen(function* () {
     const admission = { admitted, skipped }
     const shown = ciRuns(live, admission, config.labels, facts)
 
-    yield* learnPrs([...shown.running, ...shown.waiting])
+    yield* learnPrs([...shown.running, ...shown.waiting], ask, now)
 
     const { running, waiting } = ciRuns(live, admission, config.labels, facts)
-    const done = yield* finishedRuns(config, now)
+    const done = yield* finishedRuns(config, now, ask, allowed)
     const isBox = isBoxRun(config)
     const box = new Set<FinishedRun>()
 
@@ -581,7 +661,9 @@ export const makeCi = Effect.gen(function* () {
     const latest = latestFinished(done, entry => box.has(entry))
 
     const detail =
-      latest.failure === undefined ? undefined : yield* failureDetail(config, latest.failure)
+      latest.failure === undefined
+        ? undefined
+        : yield* failureDetail(config, latest.failure, ask, now)
 
     const reading = Option.getOrUndefined(yield* host.reading)
 
@@ -593,7 +675,7 @@ export const makeCi = Effect.gen(function* () {
       failed: latest.failed,
       latestFailure:
         latest.failure === undefined ? undefined : ciFailure(latest.failure, detail, facts),
-      box: ciBox(config, running, yield* runners(config, fresh), reading),
+      box: ciBox(config, running, yield* runners(config, fresh, ask), reading),
       mergeQueue: Option.getOrUndefined(merge)
     })
   }).pipe(Effect.withSpan('ci.summary'))
@@ -601,9 +683,9 @@ export const makeCi = Effect.gen(function* () {
   const summary = permit.withPermits(1)(
     Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis
-      const kept = yield* Ref.get(last)
+      const known = yield* Ref.get(last)
 
-      if (now - kept.at < summaryEvery) return kept.value
+      if (now - known.at < summaryEvery) return known.value
 
       const value = yield* compute
 

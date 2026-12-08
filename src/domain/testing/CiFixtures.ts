@@ -18,14 +18,20 @@ const run = (fields: Partial<CiRun> & Pick<CiRun, 'repo' | 'id'>): CiRun => ({
   ...fields
 })
 
-const gate = (fields: Partial<GateEntry> & Pick<GateEntry, 'pr'>): GateEntry => ({
-  stage: 'waiting',
-  outcome: 'active',
-  startedAt: ciNow - 20 * minute,
-  updatedAt: ciNow - 6 * minute,
-  dry: false,
-  ...fields
-})
+/** A pull request in the gate; its stage began when it was last written unless said. */
+const gate = (fields: Partial<GateEntry> & Pick<GateEntry, 'pr'>): GateEntry => {
+  const updatedAt = fields.updatedAt ?? ciNow - 6 * minute
+
+  return {
+    stage: 'waiting',
+    outcome: 'active',
+    startedAt: ciNow - 20 * minute,
+    stageAt: updatedAt,
+    dry: false,
+    ...fields,
+    updatedAt
+  }
+}
 
 export const busyCi: CiSummary = {
   at: ciNow,

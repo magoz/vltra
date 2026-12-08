@@ -39,6 +39,8 @@ if [ "$2" = "-i" ]; then
   echo "rest $*" >> ${JSON.stringify(log)}
   case "$*" in
     *'If-None-Match: W/"e1"'*) printf 'HTTP/2.0 304 Not Modified\r\nEtag: W/"e1"\r\n\r\n'; exit 1 ;;
+    *'If-None-Match: W/"s1"'*) printf 'HTTP/2.0 304 Not Modified\r\nEtag: W/"s1"\r\n\r\n'; exit 1 ;;
+    *repos/magoz/vltra/actions/runs/3) printf 'HTTP/2.0 429 Too Many Requests\r\nRetry-After: 60\r\n\r\n{}'; exit 1 ;;
     *repos/magoz/vltra/actions/runs/1) printf 'HTTP/2.0 200 OK\r\nEtag: W/"e1"\r\nX-Ratelimit-Remaining: 4000\r\n\r\n{"id":1}' ;;
     *) printf 'HTTP/2.0 404 Not Found\r\n\r\n{"message":"Not Found"}'; exit 1 ;;
   esac
@@ -142,6 +144,37 @@ describe('GitHubLive', () => {
 
       expect(refused.message).toBe('not a repository path: --method=DELETE')
       expect(calls()).toHaveLength(3)
+    }).pipe(Effect.provide(githubLayer()))
+  )
+
+  it.live("asks first with a seed's ETag: a 304 answers the seed's body", () =>
+    Effect.gen(function* () {
+      writeFileSync(log, '')
+
+      const github = yield* GitHub
+      const path = 'repos/magoz/vltra/actions/runs/4'
+
+      expect(yield* github.rest(path, { etag: 'W/"s1"', body: '{"seeded":1}' })).toBe(
+        '{"seeded":1}'
+      )
+      expect(calls()).toEqual([`rest api -i -H If-None-Match: W/"s1" ${path}`])
+    }).pipe(Effect.provide(githubLayer()))
+  )
+
+  it.live('backs off after a rate limit: no call until its retry-after', () =>
+    Effect.gen(function* () {
+      writeFileSync(log, '')
+
+      const github = yield* GitHub
+      const limited = yield* Effect.flip(github.rest('repos/magoz/vltra/actions/runs/3'))
+
+      expect(limited._tag).toBe('GitHubRateLimitedError')
+
+      const meanwhile = yield* Effect.flip(github.rest('repos/magoz/vltra/actions/runs/1'))
+
+      expect(meanwhile._tag).toBe('GitHubRateLimitedError')
+      // Only the refused call reached GitHub.
+      expect(calls()).toEqual(['rest api -i repos/magoz/vltra/actions/runs/3'])
     }).pipe(Effect.provide(githubLayer()))
   )
 

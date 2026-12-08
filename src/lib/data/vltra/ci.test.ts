@@ -77,6 +77,7 @@ const minter = (fields: Partial<MinterState> = {}): MinterState => ({
   skipped: '[]',
   fullRuns: '2\n',
   polledAt: now - 5000,
+  backoffUntil: undefined,
   ...fields
 })
 
@@ -204,6 +205,12 @@ describe('minterConfig', () => {
       labels: { full: 'box', light: 'box-light' },
       prefix: 'box'
     })
+    // Configured at one, the minter no longer writes `full-runs`: a stale 2 says nothing.
+    expect(
+      minterConfig({ config: config.replace('CI_FULL_RUNS=2', 'CI_FULL_RUNS=1'), fullRuns: '2\n' })
+        .fullRuns
+    ).toBe(1)
+    expect(minterConfig({ config, fullRuns: undefined }).fullRuns).toBe(2)
     expect(minterConfig({ config: '', fullRuns: undefined })).toMatchObject({
       repos: [],
       fullRuns: 1,
@@ -303,41 +310,44 @@ describe('Ci', () => {
     })
   )
 
-  it.effect('shares a summary for 10 s, finished runs for a minute, a PR number for good', () =>
-    Effect.gen(function* () {
-      const { files, github, layer } = yield* setup
+  it.effect(
+    'shares a summary for 10 s; finished runs and a failed PR lookup are read again a minute later',
+    () =>
+      Effect.gen(function* () {
+        const { files, github, layer } = yield* setup
 
-      yield* seed(files)
+        yield* seed(files)
 
-      yield* Effect.gen(function* () {
-        yield* Effect.flatMap(Ci, ci => ci.summary)
-        yield* TestClock.adjust('5 seconds')
-        yield* Effect.flatMap(Ci, ci => ci.summary)
+        yield* Effect.gen(function* () {
+          yield* Effect.flatMap(Ci, ci => ci.summary)
+          yield* TestClock.adjust('5 seconds')
+          yield* Effect.flatMap(Ci, ci => ci.summary)
 
-        expect(yield* github.restCalls).toHaveLength(3)
+          expect(yield* github.restCalls).toHaveLength(3)
 
-        yield* TestClock.adjust('10 seconds')
-        yield* Effect.flatMap(Ci, ci => ci.summary)
+          yield* TestClock.adjust('10 seconds')
+          yield* Effect.flatMap(Ci, ci => ci.summary)
 
-        expect(yield* github.restCalls).toHaveLength(3)
+          expect(yield* github.restCalls).toHaveLength(3)
 
-        yield* TestClock.adjust('1 minute')
-        // The minter polled meanwhile.
-        yield* files.setMinter(
-          minter({
-            admitted: '[{"repo":"magoz/o-o","id":1}]',
-            skipped: '[{"repo":"magoz/o-o","id":3}]',
-            polledAt: now + 70_000
-          })
-        )
-        yield* Effect.flatMap(Ci, ci => ci.summary)
+          yield* TestClock.adjust('1 minute')
+          // The minter polled meanwhile.
+          yield* files.setMinter(
+            minter({
+              admitted: '[{"repo":"magoz/o-o","id":1}]',
+              skipped: '[{"repo":"magoz/o-o","id":3}]',
+              polledAt: now + 70_000
+            })
+          )
+          yield* Effect.flatMap(Ci, ci => ci.summary)
 
-        expect((yield* github.restCalls).slice(3)).toEqual([
-          finishedListPath('magoz/o-o'),
-          finishedListPath('magoz/geoplan-neo')
-        ])
-      }).pipe(Effect.provide(layer))
-    })
+          expect((yield* github.restCalls).slice(3)).toEqual([
+            runPath('magoz/o-o', 2),
+            finishedListPath('magoz/o-o'),
+            finishedListPath('magoz/geoplan-neo')
+          ])
+        }).pipe(Effect.provide(layer))
+      })
   )
 
   it.effect('asks GitHub for the lists and the admitted runs once the minter stops polling', () =>
@@ -464,6 +474,163 @@ describe('Ci', () => {
         expect(calls.filter(path => path === jobListPath('magoz/o-o', 9, 1))).toHaveLength(1)
         expect(calls.filter(path => path === annotationsPath('magoz/o-o', 92))).toHaveLength(1)
       }).pipe(Effect.provide(layer))
+    })
+  )
+
+  it.effect('reads a run the minter has not read yet from GitHub, again only after a minute', () =>
+    Effect.gen(function* () {
+      const { files, github, layer } = yield* setup
+
+      yield* seed(files)
+      // Every slot busy: the minter stopped polling, and a run came after its last look.
+      yield* files.setMinter(
+        minter({ admitted: '[{"repo":"magoz/o-o","id":1}]', polledAt: now - 3 * minute })
+      )
+
+      const late = run(7, { run_started_at: iso(now - minute), display_title: 'Late' })
+
+      yield* github.setRest(runListPath('magoz/o-o', 'queued'), runs([waitingRun, late]))
+      yield* github.setRest(jobListPath('magoz/o-o', 7, 1), jobs([job(71, 'static')]))
+
+      yield* Effect.gen(function* () {
+        const ci = Option.getOrThrow(yield* Effect.flatMap(Ci, service => service.summary))
+
+        expect(ci.waiting.map(entry => entry.id)).toEqual([5, 2, 7])
+
+        yield* TestClock.adjust('15 seconds')
+        yield* Effect.flatMap(Ci, service => service.summary)
+        yield* TestClock.adjust('1 minute')
+        yield* Effect.flatMap(Ci, service => service.summary)
+
+        const reads = (yield* github.restCalls).filter(
+          path => path === jobListPath('magoz/o-o', 7, 1)
+        )
+
+        expect(reads).toHaveLength(2)
+      }).pipe(Effect.provide(layer))
+    })
+  )
+
+  it.effect('asks GitHub nothing while the minter backs off after a rate limit', () =>
+    Effect.gen(function* () {
+      const { files, github, layer } = yield* setup
+
+      yield* seed(files)
+      yield* files.setMinter(
+        minter({
+          admitted: '[{"repo":"magoz/o-o","id":1}]',
+          skipped: '[{"repo":"magoz/o-o","id":3}]',
+          backoffUntil: now + 5 * minute
+        })
+      )
+
+      const ci = Option.getOrThrow(yield* summary(layer))
+
+      // From the minter's answers alone.
+      expect(ci.running.map(entry => entry.id)).toEqual([1])
+      expect(yield* github.restCalls).toEqual([])
+    })
+  )
+
+  it.effect('tries a failed lookup again a minute later, not on every summary', () =>
+    Effect.gen(function* () {
+      const { files, github, layer } = yield* setup
+
+      yield* seed(files)
+      // Vltra's own backoff: GitHub refused (`GitHub.rest` fails at once while it lasts).
+      yield* github.setRateLimited(now + 30_000)
+
+      yield* Effect.gen(function* () {
+        const first = Option.getOrThrow(yield* Effect.flatMap(Ci, service => service.summary))
+
+        expect(first.waiting.find(entry => entry.id === 2)?.pr).toBeUndefined()
+
+        yield* github.setRateLimited(undefined)
+        yield* github.setRest(
+          runPath('magoz/o-o', 2),
+          JSON.stringify(run(2, { pull_requests: [{ number: 808 }] }))
+        )
+        yield* TestClock.adjust('15 seconds')
+        yield* Effect.flatMap(Ci, service => service.summary)
+
+        const prReads = () =>
+          Effect.map(github.restCalls, calls =>
+            calls.filter(path => path === runPath('magoz/o-o', 2))
+          )
+
+        expect(yield* prReads()).toHaveLength(1)
+
+        yield* TestClock.adjust('1 minute')
+
+        const later = Option.getOrThrow(yield* Effect.flatMap(Ci, service => service.summary))
+
+        expect(yield* prReads()).toHaveLength(2)
+        expect(later.waiting.find(entry => entry.id === 2)?.pr).toBe(808)
+      }).pipe(Effect.provide(layer))
+    })
+  )
+
+  it.effect("reads a failure's job again a minute after a failed read, not every summary", () =>
+    Effect.gen(function* () {
+      const { files, github, layer } = yield* setup
+
+      yield* seed(files)
+
+      const failed = run(9, {
+        status: 'completed',
+        conclusion: 'failure',
+        updated_at: iso(now - 3 * minute)
+      })
+
+      yield* finishedFor(github, 'magoz/o-o', [failed])
+      yield* files.setAnswer(jobListPath('magoz/o-o', 9, 1), jobs([job(91, 'static')]))
+
+      const jobReads = Effect.map(github.restCalls, calls =>
+        calls.filter(path => path === jobListPath('magoz/o-o', 9, 1))
+      )
+
+      yield* Effect.gen(function* () {
+        const first = Option.getOrThrow(yield* Effect.flatMap(Ci, service => service.summary))
+
+        expect(first.latestFailure?.job).toBeUndefined()
+
+        yield* github.setRest(
+          jobListPath('magoz/o-o', 9, 1),
+          jobs([job(91, 'static', { status: 'completed', conclusion: 'failure' })])
+        )
+        yield* github.setRest(annotationsPath('magoz/o-o', 91), '[]')
+        yield* TestClock.adjust('15 seconds')
+        yield* Effect.flatMap(Ci, service => service.summary)
+
+        expect(yield* jobReads).toHaveLength(1)
+
+        yield* TestClock.adjust('1 minute')
+
+        const later = Option.getOrThrow(yield* Effect.flatMap(Ci, service => service.summary))
+
+        expect(yield* jobReads).toHaveLength(2)
+        expect(later.latestFailure?.job).toBe('static')
+      }).pipe(Effect.provide(layer))
+    })
+  )
+
+  it.effect("asks GitHub with the minter's ETag for a path it kept", () =>
+    Effect.gen(function* () {
+      const { files, github, layer } = yield* setup
+
+      yield* seed(files)
+      yield* files.setMinter(
+        minter({ admitted: '[{"repo":"magoz/o-o","id":1}]', polledAt: now - 3 * minute })
+      )
+      yield* files.setAnswer(runListPath('magoz/o-o', 'pending'), runs([]), 'W/"kept"')
+
+      yield* summary(layer)
+
+      const calls = yield* github.restCalls
+      const seeds = yield* github.restSeeds
+
+      expect(seeds[calls.indexOf(runListPath('magoz/o-o', 'pending'))]).toBe('W/"kept"')
+      expect(seeds[calls.indexOf(runListPath('magoz/o-o', 'queued'))]).toBeUndefined()
     })
   )
 

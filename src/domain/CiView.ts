@@ -113,34 +113,17 @@ export const staleText = (ci: CiSummary) =>
 /** The merge queue's rows the popover lists before `+N more`. */
 export const queueShown = 3
 
-const stageWords: Readonly<Record<GateEntry['stage'], string>> = {
-  waiting: 'waiting',
-  gate: 'gate',
-  merged: 'merged',
-  deploy: 'deploy',
-  smoke: 'smoke'
-}
-
-/** The gate's stages in order, for the pills. */
-export const gateStages: ReadonlyArray<GateEntry['stage']> = [
-  'waiting',
-  'gate',
-  'merged',
-  'deploy',
-  'smoke'
-]
-
 /**
- * A pull request's state in the queue: `gate 3m` (the stage and how long it has been there),
+ * A pull request's state in the queue: `gate 3m` (the stage and how long since it began),
  * `failed at gate`, `stopped at gate` (its `tm.sh` is gone), `deployed` / `merged` (passed), each
  * `dry` when only a dry run.
  */
 export const gateStateText = (entry: GateEntry, now: number) => {
-  const stage = stageWords[entry.stage]
+  const stage = entry.stage
 
   const text =
     entry.outcome === 'active'
-      ? `${stage} ${spanText(now - entry.updatedAt)}`
+      ? `${stage} ${spanText(now - entry.stageAt)}`
       : entry.outcome === 'failed'
         ? `failed at ${stage}`
         : entry.outcome === 'stopped'

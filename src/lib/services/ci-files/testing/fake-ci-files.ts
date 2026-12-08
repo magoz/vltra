@@ -1,13 +1,13 @@
 import { Effect, Layer, Option, Ref } from 'effect'
 import { CiFiles } from '@/lib/services/ci-files/service'
-import type { MinterState } from '@/lib/services/ci-files/service'
+import type { KeptAnswer, MinterState } from '@/lib/services/ci-files/service'
 
 export type FakeCiFiles = {
   readonly layer: Layer.Layer<CiFiles>
   /** The minter's state (none: no minter here). */
   readonly setMinter: (state: MinterState | undefined) => Effect.Effect<void>
-  /** The minter's kept answer to an API path (none: it never asked it). */
-  readonly setAnswer: (path: string, body: string | undefined) => Effect.Effect<void>
+  /** The minter's kept answer to an API path (none: it never asked it), with its ETag. */
+  readonly setAnswer: (path: string, body: string | undefined, etag?: string) => Effect.Effect<void>
   /** The merge gate's status files (none: no status directory). */
   readonly setGateStatuses: (texts: ReadonlyArray<string> | undefined) => Effect.Effect<void>
   /** A running process's command line (none: gone). */
@@ -26,7 +26,7 @@ const withEntry = <K, V>(map: ReadonlyMap<K, V>, key: K, value: V | undefined) =
 /** The box's CI files in memory: no minter, no answers, no status directory until set. */
 export const makeFakeCiFiles = Effect.gen(function* () {
   const minter = yield* Ref.make<MinterState | undefined>(undefined)
-  const answers = yield* Ref.make<ReadonlyMap<string, string>>(new Map())
+  const answers = yield* Ref.make<ReadonlyMap<string, KeptAnswer>>(new Map())
   const statuses = yield* Ref.make<ReadonlyArray<string> | undefined>(undefined)
   const commands = yield* Ref.make<ReadonlyMap<number, string>>(new Map())
 
@@ -43,7 +43,10 @@ export const makeFakeCiFiles = Effect.gen(function* () {
   const fake: FakeCiFiles = {
     layer,
     setMinter: state => Ref.set(minter, state),
-    setAnswer: (path, body) => Ref.update(answers, map => withEntry(map, path, body)),
+    setAnswer: (path, body, etag) =>
+      Ref.update(answers, map =>
+        withEntry(map, path, body === undefined ? undefined : { body, etag })
+      ),
     setGateStatuses: texts => Ref.set(statuses, texts),
     setCommand: (pid, command) => Ref.update(commands, map => withEntry(map, pid, command))
   }

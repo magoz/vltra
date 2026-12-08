@@ -61,6 +61,13 @@ export const lastPoll = (log: string) => {
   return last === undefined ? undefined : Number(last) * 1000
 }
 
+/** `backoff`: `<until, unix s> <delay s>`; its end in epoch ms. */
+export const backoffEnd = (text: string) => {
+  const until = Number(text.trim().split(/\s+/)[0])
+
+  return Number.isFinite(until) && until > 0 ? until * 1000 : undefined
+}
+
 /** The minter's cache key for an API path: its SHA-256, the first 32 hex digits. */
 export const answerKey = (apiPath: string) =>
   createHash('sha256').update(apiPath).digest('hex').slice(0, 32)
@@ -79,21 +86,29 @@ export const makeCiFiles = (options: CiFilesOptions): CiFilesOperations => {
     if (config === undefined || admitted === undefined) return Option.none()
 
     const log = yield* tail(runtime('api.log'), logTail)
+    const backoff = yield* text(runtime('backoff'))
 
     return Option.some({
       config,
       admitted,
       skipped: (yield* text(runtime('skipped.json'))) ?? '[]',
       fullRuns: yield* text(runtime('full-runs')),
-      polledAt: log === undefined ? undefined : lastPoll(log)
+      polledAt: log === undefined ? undefined : lastPoll(log),
+      backoffUntil: backoff === undefined ? undefined : backoffEnd(backoff)
     })
   })
 
   const answer = (apiPath: string) =>
-    Effect.map(
-      text(path.join(options.runtimeDir, 'etag', `${answerKey(apiPath)}.body`)),
-      Option.fromUndefinedOr
-    )
+    Effect.gen(function* () {
+      const file = path.join(options.runtimeDir, 'etag', answerKey(apiPath))
+      const body = yield* text(`${file}.body`)
+
+      if (body === undefined) return Option.none()
+
+      const etag = (yield* text(`${file}.etag`))?.trim()
+
+      return Option.some({ body, etag: etag === '' ? undefined : etag })
+    })
 
   const gateStatuses = Effect.gen(function* () {
     const names = yield* read(() => readdir(options.gateDir), undefined)

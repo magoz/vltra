@@ -1,7 +1,11 @@
+import { Option } from 'effect'
 import { describe, expect, it } from 'vitest'
 import {
   eventOf,
   failureCause,
+  parseAnnotations,
+  parseRunList,
+  runUrl,
   jobState,
   prOf,
   runClass,
@@ -83,6 +87,34 @@ describe('runs', () => {
     expect(eventOf(run({ event: 'schedule' }))).toBe('other')
     expect(prOf(run({ pull_requests: [{ number: 7 }] }))).toBe(7)
     expect(prOf(run({}))).toBeUndefined()
+  })
+})
+
+describe('decoding', () => {
+  it('keeps the runs it can read when one of a list is not', () => {
+    const good = run({ id: 4 })
+    const listed = parseRunList(JSON.stringify({ workflow_runs: [good, { id: 'x' }] }))
+
+    expect(listed).toEqual(Option.some([good]))
+    expect(Option.isNone(parseRunList('{"total_count":0}'))).toBe(true)
+    expect(Option.isNone(parseRunList('{'))).toBe(true)
+  })
+
+  it('reads annotations without a path or message', () => {
+    expect(
+      parseAnnotations(
+        JSON.stringify([
+          { path: null, start_line: null, annotation_level: 'failure', message: null }
+        ])
+      ).pipe(Option.map(list => failureCause(list)))
+    ).toEqual(Option.some(undefined))
+  })
+
+  it('links only to github.com', () => {
+    expect(runUrl('magoz/o-o', run({ id: 5 }))).toBe('https://github.com/magoz/o-o/actions/runs/1')
+    expect(runUrl('magoz/o-o', { id: 5, html_url: 'https://evil.example/x' })).toBe(
+      'https://github.com/magoz/o-o/actions/runs/5'
+    )
   })
 })
 
