@@ -5,8 +5,8 @@ import { LauncherList } from '#domain/Vltra'
 import type { LauncherRepo, SessionTally, WorktreeOwner } from '#domain/Vltra'
 import { relativeTime } from '#domain/VltraFormat'
 import { Option, Predicate, Schema } from 'effect'
-import { Subscription } from 'effect/ui'
-import { Html } from 'effect/ui/html'
+import { Command, Subscription } from 'effect/ui'
+import { Html, HtmlCommand } from 'effect/ui/html'
 import { Dialog } from 'effect/ui/kit'
 import { buttonClass } from '../kit/Button.ts'
 import { cn } from '../kit/ClassNames.ts'
@@ -20,6 +20,7 @@ import {
   Suggestion,
   suggestionFor
 } from '../launches/Launcher.ts'
+import { currentItem, PhoneForm, PhoneList, PhoneSearch, phoneItems } from './LauncherPhone.ts'
 import { PrBadge } from './PrBadge.ts'
 import { ScrollIntoView } from './ScrollIntoView.ts'
 
@@ -39,7 +40,11 @@ const LauncherDialogModel = Schema.Struct({
   typed: Schema.NullOr(Schema.String),
   suggestion: Schema.NullOr(Suggestion),
   pending: Schema.Boolean,
-  error: Schema.NullOr(Schema.String)
+  error: Schema.NullOr(Schema.String),
+  // The phone's screen (`LauncherPhone.ts`): the tapped row, and the repositories unfolded.
+  selected: Schema.NullOr(Schema.String),
+  unfolded: Schema.ReadonlySet(Schema.String),
+  showAll: Schema.ReadonlySet(Schema.String)
 })
 
 type LauncherDialogModel = typeof LauncherDialogModel.Type
@@ -72,6 +77,18 @@ const formOf = (model: LauncherDialogModel) => {
     ready: wanted !== '' && (model.typed === null || valid)
   }
 }
+
+const foldsOf = (model: LauncherDialogModel) => ({
+  unfolded: model.unfolded,
+  showAll: model.showAll
+})
+
+/** The phone's selected row (`LauncherPhone.ts`). */
+const phoneCurrent = (list: LauncherList | null, model: LauncherDialogModel) =>
+  currentItem(phoneItems(list, model.query, foldsOf(model)), model.selected)
+
+const toggled = (set: ReadonlySet<string>, value: string): ReadonlySet<string> =>
+  set.has(value) ? new Set([...set].filter(item => item !== value)) : new Set([...set, value])
 
 const startSession = (item: PaletteItem) =>
   StartSession.make({ directory: placeDirectory(item), place: placeName(item) })
@@ -140,6 +157,10 @@ const textareaClass =
 const popupClass =
   'bg-popover text-popover-foreground fixed z-50 flex flex-col border font-mono text-sm outline-none transition-opacity duration-100 data-starting-style:opacity-0 data-ending-style:opacity-0 max-lg:inset-0 max-lg:pb-[env(safe-area-inset-bottom)] lg:top-[12vh] lg:left-1/2 lg:max-h-[70vh] lg:w-[40rem] lg:-translate-x-1/2'
 
+/** The phone's: the whole screen, the page's ground, under the status bar. */
+const phonePopupClass =
+  'bg-background text-popover-foreground fixed inset-0 z-50 flex flex-col font-mono text-sm outline-none transition-opacity duration-100 data-starting-style:opacity-0 data-ending-style:opacity-0 pt-[env(safe-area-inset-top)]'
+
 const backdropClass =
   'fixed inset-0 isolate z-50 bg-black/40 transition-opacity duration-100 data-starting-style:opacity-0 data-ending-style:opacity-0'
 
@@ -160,7 +181,9 @@ export const LauncherDialog = Html.component({
   props: Schema.Struct({
     list: Schema.NullOr(LauncherList),
     request: LauncherRequest,
-    now: Schema.Number
+    now: Schema.Number,
+    /** The phone's full-screen screen (`LauncherPhone.ts`) instead of the palette. */
+    phone: Schema.Boolean
   }),
   model: LauncherDialogModel,
   message: LauncherDialogMessage,
@@ -176,11 +199,18 @@ export const LauncherDialog = Html.component({
     typed: null,
     suggestion: null,
     pending: false,
-    error: null
+    error: null,
+    selected: null,
+    unfolded: new Set(),
+    showAll: new Set()
   }),
   update: {
-    RequestedCloseDialog: $ => $.emit(LauncherDialogEvents.RequestedClose()),
-    TypedQuery: ($, { text }) => $.evolve({ query: text, cursor: 0 }),
+    // Android's back on the phone's form returns to the list; on the list it closes.
+    RequestedCloseDialog: ($, { reason }) =>
+      $.props.phone && $.model.repo !== null && reason === 'close-watcher'
+        ? $.evolve({ repo: null, error: null })
+        : $.emit(LauncherDialogEvents.RequestedClose()),
+    TypedQuery: ($, { text }) => $.evolve({ query: text, cursor: 0, selected: null }),
     ClickedRow: ($, { index }) => $.evolve({ cursor: index }),
     PressedKey: ($, { key, shift, editable, composing }) => {
       const model = $.model
@@ -246,7 +276,32 @@ export const LauncherDialog = Html.component({
     },
     Launched: ($, { launchID, branch }) =>
       $.evolve({ pending: false }).emit(LauncherDialogEvents.Launched({ launchID, branch })),
-    FailedLaunch: ($, { message }) => $.evolve({ pending: false, error: message })
+    FailedLaunch: ($, { message }) => $.evolve({ pending: false, error: message }),
+    SelectedPhoneRow: ($, { key }) => $.evolve({ selected: key }),
+    ToggledFold: ($, { directory }) => {
+      const model = $.model
+      const current = phoneCurrent($.props.list, model)
+
+      // Folding the selected worktree away selects its repository instead.
+      const folded = current?.kind === 'worktree' && current.entry.directory === directory
+
+      return $.evolve({
+        unfolded: toggled(model.unfolded, directory),
+        selected: folded ? directory : model.selected
+      })
+    },
+    ShowedAllWorktrees: ($, { directory }) =>
+      $.evolve({ showAll: new Set([...$.model.showAll, directory]) }),
+    ClickedPhoneNewSession: $ => {
+      const model = $.model
+      const current = phoneCurrent($.props.list, model)
+
+      return current === undefined || model.starting !== null
+        ? model
+        : $.evolve({ starting: current.key }).run(startSession(current))
+    },
+    PressedSearchEnter: $ =>
+      $.set($.model).run(HtmlCommand.blur(PhoneSearch, () => undefined).pipe(Command.asNoop))
   },
   subscriptions: ({ model }) => {
     const form = formOf(model)
@@ -259,49 +314,68 @@ export const LauncherDialog = Html.component({
     ]
   },
   view: (h, model) => {
-    const { list, now } = h.props
+    const { list, now, phone } = h.props
+    const repo = reposOf(list).find(item => item.directory === model.repo)
 
     return Dialog(h, {
       props: { open: true },
       onEmit: {
         RequestedOpen: () => undefined,
-        RequestedClose: () => LauncherDialogMessage.RequestedCloseDialog(),
+        RequestedClose: ({ reason }) => LauncherDialogMessage.RequestedCloseDialog({ reason }),
         Settled: () => undefined
       },
       view: dialog =>
         h.div.class('contents').children(
           dialog.portal(h.div)?.children(
             dialog.backdrop(h.div)?.class(backdropClass),
-            dialog
-              .popup(h.div)
-              .attr('aria-label', 'Launcher')
-              .class(popupClass)
-              .on(
-                'keydown',
-                ({ key, shift, editable, composing }) =>
-                  (
-                    model.repo === null
-                      ? key === 'ArrowDown' ||
-                        key === 'ArrowUp' ||
-                        key === 'Enter' ||
-                        (!editable && (key === 'j' || key === 'k'))
-                      : // The form: Enter creates; Shift+Enter is a new line, IME composing too.
-                        key === 'Enter' && !shift && !composing
+            phone
+              ? dialog
+                  .popup(h.div)
+                  .attr('aria-label', 'Launcher')
+                  .class(phonePopupClass)
+                  .children(
+                    // The list stays under the form (hidden), as it was left.
+                    PhoneList(h, dialog, {
+                      list,
+                      now,
+                      query: model.query,
+                      selected: model.selected,
+                      folds: foldsOf(model),
+                      starting: model.starting,
+                      hidden: repo !== undefined
+                    }),
+                    repo !== undefined && PhoneForm(h, dialog, repo, phoneFormOf(model))
                   )
-                    ? LauncherDialogMessage.PressedKey({ key, shift, editable, composing })
-                    : undefined,
-                { preventDefault: true }
-              )
-              .children(
-                model.repo === null
-                  ? PickStep(h, dialog, model, list, now)
-                  : NewStep(
-                      h,
-                      dialog,
-                      model,
-                      reposOf(list).find(repo => repo.directory === model.repo)
-                    )
-              )
+              : dialog
+                  .popup(h.div)
+                  .attr('aria-label', 'Launcher')
+                  .class(popupClass)
+                  .on(
+                    'keydown',
+                    ({ key, shift, editable, composing }) =>
+                      (
+                        model.repo === null
+                          ? key === 'ArrowDown' ||
+                            key === 'ArrowUp' ||
+                            key === 'Enter' ||
+                            (!editable && (key === 'j' || key === 'k'))
+                          : // The form: Enter creates; Shift+Enter is a new line, IME composing too.
+                            key === 'Enter' && !shift && !composing
+                      )
+                        ? LauncherDialogMessage.PressedKey({ key, shift, editable, composing })
+                        : undefined,
+                    { preventDefault: true }
+                  )
+                  .children(
+                    model.repo === null
+                      ? PickStep(h, dialog, model, list, now)
+                      : NewStep(
+                          h,
+                          dialog,
+                          model,
+                          reposOf(list).find(repo => repo.directory === model.repo)
+                        )
+                  )
           )
         )
     })
@@ -311,6 +385,22 @@ export const LauncherDialog = Html.component({
 type Parts = Parameters<Parameters<typeof Dialog>[1]['view']>[0]
 
 type H = Html.H<LauncherDialogMessage>
+
+/** The phone form's fields. */
+const phoneFormOf = (model: LauncherDialogModel) => {
+  const form = formOf(model)
+
+  return {
+    task: model.task,
+    branch: form.branch,
+    valid: form.valid,
+    suggesting: form.suggesting,
+    suggested: form.suggested !== null,
+    ready: form.ready,
+    pending: model.pending,
+    error: model.error
+  }
+}
 
 /** Create: the launch the form asks for (the typed branch, this task's suggestion, or none yet). */
 const submission = (model: LauncherDialogModel) => {

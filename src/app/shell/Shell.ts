@@ -790,7 +790,12 @@ const ShellView = ShellDef.view((h, model) => {
           now !== undefined &&
           LauncherDialogLazy(h, {
             key: `launcher-${model.launcherOpens}`,
-            props: { list: state.launcherList ?? null, request: model.launcher, now },
+            props: {
+              list: state.launcherList ?? null,
+              request: model.launcher,
+              now,
+              phone: model.phone
+            },
             onEmit: {
               RequestedClose: () => ShellMessage.RequestedCloseLauncher(),
               StartedSession: ({ sessionID, place }) =>

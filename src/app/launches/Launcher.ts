@@ -34,7 +34,8 @@ export const Suggestion = Schema.Struct({
 })
 
 export const LauncherDialogMessage = UiSchema.TaggedEnum({
-  RequestedCloseDialog: {},
+  /** The dialog asks to close (`reason`: Escape, Android's back `close-watcher`, …). */
+  RequestedCloseDialog: { reason: Schema.String },
   TypedQuery: { text: Schema.String },
   PressedKey: {
     key: Schema.String,
@@ -53,7 +54,17 @@ export const LauncherDialogMessage = UiSchema.TaggedEnum({
   SuggestedBranch: Suggestion.fields,
   SubmittedWorktree: {},
   Launched: { launchID: Schema.String, branch: Schema.String },
-  FailedLaunch: { message: Schema.String }
+  FailedLaunch: { message: Schema.String },
+  // The phone's screen (`components/LauncherPhone.ts`).
+  /** A row tapped: the dock acts there. */
+  SelectedPhoneRow: { key: Schema.String },
+  /** A repository's worktrees unfolded under it, or folded away. */
+  ToggledFold: { directory: Schema.String },
+  /** `N more · show`: every worktree of the repository. */
+  ShowedAllWorktrees: { directory: Schema.String },
+  ClickedPhoneNewSession: {},
+  /** Enter in the search: the keyboard goes away (no keys on the phone). */
+  PressedSearchEnter: {}
 })
 
 export type LauncherDialogMessage = typeof LauncherDialogMessage.Type
