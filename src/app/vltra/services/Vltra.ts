@@ -114,7 +114,6 @@ export class Vltra extends Context.Service<
         usage: read('/api/vltra/usage', UsageSummary),
         host: read('/api/vltra/host', HostSummary),
         merges: HttpClientRequest.get('/api/vltra/merges').pipe(
-          HttpClientRequest.setHeader('cache-control', 'no-store'),
           raw.execute,
           Effect.flatMap(response =>
             response.status === 503

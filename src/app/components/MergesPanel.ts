@@ -260,7 +260,7 @@ export const MergesPanel = <M>(
       empty
         ? h.p
             .class('text-muted-foreground pt-2 text-[11px]')
-            .children('Nothing running, waiting or merged this hour')
+            .children('Nothing running, waiting, failed or merged this hour')
         : [
             h.div.class('pt-2 pb-1.5').children(ColumnHeads(h, ['Slots', 'Done', 'Age'])),
             sections.groups.length > 0 &&

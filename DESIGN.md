@@ -244,7 +244,7 @@ it too), **Projects** (`?view=projects`; the old `/projects` redirects), **Stats
 and Next's Cache Components never keeps a hidden copy of another page alive. Desktop: the tabs sit
 in the header, which also carries the count line (`6 need you · 17 working (5 waiting, 7 subagents) · 2 stuck`;
 every part only when any, so absence says zero; subagents counting those running now; it is the one part that gives way: past the room it ends in an ellipsis, the whole line in its title, so the right side never leaves the screen), the box's merges
-(`Merges 3·2` between the usage line and the host's load, "Merges" below; beside it the usage line leaves under 90rem, not 84rem), a
+(`Merges 3·2` between the usage line and the host's load, "Merges" below; beside it the usage line leaves under 91rem, not 84rem), a
 condensed usage line from the optional [`usage`](https://github.com/magoz/usage) dashboard (`Claude 45% · Codex 96% · Go 34% left`: each
 subscription's % left of its longest window (weekly, Go's monthly), red at 10% or less, details on hover), a hairline,
 then the host's load: `CPU 41% · RAM 38%` (CPU = the 1-minute load over the cores), or `CPU 93% · swap 79%`
@@ -547,8 +547,9 @@ The box tests its repositories on self-hosted runners (box repo `ci-runner/`: th
 to its caps of full and light runs, the oldest first; the rest wait queued on GitHub), and
 [`merge-queue`](https://github.com/magoz/merge-queue) merges pull requests through them, one queue
 per repository. Vltra shows both as one reading in the header, never a tab, and one list in its
-popover: every pull request or run once, with one state (Aha page v6, the reading v7's option A, the
-owner's picks, 2026-12-08).
+popover: every pull request or run once, with one state (Aha page v6, the owner's pick,
+2026-12-08; the reading started as v7's option A, `M 3·2`, and the owner had the word spelled out
+once it was live: `Merges 3·2`).
 
 - **Source:** only `merge-queue`'s `GET /api/status` (`VLTRA_MERGE_QUEUE_URL`, loopback `8321`),
   read on every `GET /api/vltra/merges`; `merge-queue` reads the minter's files and GitHub. Vltra
@@ -578,14 +579,17 @@ owner's picks, 2026-12-08).
   request's own run is `pr`, a push to `main` is `main` (`after #848 merged`: its squash's `(#N)`,
   else the merged entry its cut title begins), anything else a run.
 - **The reading** (desktop: the header's right, between the usage line and the host's load, a
-  hairline on each side; beside it the usage line leaves under 90rem instead of 84rem): `Merges
+  hairline on each side; beside it the usage line leaves under 91rem instead of 84rem): `Merges
   3·2`, the word muted (as `CPU`), what runs in ink, what waits muted, at the usage line's and the
   CPU's size; the figures red while a merge or `main` failed (a pull request's own failure is not
   the reading's); `Merges` alone, muted, when nothing runs, waits or failed; nothing in ink after a
   minute without a fresh read. Its name: `Merges: 3 running, 2 waiting, 1 failed` (`Merges: idle`;
   `, no fresh read for over a minute`). While `merge-queue` does not answer (and no read has),
   `Merges` alone, muted, named `Merges: merge-queue unreachable`; its popover says so. The form is
-  one component (`MergesReading.ts`).
+  one component (`MergesReading.ts`). At 1440px (90rem, the width the header is laid out for) the
+  usage line has left, so a typical count line (`6 need you · 17 working (5 waiting, 7 subagents) ·
+  2 stuck`) sits centred, whole; beside the usage line it needs about 108rem (measured 2026-12-08:
+  usage, Merges and CPU take 579px).
 - **The popover** is a sibling of the host's (`HostLoad`, `HostPanel`, whose pieces it reuses): the
   same popup, a non-modal dialog named `Merges` (a press, the mouse resting or the keyboard's focus
   arriving opens it, the focus inside; the focus it gives back as it closes does not open it again;
@@ -609,7 +613,7 @@ owner's picks, 2026-12-08).
   count, in the queue's order; each row its title and state, its age, its jobs' squares when it has
   any), **FAILED** (its count, newest first; each row its state in red, `failed at prepare: merge
   conflict`, then a line of cause) and **MERGED · LAST HOUR** (its count; three, newest first, then
-  `N more`). Nothing at all: `Nothing running, waiting or merged this hour`.
+  `N more`). Nothing at all: `Nothing running, waiting, failed or merged this hour`.
 - **Phone:** the reading is a column of Agents' meter box, between the quotas and the CPU: `MERGES`,
   `3·2` (red after a failure; `idle`, muted; `—`, muted, while `merge-queue` does not answer), ten
   cells of the slots running a job. A tap opens the popover's body as a sheet (`Merges`, the facts

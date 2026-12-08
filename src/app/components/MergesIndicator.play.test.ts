@@ -270,7 +270,9 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
       yield* play.click(reading)
 
       yield* play.expect(popup).toHaveText(/^Mergesidle/)
-      yield* play.expect(Locator.text('Nothing running, waiting or merged this hour')).toExist()
+      yield* play
+        .expect(Locator.text('Nothing running, waiting, failed or merged this hour'))
+        .toExist()
       yield* play.expect(region('Waiting')).toBeAbsent()
     })
   )
