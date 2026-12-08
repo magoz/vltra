@@ -419,22 +419,27 @@ layer(platform, { buildPerTest: true })('Shell on a phone', it => {
 
   it.effect('the box’s CI is a column of the meters; a tap opens its sheet', () =>
     Effect.gen(function* () {
-      const { play } = yield* mountPhone(rows, vltra => Ref.set(vltra.ci, busyCi))
+      const { play } = yield* mountPhone(rows, vltra =>
+        Effect.andThen(withReads(vltra), Ref.set(vltra.ci, busyCi))
+      )
+
       const ci = button('CI: 3 running, 3 waiting, last run failed')
 
       yield* play.expect(ci).toHaveText('CI3·3')
+      // Between the quotas and the CPU, as in the desktop header.
+      yield* play.expect(Locator.tag('main')).toHaveText(/Codex.*CI3·3.*CPU/)
       yield* play
         .expect(within(ci, HtmlLocator.role('meter', { name: 'CI slots' })))
         .toHaveAttribute('aria-valuenow', '56')
       yield* play.click(ci)
 
-      const ciSheet = sheet('CI on box')
+      const ciSheet = sheet('CI')
 
       yield* play.expect(ciSheet).toHaveText(/slots 9\/16 · full 2\/2 · light 1\/1/)
-      yield* play.expect(within(ciSheet, region('Running · 3'))).toHaveText(/gate\/pr-820/)
-      yield* play.expect(within(ciSheet, region('Merge queue · o-o'))).toHaveText(/4 PRs/)
+      yield* play.expect(within(ciSheet, region('Running'))).toHaveText(/gate\/pr-820/)
+      yield* play.expect(within(ciSheet, region('o-o merge queue'))).toHaveText(/4 PRs/)
       yield* play.expect(within(ciSheet, region('Box'))).toExist()
-      yield* play.expect(within(ciSheet, region('Last failure · 09:11'))).toExist()
+      yield* play.expect(within(ciSheet, region('Last failure'))).toExist()
     })
   )
 

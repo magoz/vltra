@@ -84,10 +84,10 @@ const toneBackground: Readonly<Record<Exclude<BarPart['tone'], 'empty' | 'over'>
 }
 
 /** 16px between sections, a hairline halfway; none inside a block. */
-const sectionRule = 'border-hairline mt-2 border-t pt-2'
+export const sectionRule = 'border-hairline mt-2 border-t pt-2'
 
 /** A section's label: `CPU`, `MEMORY`, `IDLE`, `SERVICES`, `LAST 10 MIN`. */
-const sectionLabel = cn(labelClass, 'text-[10px] leading-none tracking-[0.14em]')
+export const sectionLabel = cn(labelClass, 'text-[10px] leading-none tracking-[0.14em]')
 
 /** Beside the host's name: `up 32 days · disk 72%`, the disk's figures on hover. */
 export const HostFacts = <M>(h: Html.H<M>, host: HostSummary) => {
@@ -263,18 +263,20 @@ const Figures = <M>(
 ]
 
 /**
- * A session's title, linked: opens it in Agents. Never underlined; a hover turns muted text to
- * ink, the keyboard's focus shows its ring.
+ * The panel's links (a session's title here, a run's name in the CI popover): never underlined; a
+ * hover turns muted text to ink, the keyboard's focus shows its ring.
  */
+export const panelLinkClass =
+  'focus-visible:ring-ring/50 hover:text-foreground truncate no-underline outline-none focus-visible:ring-[3px]'
+
+/** A session's title, linked: opens it in Agents. */
 const SessionLink = <M>(h: Html.H<M>, messages: HostPanelMessages<M>, id: string, text: string) =>
   h.a
     .attr('href', AppRoute.print(AppRoute.Dashboard({ search: { session: id } })))
     .on('click', payload => (isPlainClick(payload) ? messages.openedSession(id) : undefined), {
       preventDefault: true
     })
-    .class(
-      'focus-visible:ring-ring/50 hover:text-foreground truncate no-underline outline-none focus-visible:ring-[3px]'
-    )
+    .class(panelLinkClass)
     .children(text)
 
 /** A command under its group: its kind tag, the command (and subagent), where it runs, figures. */

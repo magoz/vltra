@@ -1,16 +1,17 @@
 import { CiSummary } from '#domain/Ci'
-import { boxLine, ciReading, readingLabel } from '#domain/CiView'
-import { clockText } from '#domain/HostView'
+import { ciReading, readingLabel } from '#domain/CiView'
+import type { CiReading } from '#domain/CiView'
 import { Schema } from 'effect'
 import { UiSchema } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { Popover } from 'effect/ui/kit'
 import { cn } from '../kit/ClassNames.ts'
 import { Sheet } from '../kit/Sheet.ts'
-import { CiPanel, CiReadingView } from './CiPanel.ts'
+import { CiFacts, CiPanel } from './CiPanel.ts'
 import { tooltipPopupClass, tooltipPositionerClass, tooltipTriggerClass } from './UsageLine.ts'
 
-// The box's CI in the desktop header, left of the usage line (the prototype's variant D3), and
+// The box's CI in the desktop header, between the usage line and the host's load, in their look
+// (the host load's: a muted label, the figures in ink, ` · ` between, red for what is wrong), and
 // the phone's sheet (its reading is a column of the phone's meters, `UsageMeters`).
 
 const CiIndicatorMessage = UiSchema.TaggedEnum({
@@ -19,12 +20,30 @@ const CiIndicatorMessage = UiSchema.TaggedEnum({
 })
 
 /**
- * The reading (`CI ▶ 2 ◷ 3`, a red `✕` while the latest finished run failed, `CI` dimmed when
- * nothing runs or waits), a button opening the popover (`CiPanel`, a non-modal dialog named `CI on
- * box`): a press (a click, Enter, Space, a tap) opens it with the focus inside, so its links are
- * reachable and a screen reader reads it; the mouse resting on the reading opens it too, and the
- * pointer can move into it. Escape, a press outside or the focus leaving closes it. At most 70%
- * of the window tall, scrolling. Whether it shows is its own.
+ * The reading as the header's other readings write theirs: `CI 2 · 11` (runs admitted · waiting,
+ * in ink), `CI` in red while the latest finished run failed (as `CPU` turns red), `CI idle`, all
+ * muted, when nothing runs or waits.
+ */
+const ReadingText = <M>(h: Html.H<M>, reading: CiReading) => {
+  const label = h.span.class(cn(reading.failed && 'text-destructive')).children('CI')
+
+  return reading.quiet
+    ? [label, ' idle']
+    : [
+        label,
+        ' ',
+        h.span.class('text-foreground').children(String(reading.running)),
+        ' · ',
+        h.span.class('text-foreground').children(String(reading.waiting))
+      ]
+}
+
+/**
+ * The box's CI in the header, as the host's load is drawn: a press (a click, Enter, Space, a tap)
+ * opens the popover (`CiPanel`, a non-modal dialog named `CI`) with the focus inside, so its links
+ * are reachable and a screen reader reads it; the mouse resting on the reading opens it too and
+ * may move into it. Escape, a press outside or the focus leaving closes it. At most 70% of the
+ * window tall, scrolling. Whether it shows is its own.
  */
 export const CiIndicator = Html.component({
   name: 'CiIndicator',
@@ -51,11 +70,15 @@ export const CiIndicator = Html.component({
       },
       view: popover =>
         h.span.class('contents').children(
-          popover
-            .trigger({ element: h.button, openOnHover: true, delay: 100, closeDelay: 150 })
-            .attr('aria-label', readingLabel(reading))
-            .class(cn(tooltipTriggerClass, 'shrink-0 rounded-md'))
-            .children(CiReadingView(h, reading)),
+          h.p
+            .class('text-muted-foreground shrink-0 text-xs')
+            .children(
+              popover
+                .trigger({ element: h.button, openOnHover: true, delay: 100, closeDelay: 150 })
+                .attr('aria-label', readingLabel(reading))
+                .class(tooltipTriggerClass)
+                .children(ReadingText(h, reading))
+            ),
           popover.portal(h.div)?.children(
             popover
               .positioner(h.div)
@@ -67,22 +90,21 @@ export const CiIndicator = Html.component({
                   .class(
                     cn(
                       tooltipPopupClass,
-                      'max-h-[min(70vh,var(--available-height))] w-[27rem] overflow-y-auto whitespace-normal'
+                      'flex max-h-[min(70vh,var(--available-height))] w-[29rem] flex-col overflow-y-auto px-4 pt-3 pb-3 leading-[1.4] whitespace-normal'
                     )
                   )
                   // Drawn only while open: a closed popover costs nothing.
                   .children(
                     model.open &&
                       h.div
-                        .class('flex items-baseline justify-between gap-4 px-3 pt-2.5 pb-2')
+                        .class(
+                          'border-hairline flex shrink-0 items-baseline justify-between gap-4 border-b pb-2 leading-none'
+                        )
                         .children(
-                          popover
-                            .title(h.h2)
-                            .class('text-[13px] leading-none font-semibold')
-                            .children('CI on box'),
+                          popover.title(h.h2).class('text-[13px] font-semibold').children('CI'),
                           h.span
-                            .class('text-muted-foreground truncate text-[11px] leading-none')
-                            .children(`${clockText(ci.at)} · ${boxLine(ci)}`)
+                            .class('text-muted-foreground truncate text-[11px]')
+                            .children(CiFacts(ci))
                         ),
                     model.open && CiPanel(h, ci)
                   )
@@ -93,7 +115,7 @@ export const CiIndicator = Html.component({
   }
 })
 
-/** The phone's sheet: `CI on box`, the box line beside it, then the popover's body. */
+/** The phone's sheet: `CI` and its facts, then the popover's body (as the host's sheet). */
 export const CiSheet = <M>(
   h: Html.H<M>,
   options: { readonly open: boolean; readonly ci: CiSummary; readonly closed: M }
@@ -101,10 +123,12 @@ export const CiSheet = <M>(
   Sheet(h, {
     key: 'ci-sheet',
     open: options.open,
-    title: 'CI on box',
-    label: 'CI on box',
-    description: boxLine(options.ci),
+    title: 'CI',
+    label: 'CI',
+    description: CiFacts(options.ci),
     headerClassName: 'justify-start gap-2',
     onRequestedClose: options.closed,
-    children: [options.open && CiPanel(h, options.ci, { className: 'text-xs' })]
+    children: [
+      options.open && CiPanel(h, options.ci, { className: 'px-4 pt-0 pb-3 text-xs leading-[1.4]' })
+    ]
   })
