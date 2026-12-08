@@ -1,23 +1,20 @@
 import { sectionEmptyText, sectionKey, sectionNames, shownSections } from '#domain/AgentsCursor'
 import { pendingLaunches } from '#domain/Board'
 import type { AgentsList, AgentsSection, BoardRow, LiveVltra } from '#domain/Board'
-import { worktreeAt } from '#domain/Checkouts'
 import { shortcutLabel } from '#domain/Keymap'
 import { isStuck } from '#domain/SessionState'
-import { sessionTitle } from '#domain/VltraFormat'
 import { ProjectFilter } from '../components/ProjectFilter.ts'
 import { ScrollIntoView } from '../components/ScrollIntoView.ts'
 import { TabLink } from '../components/VltraHeader.ts'
 import { buttonClass } from '../kit/Button.ts'
 import { cn } from '../kit/ClassNames.ts'
 import { Icon } from '../kit/Icon.ts'
-import { SnoozeDialogLazy } from '../Pages.ts'
 import { projectOf } from '../routes.ts'
-import { SessionPanel } from '../sessions/components/SessionPanel.ts'
+import { OpenSessionPanel, SnoozePicker } from '../shell/OpenSessionPanel.ts'
 import { ShellDef } from '../shell/ShellDef.ts'
 import { ShellMessage } from '../shell/ShellModel.ts'
 import type { ShellModel } from '../shell/ShellModel.ts'
-import { doneOtherThan, filterOptions } from '../shell/ShellState.ts'
+import { filterOptions } from '../shell/ShellState.ts'
 import type { ShellState } from '../shell/ShellState.ts'
 import { AgentCard, cursorOutline, LaunchCard, SnoozedRow } from './AgentRows.ts'
 import { AgentsPhone } from './AgentsPhone.ts'
@@ -219,8 +216,6 @@ export const AgentsTab = ShellDef.fragment(
     const launchesNow = Math.max(now, model.launchesNow ?? now)
     const cursor = cursorKey(state)
     const selected = state.selected
-    const item = state.selectedItem
-    const snoozing = model.snoozing === null ? undefined : view.rows.get(model.snoozing)
 
     return h.div.class('flex min-h-0 flex-1 flex-col lg:flex-row').children(
       // The phone's home instead of the sidebar (one tree per layout).
@@ -286,51 +281,9 @@ export const AgentsTab = ShellDef.fragment(
         .children(
           selected === undefined
             ? !model.phone && EmptyPane(h, list.needsYou.length === 0, state)
-            : SessionPanel(h, {
-                props: {
-                  sessionID: selected,
-                  item: item ?? null,
-                  pr:
-                    item?.worktree === undefined
-                      ? null
-                      : (worktreeAt(state.launcherList, item.row.directory)?.pr ?? null),
-                  listed: Array.from(view.rows.keys()),
-                  done: doneOtherThan(view, selected),
-                  keys: {
-                    keymap: state.keymap,
-                    installed: model.appWindow.standalone || model.appWindow.overlay,
-                    mac: h.props.mac,
-                    leader: model.leaderAt !== null
-                  },
-                  phone: model.phone,
-                  now
-                },
-                onEmit: {
-                  RequestedClose: () => ShellMessage.RequestedCloseSessionPanel(),
-                  Followed: ({ sessionID }) => ShellMessage.FollowedSessionPanel({ sessionID }),
-                  RequestedDone: ({ sessionID }) => ShellMessage.ClickedDone({ sessionID }),
-                  RequestedSnooze: ({ sessionID }) => ShellMessage.ClickedSnooze({ sessionID }),
-                  RequestedReopen: ({ sessionID }) => ShellMessage.ClickedReopen({ sessionID }),
-                  RequestedCopyLink: ({ sessionID }) =>
-                    ShellMessage.RequestedCopyLink({ sessionID })
-                }
-              })
+            : OpenSessionPanel(h, model, state, selected, now)
         ),
-      model.snoozing !== null &&
-        SnoozeDialogLazy(h, {
-          key: model.snoozing,
-          props: {
-            title: snoozing === undefined ? model.snoozing : sessionTitle(snoozing),
-            now,
-            wakeTime: state.wakeTime,
-            phone: model.phone
-          },
-          onEmit: {
-            Chose: ({ until }) => ShellMessage.ChoseSnoozeDialog({ until }),
-            RequestedClose: () => ShellMessage.RequestedCloseSnoozeDialog()
-          },
-          fallback: () => h.span.attr('hidden', '')
-        })
+      SnoozePicker(h, model, state, now)
     )
   }
 )

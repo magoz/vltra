@@ -18,6 +18,7 @@ import { makeMemoryPush } from '../push/testing/MemoryPush.ts'
 import { AppRoute } from '../routes.ts'
 import { makeMemorySessions } from '../sessions/testing/MemorySessions.ts'
 import { makeMemoryUserSettings } from '../settings/testing/MemoryUserSettings.ts'
+import { makeMemoryProjects } from '../projects/testing/MemoryProjects.ts'
 import { makeMemoryVltra } from '../vltra/testing/MemoryVltra.ts'
 import type { MemoryVltra } from '../vltra/testing/MemoryVltra.ts'
 import { rows } from './testing/ShellFixtures.ts'
@@ -95,6 +96,7 @@ const mountShell = (
     const push = yield* makeMemoryPush
     const page = yield* makeMemoryPage
     const userSettings = yield* makeMemoryUserSettings(vltra)
+    const projects = yield* makeMemoryProjects
     const route = Option.getOrThrow(AppRoute.parse(yield* currentUrl))
 
     const play = yield* HtmlPlay.make(
@@ -105,7 +107,8 @@ const mountShell = (
           launches.layer,
           push.layer,
           page.layer,
-          userSettings.layer
+          userSettings.layer,
+          projects.layer
         )
       ),
       { route, hostRange: '10m', phone }

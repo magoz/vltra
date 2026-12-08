@@ -29,6 +29,7 @@ const contextAt = (
   mac: false,
   leaderAt: null,
   controlFocused: false,
+  phone: false,
   ...options
 })
 

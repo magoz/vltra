@@ -10,6 +10,7 @@ import { Toasts } from '../../kit/Toast.ts'
 import { ToastActions } from '../../kit/ToastAction.ts'
 import type { Launches } from '../../launches/services/Launches.ts'
 import type { Page } from '../../page/Page.ts'
+import type { Projects } from '../../projects/services/Projects.ts'
 import type { BrowserPush } from '../../push/services/BrowserPush.ts'
 import type { Sessions } from '../../sessions/services/Sessions.ts'
 import type { UserSettings } from '../../settings/services/UserSettings.ts'
@@ -24,7 +25,14 @@ import { shellLayer, ShellNoDeps } from '../Shell.ts'
 export const pageBuild = 'build-1'
 
 /** Every service the shell's Commands and queries use. */
-export type ShellServices = Sessions | Vltra | Launches | BrowserPush | Page | UserSettings
+export type ShellServices =
+  | Sessions
+  | Vltra
+  | Launches
+  | BrowserPush
+  | Page
+  | UserSettings
+  | Projects
 
 export const harnessOf = (services: Layer.Layer<ShellServices>) => {
   const Shell = ShellNoDeps.pipe(Component.provide(shellLayer(services)))

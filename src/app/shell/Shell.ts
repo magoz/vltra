@@ -13,7 +13,6 @@ import { AsyncResult } from 'effect/reactivity'
 import { Command, Component, Mount, QueryPersistence, Router, Subscription } from 'effect/ui'
 import { HtmlSubscription } from 'effect/ui/html'
 import type { Html } from 'effect/ui/html'
-import { Toaster } from 'effect/ui/kit'
 import { AgentsTab } from '../agents/AgentsTab.ts'
 import { appWindowQueries } from '../keys/InstalledApp.ts'
 import { Launches } from '../launches/services/Launches.ts'
@@ -30,7 +29,6 @@ import { BottomTabs, VltraHeader } from '../components/VltraHeader.ts'
 import { cn } from '../kit/ClassNames.ts'
 import { TrackSwipes } from '../kit/Swipe.ts'
 import type { PhoneMeters } from '../agents/AgentsPhone.ts'
-import { ToastTypeSchema } from '../kit/Toast.ts'
 import { ToastActions } from '../kit/ToastAction.ts'
 import { FollowVltra } from '../queries/FollowVltra.ts'
 import { GetHost } from '../queries/GetHost.ts'
@@ -58,6 +56,18 @@ import {
 } from '../settings/Settings.ts'
 import { UserSettings } from '../settings/services/UserSettings.ts'
 import { Vltra } from '../vltra/services/Vltra.ts'
+import { projectsInit } from '../projects/ProjectsModel.ts'
+import {
+  CleanUpProject,
+  DeleteLocalBranches,
+  DeleteProjectSessions,
+  RetireProjectWorktree,
+  StartProjectSession
+} from '../projects/Projects.ts'
+import { ProjectsTab } from '../projects/ProjectsTab.ts'
+import { projectsKey, projectsUpdate } from '../projects/ProjectsUpdate.ts'
+import { Projects } from '../projects/services/Projects.ts'
+import { CloseToast, ReloadLauncherList, ShowToast } from './ShellCommands.ts'
 import { ShellDef } from './ShellDef.ts'
 import { AgentsSectionSchema, SessionWrite, ShellMessage } from './ShellModel.ts'
 import type { ShellKey, ShellModel, Undo } from './ShellModel.ts'
@@ -143,38 +153,6 @@ export class SaveHostRange extends Command.Service<SaveHostRange>()('host/SaveHo
       const store = yield* KeyValueStore.KeyValueStore
 
       return ({ range }) => store.set(hostRangeKey, range).pipe(Effect.ignore)
-    })
-  )
-}
-
-/** Shows a toast (`Toaster`, relayed to the root's `Toasts`); one with the same id is replaced. */
-export class ShowToast extends Command.Service<ShowToast>()('toasts/ShowToast', {
-  args: {
-    id: Schema.String,
-    type: ToastTypeSchema,
-    title: Schema.String,
-    description: Schema.optional(Schema.String),
-    timeout: Schema.optional(Schema.Number)
-  }
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const toaster = yield* Toaster
-
-      return toast => toaster.add(toast)
-    })
-  )
-}
-
-/** Closes a toast that shows. */
-export class CloseToast extends Command.Service<CloseToast>()('toasts/CloseToast', {
-  args: { id: Schema.String }
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const toaster = yield* Toaster
-
-      return ({ id }) => toaster.close(id)
     })
   )
 }
@@ -274,14 +252,6 @@ export class CopyLink extends Command.Service<CopyLink>()('page/CopyLink', {
         )
     })
   )
-}
-
-/** Reads the launcher's list again (opening it, after a launch or a new session). */
-export class ReloadLauncherList extends Command.Service<ReloadLauncherList>()(
-  'launcher/ReloadLauncherList',
-  { invalidates: () => [GetLauncherList] }
-) {
-  static readonly layer = this.toLayer(() => Effect.void)
 }
 
 /** Reloads the page (a deploy's new build). */
@@ -635,6 +605,9 @@ const pressedKey = (plan: Plan, state: ShellState, key: Exclude<ShellKey, 'new'>
 
       if (target === undefined) return plan
 
+      // Beside Projects' page, `e` marks the open session done and keeps it open.
+      if (!onAgents(plan.model)) return markHandled(plan, state, target.id)
+
       const needsYou = state.list?.needsYou.some(item => item.row.id === target.id) ?? false
 
       return advance(
@@ -693,6 +666,7 @@ const TabBody = ShellDef.fragment(
           })
         )
       case 'projects':
+        return ProjectsTab(h, model, state)
       case 'stats':
         return h.div
           .attr('data-placeholder', screen)
@@ -905,9 +879,11 @@ export const ShellNoDeps = ShellDef.make({
       launcher: null,
       launcherOpens: 0,
       awaitedLaunch: null,
-      recordingKey: false
+      recordingKey: false,
+      ...projectsInit
     }).run(RefreshPush.make({}), MoveLegacyWakeTime.make({})),
   update: {
+    ...projectsUpdate,
     ChangedRoute: ($, { route }) =>
       $.evolve({
         route,
@@ -923,7 +899,15 @@ export const ShellNoDeps = ShellDef.make({
           pushed === screenOf(route) && route.search.session !== undefined ? pushed : null,
         cursor: null,
         // Leaving Settings ends a recording (its recorder goes with it).
-        recordingKey: recording => recording && screenOf(route) === 'settings'
+        recordingKey: recording => recording && screenOf(route) === 'settings',
+        // Another project's page (or none) closes the one's confirmation; the list ends a push.
+        projectDialog: dialog =>
+          dialog !== null &&
+          screenOf(route) === 'projects' &&
+          (route.search.project ?? dialog.project) === dialog.project
+            ? dialog
+            : null,
+        projectPushed: pushed => pushed && route.search.project !== undefined
       }),
     ChangedLive: $ => {
       const live = $.queries.live
@@ -1015,7 +999,8 @@ export const ShellNoDeps = ShellDef.make({
               evolved(planOf($.model), {
                 launcher: null,
                 cursor: null,
-                toasts: $.model.toasts + 1
+                toasts: $.model.toasts + 1,
+                projectStarting: false
               }),
               push(AppRoute.Dashboard({ search: { session: message.sessionID } }))
             ),
@@ -1029,7 +1014,7 @@ export const ShellNoDeps = ShellDef.make({
         )
       )($, message),
     FailedLauncherSession: ($, { message }) =>
-      $.evolve({ toasts: toasts => toasts + 1 }).run(
+      $.evolve({ toasts: toasts => toasts + 1, projectStarting: false }).run(
         ShowToast.make({
           id: `error:${$.model.toasts + 1}`,
           type: 'error',
@@ -1070,6 +1055,15 @@ export const ShellNoDeps = ShellDef.make({
       }
 
       const plan = evolved(planOf($.model), { leaderAt: null })
+
+      if (
+        screenOf($.model.route) === 'projects' &&
+        (key === 'down' || key === 'up' || key === 'filter' || key === 'enter')
+      ) {
+        const command = projectsKey($.model, $.queries, key)
+
+        return command === undefined ? $.set(plan.model) : $.set(plan.model).run(command)
+      }
 
       return applied(pressedKey(plan, shellState($.model, $.queries), key))($, message)
     },
@@ -1273,7 +1267,8 @@ export const ShellNoDeps = ShellDef.make({
       installed: $.model.appWindow.standalone || $.model.appWindow.overlay,
       mac: $.props.mac,
       leaderAt: $.model.leaderAt,
-      controlFocused: $.model.controlFocused
+      controlFocused: $.model.controlFocused,
+      phone: $.model.phone
     }
 
     return [
@@ -1403,7 +1398,11 @@ export const ShellNoDeps = ShellDef.make({
  * also hands down (the session panel writes through `Sessions`).
  */
 export const shellLayer = <E, R>(
-  services: Layer.Layer<Sessions | Vltra | Launches | BrowserPush | Page | UserSettings, E, R>
+  services: Layer.Layer<
+    Sessions | Vltra | Launches | BrowserPush | Page | UserSettings | Projects,
+    E,
+    R
+  >
 ) =>
   Layer.mergeAll(
     WriteSession.layer,
@@ -1437,7 +1436,12 @@ export const shellLayer = <E, R>(
     SendTestPush.layer,
     RemovePushDevice.layer,
     SaveSettings.layer,
-    MoveLegacyWakeTime.layer
+    MoveLegacyWakeTime.layer,
+    StartProjectSession.layer,
+    RetireProjectWorktree.layer,
+    CleanUpProject.layer,
+    DeleteLocalBranches.layer,
+    DeleteProjectSessions.layer
   ).pipe(Layer.provideMerge(Layer.merge(services, OpenChat.layer)))
 
 /** Over `/api/rpc`, the Vltra API and the window (`main.ts` provides the platform under them). */
@@ -1447,7 +1451,8 @@ export const ShellLayer = shellLayer(
     Launches.layerRpc,
     BrowserPush.layerBrowser,
     Page.layerBrowser,
-    UserSettings.layerRpc
+    UserSettings.layerRpc,
+    Projects.layerRpc
   ).pipe(Layer.provideMerge(Vltra.layerBrowser))
 )
 

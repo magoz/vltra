@@ -5,6 +5,7 @@ import type { LauncherList, UsageSummary, VltraRow } from '#domain/Vltra'
 import { defaultHostRange } from '#domain/HostHistory'
 import { quietHost } from '#domain/testing/HostFixtures'
 import { Option, Predicate } from 'effect'
+import { projectsInit } from '../../projects/ProjectsModel.ts'
 import { AppRoute } from '../../routes.ts'
 import type { DashboardRoute } from '../../routes.ts'
 import { now, row, snapshotOf, working } from '../../testing/Fixtures.ts'
@@ -105,6 +106,7 @@ export const shellAt = (url: string, fields: Partial<ShellModel> = {}): ShellMod
   launcherOpens: 0,
   awaitedLaunch: null,
   recordingKey: false,
+  ...projectsInit,
   ...fields
 })
 

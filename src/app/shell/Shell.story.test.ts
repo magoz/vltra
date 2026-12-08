@@ -4,15 +4,8 @@ import { Component, Router } from 'effect/ui'
 import { Story } from 'effect/ui/testing'
 import type { VltraRow } from '#domain/Vltra'
 import { now, row } from '../testing/Fixtures.ts'
-import {
-  CloseToast,
-  ReloadLauncherList,
-  SaveOpenSection,
-  ShellNoDeps,
-  ShowToast,
-  undoWindow,
-  WriteSession
-} from './Shell.ts'
+import { SaveOpenSection, ShellNoDeps, undoWindow, WriteSession } from './Shell.ts'
+import { CloseToast, ReloadLauncherList, ShowToast } from './ShellCommands.ts'
 import { SessionWrite, ShellMessage } from './ShellModel.ts'
 import { LauncherRequest } from '../launches/Launcher.ts'
 import { loadedQueries, routeAt } from './testing/ShellFixtures.ts'

@@ -25,6 +25,7 @@ import { changeOf, now, snapshotOf } from '../testing/Fixtures.ts'
 import { makeMemoryVltra } from '../vltra/testing/MemoryVltra.ts'
 import { legacyWakeTimeKey } from './Settings.ts'
 import { makeMemoryUserSettings } from './testing/MemoryUserSettings.ts'
+import { makeMemoryProjects } from '../projects/testing/MemoryProjects.ts'
 
 // Settings (the Next app's `settings-page.test.tsx`, `shortcut-settings.test.tsx`,
 // `use-wake-time.test.tsx` and `use-settings.tsx`): this browser's notifications and the devices,
@@ -54,6 +55,7 @@ const mountSettings = (setup: (vltra: MemoryVltra) => Effect.Effect<void> = () =
     const push = yield* makeMemoryPush
     const page = yield* makeMemoryPage
     const userSettings = yield* makeMemoryUserSettings(vltra)
+    const projects = yield* makeMemoryProjects
     const route = Option.getOrThrow(AppRoute.parse(yield* currentUrl))
 
     return {
@@ -69,7 +71,8 @@ const mountSettings = (setup: (vltra: MemoryVltra) => Effect.Effect<void> = () =
               launches.layer,
               push.layer,
               page.layer,
-              userSettings.layer
+              userSettings.layer,
+              projects.layer
             )
           ),
           { route, hostRange: '10m', phone: false }

@@ -8,9 +8,9 @@ import {
   DismissLaunch,
   RefreshPush,
   ReloadPage,
-  ShellNoDeps,
-  ShowToast
+  ShellNoDeps
 } from './Shell.ts'
+import { ShowToast } from './ShellCommands.ts'
 import { MoveLegacyWakeTime } from '../settings/Settings.ts'
 import { ShellMessage } from './ShellModel.ts'
 import { routeAt, shellProps } from './testing/ShellFixtures.ts'

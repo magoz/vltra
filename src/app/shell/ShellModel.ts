@@ -4,6 +4,7 @@ import { HostRange, VltraRow } from '#domain/Vltra'
 import { Schema } from 'effect'
 import { UiSchema } from 'effect/ui'
 import { LauncherRequest } from '../launches/Launcher.ts'
+import { ProjectsFields, WorktreeStageSchema } from '../projects/ProjectsModel.ts'
 import { AppRoute } from '../routes.ts'
 
 // The shell's state and messages (`Shell.ts`), apart so its views (`agents/`) can name them.
@@ -112,7 +113,8 @@ export const ShellModel = Schema.Struct({
   /** A launch started here: its session opens once ready unless the user moved on meanwhile. */
   awaitedLaunch: Schema.NullOr(AwaitedLaunchSchema),
   /** Settings records a shortcut: every key is its recorder's, so the shell's keys stand down. */
-  recordingKey: Schema.Boolean
+  recordingKey: Schema.Boolean,
+  ...ProjectsFields
 })
 
 export type ShellModel = typeof ShellModel.Type
@@ -208,7 +210,37 @@ export const ShellMessage = UiSchema.TaggedEnum({
     description: Schema.optional(Schema.String)
   },
   ChangedRecordingKey: { recording: Schema.Boolean },
-  LeftOpenSession: { sessionID: Schema.String }
+  LeftOpenSession: { sessionID: Schema.String },
+  // Projects (`projects/`): the list, a project's page, its confirmations.
+  TypedProjectQuery: { text: Schema.String },
+  /** A key in the desktop's `Find a project` (the arrows step, Enter and Escape leave it). */
+  PressedProjectSearchKey: { key: Schema.Literals(['down', 'up', 'enter', 'escape']) },
+  ClickedQuietProjects: {},
+  /** A project's row: selected in place (desktop), or its page pushed (phone). */
+  ClickedProject: { project: Schema.String },
+  ClickedFindProjects: {},
+  ClickedStopFindingProjects: {},
+  /** The phone's back from a project's page to the list. */
+  RequestedCloseProject: {},
+  ClickedProjectNewSession: { directory: Schema.String, place: Schema.String },
+  ClickedProjectStage: { project: Schema.String, stage: WorktreeStageSchema },
+  ClickedProjectMenu: {},
+  /** The desktop `⋯` menu closes (only it: a pick may have opened a confirmation). */
+  RequestedCloseProjectMenu: {},
+  PickedProjectMenu: { value: Schema.Literals(['agents', 'delete']) },
+  ClickedRetireWorktree: { directory: Schema.String },
+  ClickedCleanUp: {},
+  ClickedRetireAll: { stage: Schema.Literals(['idle', 'review']) },
+  ClickedDeleteLocalBranches: {},
+  ToggledProjectCheck: { key: Schema.String },
+  UnfoldedProjectChecks: { list: Schema.String },
+  RequestedCloseProjectDialog: {},
+  ConfirmedProjectDialog: {},
+  /** A project write ended: its toast (`ok`: success, else error); the launcher's list read again. */
+  FinishedProjectWrite: { text: Schema.String, ok: Schema.Boolean },
+  ClickedProjectDone: {},
+  TypedProjectDoneQuery: { text: Schema.String },
+  ClickedMoreProjectDone: {}
 })
 
 export type ShellMessage = typeof ShellMessage.Type

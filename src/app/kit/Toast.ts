@@ -8,11 +8,12 @@ import { ToastAction } from './ToastAction.ts'
 
 /**
  * What a toast says about itself, as the Next app's sonner calls: `message` is a plain `toast()`
- * (no icon), `error` is `toast.error()` with its icon, `message-undo` a plain one with an Undo
+ * (no icon), `success` is `toast.success()` and `error` `toast.error()`, each with its icon, `message-undo` a plain one with an Undo
  * (`toast(title, { action })`, Done and Snooze). From o-o's `kit/Toast.ts`.
  */
 export const ToastTypeSchema = Schema.Literals([
   'message',
+  'success',
   'error',
   'message-undo',
   'message-reload'
@@ -30,11 +31,15 @@ export const addToast = (toast: ToastData & { readonly type: ToastType }) => ({
 })
 
 /** A toast's icon and its action button's label, if any. */
-const looks: Record<ToastType, { readonly error: boolean; readonly action: string | undefined }> = {
-  message: { error: false, action: undefined },
-  error: { error: true, action: undefined },
-  'message-undo': { error: false, action: 'Undo' },
-  'message-reload': { error: false, action: 'Reload' }
+const looks: Record<
+  ToastType,
+  { readonly icon: 'octagonX' | 'circleCheck' | undefined; readonly action: string | undefined }
+> = {
+  message: { icon: undefined, action: undefined },
+  success: { icon: 'circleCheck', action: undefined },
+  error: { icon: 'octagonX', action: undefined },
+  'message-undo': { icon: undefined, action: 'Undo' },
+  'message-reload': { icon: undefined, action: 'Reload' }
 }
 
 const isToastType = Schema.is(ToastTypeSchema)
@@ -135,11 +140,11 @@ export const Toasts = <M, C extends View.Children<M>>(
                 .root({ element: h.div, toast })
                 .class(toastClass)
                 .children(
-                  look.error &&
+                  look.icon !== undefined &&
                     h.span
                       .attr('data-slot', 'toast-icon')
                       .class(iconClass)
-                      .children(Icon(h, 'octagonX', '-ml-px size-4')),
+                      .children(Icon(h, look.icon, '-ml-px size-4')),
                   toastProvider
                     .content({ element: h.div, toast })
                     .class('flex min-w-0 flex-1 flex-col gap-0.5')

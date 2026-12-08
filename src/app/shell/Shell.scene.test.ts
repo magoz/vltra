@@ -7,7 +7,8 @@ import { Locator } from 'effect/ui/testing'
 import { now, row, working } from '../testing/Fixtures.ts'
 import { ShellMessage } from './ShellModel.ts'
 import { TrackSwipes } from '../kit/Swipe.ts'
-import { ReloadLauncherList, ShellNoDeps, ShowToast, WriteSession } from './Shell.ts'
+import { ShellNoDeps, WriteSession } from './Shell.ts'
+import { ReloadLauncherList, ShowToast } from './ShellCommands.ts'
 import {
   liveOf,
   loadedQueries,

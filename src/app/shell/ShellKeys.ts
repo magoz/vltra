@@ -43,6 +43,8 @@ export type KeyContext = {
   readonly leaderAt: number | null
   /** The keyboard's focus is on a link or a button, which Enter activates. */
   readonly controlFocused: boolean
+  /** The phone's layout: Projects' list keys are the desktop's. */
+  readonly phone: boolean
 }
 
 const fixedKeys = new Map<string, ShellKey>([
@@ -85,26 +87,32 @@ export const snoozeTarget = (state: ShellState) =>
 const applies = (context: KeyContext, key: ShellKey): boolean => {
   const { state, screen } = context
   const agents = screen === 'agents'
+  // Projects' list (desktop): its rows, its search, the page's Agents.
+  const projects = screen === 'projects' && !context.phone && state.projects !== undefined
+  // The chat docks beside Projects' page.
+  const split = agents || screen === 'projects'
 
   switch (key) {
     case 'down':
     case 'up':
     case 'filter':
-      return agents
+      return agents || projects
     case 'enter':
-      return agents && state.focused !== undefined
+      return agents
+        ? state.focused !== undefined
+        : projects && state.projects?.shown?.filed === true
     case 'escape':
       return state.selected !== undefined
     case 'done':
-      return agents && doneTarget(state) !== undefined
+      return split && doneTarget(state) !== undefined
     case 'snooze':
       return agents && snoozeTarget(state) !== undefined
-    // The chat shows beside Agents (the other tabs' split comes with them).
+    // The chat shows beside Agents and Projects (Stats' split comes with it).
     case 'insert':
     case 'scrollUp':
     case 'scrollDown':
     case 'scrollEnd':
-      return agents && state.selected !== undefined
+      return split && state.selected !== undefined
     case 'help':
     case 'new':
       return true

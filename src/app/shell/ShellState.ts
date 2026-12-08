@@ -15,6 +15,8 @@ import { defaultWakeTime, parseWakeTime } from '#domain/SnoozeTime'
 import type { WakeTime } from '#domain/SnoozeTime'
 import type { LauncherList, VltraRow, VltraSettings } from '#domain/Vltra'
 import { AsyncResult } from 'effect/reactivity'
+import { projectsState } from '../projects/ProjectsState.ts'
+import type { ProjectsState } from '../projects/ProjectsState.ts'
 import { projectOf, screenOf } from '../routes.ts'
 import type { ShellModel } from './ShellModel.ts'
 
@@ -46,6 +48,8 @@ export type ShellState = {
   readonly selected: string | undefined
   readonly selectedRow: VltraRow | undefined
   readonly selectedItem: BoardRow | undefined
+  /** The Projects tab's list and page, while it shows. */
+  readonly projects: ProjectsState | undefined
 }
 
 const successOf = <A>(result: AsyncResult.AsyncResult<A, unknown>): A | undefined =>
@@ -73,6 +77,12 @@ export const shellState = (model: ShellModel, results: ShellResults): ShellState
   const cursorIndex = resolveCursor(entries, cursor)
   const selectedRow = selected === undefined ? undefined : view?.rows.get(selected)
   const storedWake = settings?.wakeTime === undefined ? undefined : parseWakeTime(settings.wakeTime)
+  const launcherList = successOf(results.launcher)
+
+  const projects =
+    screenOf(model.route) !== 'projects' || view === undefined || now === undefined
+      ? undefined
+      : projectsState(model, projectOf(model.route), view, launcherList, now)
 
   return {
     live,
@@ -80,7 +90,7 @@ export const shellState = (model: ShellModel, results: ShellResults): ShellState
     now,
     keymap: resolveKeymap(settings?.keymap ?? {}),
     wakeTime: storedWake ?? defaultWakeTime,
-    launcherList: successOf(results.launcher),
+    launcherList,
     list,
     entries,
     cursorIndex,
@@ -88,7 +98,8 @@ export const shellState = (model: ShellModel, results: ShellResults): ShellState
     selected,
     selectedRow,
     selectedItem:
-      selectedRow === undefined || view === undefined ? undefined : boardRow(view, selectedRow)
+      selectedRow === undefined || view === undefined ? undefined : boardRow(view, selectedRow),
+    projects
   }
 }
 
