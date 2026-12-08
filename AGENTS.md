@@ -220,15 +220,20 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   desktop. Small differences stay CSS (`max-lg:` / `lg:`), and the desktop tree keeps its own
   `max-lg:` fallbacks.
 - CI (DESIGN.md "CI"): the box's self-hosted CI as one reading, never a tab: on the desktop header's
-  right, left of the usage line and a hairline (`CiIndicator`, its popover `CiPanel`, open state its
-  own), on the phone a column of `UsageMeters` (`CiMeter`; a tap opens `CiSheet`, the shell's
+  right, left of the usage line (no hairline: its box separates it; beside it the usage line leaves
+  under 90rem, not 84rem) (`CiIndicator`: a kit `Popover`, non-modal, opened by
+  a press with the focus inside or by the mouse resting, `openOnHover`; its body `CiPanel`, open
+  state its own; `CiPanel` stays in the shell chunk: lazy would save 6.3 kB, 1.9 kB gzipped), on the phone a column of `UsageMeters` (`CiMeter`; a tap opens `CiSheet`, the shell's
   `meterSheet: 'ci'`). The shell's query `GetCi` reads `GET /api/vltra/ci` every 15 s while the page
   shows; nothing off the box (`503`), a failed read keeps the last. Server: `Ci`
   (`src/lib/data/vltra/ci.ts`) over `CiFiles` (`src/lib/services/ci-files/`: the minter's config,
   state and ETag-cached GitHub answers, `tm.sh`'s status files, `/proc/<pid>/cmdline`;
   `makeFakeCiFiles`), `GitHub.rest` (conditional `gh api -i`, ETags kept per path; fake `setRest`)
   and `Host` (PSI avg10/60/300); one answer shared for 10 s, finished runs read at most once a
-  minute, a failure's jobs and annotations and a PR's number once per run.
+  minute, a failure's jobs and annotations and a PR's number once per run (a failed read again a
+  minute later), a run the minter has not read yet from GitHub at most once a minute; nothing from
+  GitHub while the minter's `backoff` runs, and `GitHub.rest`'s own backoff after a 403 / 429
+  (`GitHubRateLimitedError`); a first read seeded with the minter's ETag (`RestSeed`).
 - Usage line (desktop header, right side, `UsageLine`; under 84rem it leaves, so the centred count line keeps room): the subscription quotas from the `usage` dashboard
   ([magoz/usage](https://github.com/magoz/usage), `GET /api/usage` on loopback; `src/lib/services/usage/`, projected by `usage.ts` into
   `GET /api/vltra/usage`, polled by `use-usage.ts` every minute while the page shows):
@@ -317,9 +322,10 @@ serve` (or an orphan whose parent is outside the cgroup, when an agent's session
   `overloaded` / `stalled` when any minute was), `spikes` (≥ a quarter of the cores, a sixth of
   the range apart (10 buckets, the day's 8: 4 hours), two at most), `hostHistory(series, now,
 cores, range)` (`count` and `bucket` on the answer). The panel (`host-panel.tsx`, `HostPanel`,
-  design "B · By session"), in the header's `Tooltip` on hover or focus (`useHostUsage`: when it
-  opens, every 10 s while open, dropped on close; hoverable, Base UI's default, so the pointer can
-  scroll it and follow its links), at most `min(70vh, available height)` tall, a column whose
+  design "B · By session"), in the header's kit `Popover` (a non-modal dialog named for the host:
+  a press opens it with the focus inside, the mouse resting on the line too, `openOnHover`; the
+  Effect UI client's `HostLoad`; `useHostUsage`: when it opens, every 10 s while open, dropped on
+  close; the pointer can move in to scroll it and follow its links), at most `min(70vh, available height)` tall, a column whose
   middle alone scrolls (thin). One figure, one place: each resource figure lives only in the top
   blocks. Sections (header, CPU, memory, table, graph, cleanup) 16px apart with a hairline halfway
   (`sectionRule`), none inside a block. Pinned on top the hostname (13px semibold) and, muted on

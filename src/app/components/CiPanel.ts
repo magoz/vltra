@@ -8,7 +8,6 @@ import type {
   MergeQueue
 } from '#domain/Ci'
 import {
-  boxLine,
   failureLines,
   gateStateText,
   isPressed,
@@ -334,15 +333,15 @@ const FailureSection = <M>(h: Html.H<M>, failure: CiFailure) => {
 }
 
 /**
- * The popover's body (the phone's sheet too): the box line (`09:40 · slots 9/16 · full 2/2 ·
- * light 1/1`) unless `bare` (the sheet's header has it), then Running (each admitted run, its
+ * The popover's body (the phone's sheet too; their headers carry `CI on box` and the box line,
+ * `09:40 · slots 9/16 · full 2/2 · light 1/1`): a note when the minter's answers are old, Running (each admitted run, its
  * time and job chips), Waiting (oldest first, how long each has waited), o-o's merge queue (the
  * next three and how many), the box's pressure and swap, and the latest failure (its job and why).
  */
 export const CiPanel = <M>(
   h: Html.H<M>,
   ci: CiSummary,
-  options: { readonly bare?: boolean; readonly className?: string } = {}
+  options: { readonly className?: string } = {}
 ) => {
   const now = ci.at
   const stale = staleText(ci)
@@ -352,15 +351,6 @@ export const CiPanel = <M>(
   return h.div
     .class(cn('flex flex-col leading-[1.45] whitespace-normal', options.className))
     .children(
-      !options.bare &&
-        h.p
-          .class('flex items-baseline justify-between gap-4 px-3 pt-2.5 pb-2 leading-none')
-          .children(
-            h.span.class('text-[13px] font-semibold').children('CI on box'),
-            h.span
-              .class('text-muted-foreground truncate text-[11px]')
-              .children(`${clockText(ci.at)} · ${boxLine(ci)}`)
-          ),
       stale !== undefined &&
         h.p
           .class('text-muted-foreground border-hairline border-t px-3 py-1.5 text-[11px]')

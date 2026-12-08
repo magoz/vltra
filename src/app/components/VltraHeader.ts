@@ -30,10 +30,6 @@ const tabClass =
 export const TabLink = <M>(h: Html.H<M>, route: DashboardRoute, screen: VltraScreen) =>
   h.a.attr('href', AppRoute.print(dashboardTo(route, screen)))
 
-/** The hairline between the header's readings on the right. */
-const Hairline = <M>(h: Html.H<M>, key: string) =>
-  h.span.key(key).attr('aria-hidden', 'true').class('bg-border h-4.5 w-px shrink-0')
-
 const Separator = <M>(h: Html.H<M>) => h.span.class('text-muted-foreground').children(' · ')
 
 /**
@@ -82,9 +78,9 @@ export const CountLine = <M>(h: Html.H<M>, counts: VltraCounts) => {
 /**
  * Desktop only (the phone gets its tab bar in a later slice): the logo and the tabs on the left
  * (the logo is the title), the count line centred, on the right the box's CI (`ci`, never off the
- * box) and a hairline, the usage line (`usage`, once loaded), a hairline, the host's load (`host`,
- * never off Linux) and, only when not live, the connection. The caller draws the CI, the usage
- * line and the host's load (their events are their own).
+ * box), the usage line (`usage`, once loaded; beside the CI it leaves under 90rem, else 84rem), a
+ * hairline, the host's load (`host`, never off Linux) and, only when not live, the connection.
+ * The caller draws the CI, the usage line and the host's load (their events are their own).
  */
 export const VltraHeader = <M>(
   h: Html.H<M>,
@@ -129,22 +125,29 @@ export const VltraHeader = <M>(
           )
       ),
       h.div.class('text-sm whitespace-nowrap').children(CountLine(h, counts)),
-      h.div
-        .class('flex items-center justify-end gap-x-5 whitespace-nowrap')
-        .children(
-          ci,
-          ci === undefined || (usage === undefined && host === undefined)
-            ? null
-            : Hairline(h, 'ci'),
-          usage,
-          usage === undefined || host === undefined
-            ? null
-            : h.span
-                .attr('aria-hidden', 'true')
-                .class('bg-border h-4.5 w-px shrink-0 max-[84rem]:hidden'),
-          host,
-          HeaderConnection(h, { key: link.healthy ? 'live' : 'down', props: { link } })
-        )
+      h.div.class('flex items-center justify-end gap-x-5 whitespace-nowrap').children(
+        ci,
+        // Beside the CI reading (its own box separates it), the usage line leaves under 90rem
+        // instead of 84rem, so a typical count line still sits centred at 1440px.
+        usage === undefined
+          ? null
+          : h.span
+              .key('usage')
+              .class(cn('contents', ci !== undefined && 'max-[90rem]:hidden'))
+              .children(usage),
+        usage === undefined || host === undefined
+          ? null
+          : h.span
+              .attr('aria-hidden', 'true')
+              .class(
+                cn(
+                  'bg-border h-4.5 w-px shrink-0 max-[84rem]:hidden',
+                  ci !== undefined && 'max-[90rem]:hidden'
+                )
+              ),
+        host,
+        HeaderConnection(h, { key: link.healthy ? 'live' : 'down', props: { link } })
+      )
     )
 }
 

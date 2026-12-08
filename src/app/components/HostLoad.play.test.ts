@@ -111,23 +111,26 @@ layer(platform, { buildPerTest: true })('HostLoad', it => {
     })
   )
 
-  it.effect('asks to open on focus and to close on blur; the panel is drawn only while open', () =>
-    Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(HostLoad, props(busyHost, { read: shown(busyUsage) }))
+  it.effect(
+    'asks to open on a press and to close on the next; the panel is drawn only while open',
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(HostLoad, props(busyHost, { read: shown(busyUsage) }))
 
-      yield* play.expect(region('Resources')).toBeAbsent()
-      yield* play.focus(trigger)
-      assert.deepStrictEqual(play.root.emitted, [HostLoadEvents.RequestedOpen()])
+        yield* play.expect(region('Resources')).toBeAbsent()
+        yield* play.click(trigger)
+        assert.deepStrictEqual(play.root.emitted, [HostLoadEvents.RequestedOpen()])
 
-      play.root.setProps(props(busyHost, { read: shown(busyUsage), open: true }))
-      yield* play.expect(region('Resources')).toExist()
+        play.root.setProps(props(busyHost, { read: shown(busyUsage), open: true }))
+        yield* play.expect(region('Resources')).toExist()
 
-      yield* play.blur(trigger)
-      assert.deepStrictEqual(play.root.emitted, [
-        HostLoadEvents.RequestedOpen(),
-        HostLoadEvents.RequestedClose()
-      ])
-    })
+        yield* play.expect(HtmlLocator.role('dialog', { name: 'box' })).toExist()
+        yield* play.click(trigger)
+        assert.deepStrictEqual(play.root.emitted, [
+          HostLoadEvents.RequestedOpen(),
+          HostLoadEvents.RequestedClose()
+        ])
+      })
   )
 
   it.effect('opens panel B: bars by kind, who, services, leftovers, the last 10 minutes', () =>

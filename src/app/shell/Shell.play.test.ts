@@ -375,7 +375,7 @@ layer(shellPlatform(), { buildPerTest: true })('Shell keys and page', it => {
       yield* TestClock.adjust('15 seconds')
       yield* play.expect(ci).toHaveAttribute('aria-label', 'CI: idle')
 
-      yield* play.focus(ci)
+      yield* play.click(ci)
       yield* play.expect(HtmlLocator.role('region', { name: 'Running · 0' })).toExist()
     })
   )
@@ -387,7 +387,7 @@ layer(shellPlatform(), { buildPerTest: true })('Shell keys and page', it => {
       yield* TestClock.adjust('30 seconds')
       assert.deepStrictEqual(yield* Ref.get(vltra.hostUsageReads), [])
 
-      yield* play.focus(hostTrigger)
+      yield* play.click(hostTrigger)
       yield* play.expect(HtmlLocator.role('list', { name: 'Who' })).toExist()
       assert.deepStrictEqual(yield* Ref.get(vltra.hostUsageReads), ['10m'])
 
@@ -395,19 +395,19 @@ layer(shellPlatform(), { buildPerTest: true })('Shell keys and page', it => {
       yield* TestClock.adjust('10 seconds')
       assert.deepStrictEqual(yield* Ref.get(vltra.hostUsageReads), ['10m', '10m'])
 
-      yield* play.blur(hostTrigger)
+      yield* play.click(hostTrigger)
       yield* play.expect(HtmlLocator.role('region', { name: 'Resources' })).toBeAbsent()
       yield* TestClock.adjust('1 minute')
       assert.deepStrictEqual(yield* Ref.get(vltra.hostUsageReads), ['10m', '10m'])
 
-      yield* play.focus(hostTrigger)
+      yield* play.click(hostTrigger)
       yield* play.expect(HtmlLocator.role('list', { name: 'Who' })).toExist()
       assert.deepStrictEqual(yield* Ref.get(vltra.hostUsageReads), ['10m', '10m', '10m'])
 
       // Dropped on close: a later open never shows the last answer, even when its read fails.
-      yield* play.blur(hostTrigger)
+      yield* play.click(hostTrigger)
       yield* Ref.set(vltra.hostUsage, undefined)
-      yield* play.focus(hostTrigger)
+      yield* play.click(hostTrigger)
       yield* play.expect(Locator.text('Unavailable', { exact: true })).toExist()
       yield* play.expect(HtmlLocator.role('list', { name: 'Who' })).toBeAbsent()
     })
