@@ -71,7 +71,6 @@ export const CiIndicator = Html.component({
       view: popover =>
         h.span.class('contents').children(
           h.p
-            .attr('aria-label', 'CI')
             .class('text-muted-foreground shrink-0 text-xs')
             .children(
               popover

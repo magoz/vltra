@@ -149,6 +149,9 @@ const Section = <M>(
       options.rows
     )
 
+/** A link's muted part: inked with the rest of the link on hover, as a muted link is. */
+const mutedInLink = 'text-muted-foreground group-hover:text-foreground font-normal'
+
 /** `o-o gate/pr-820`, linked to the run on GitHub; the title after it, muted, giving way first. */
 const RunName = <M>(h: Html.H<M>, run: CiRun, className: string) =>
   h.a
@@ -158,12 +161,11 @@ const RunName = <M>(h: Html.H<M>, run: CiRun, className: string) =>
       rel: 'noreferrer',
       title: `${run.repo} ${runPlace(run)}: ${runTitle(run)}`
     })
-    .class(cn(panelLinkClass, className))
+    .class(cn(panelLinkClass, 'group', className))
     .children(
       `${repoName(run.repo)} ${runPlace(run)}`,
-      run.class === 'light' &&
-        h.span.class('text-muted-foreground font-normal').children(' · light'),
-      h.span.class('text-muted-foreground font-normal').children(` · ${runTitle(run)}`)
+      run.class === 'light' && h.span.class(mutedInLink).children(' · light'),
+      h.span.class(mutedInLink).children(` · ${runTitle(run)}`)
     )
 
 /** An admitted run: its name and time (since its first box job), then its jobs. */
@@ -280,10 +282,10 @@ const FailureSection = <M>(h: Html.H<M>, failure: CiFailure) => {
         .children(
           h.a
             .attrs({ href: failure.url, target: '_blank', rel: 'noreferrer' })
-            .class(cn(panelLinkClass, 'block'))
+            .class(cn(panelLinkClass, 'group block'))
             .children(
               `${repoName(failure.repo)} ${runPlace(failure)}`,
-              h.span.class('text-muted-foreground font-normal').children(` · ${failure.title}`)
+              h.span.class(mutedInLink).children(` · ${failure.title}`)
             )
         ),
       h.div

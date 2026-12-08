@@ -53,8 +53,11 @@ layer(platform, { buildPerTest: true })('CiIndicator', it => {
         .expect(within(reading, Locator.text('CI', { exact: true })))
         .toHaveAttribute('class', 'text-destructive')
       yield* play.expect(within(reading, Locator.text('3', { exact: true }))).toHaveCount(2)
-      yield* play.expect(HtmlLocator.label('CI')).toHaveAttribute('class', /text-muted-foreground/)
-      yield* noneOf(play, HtmlLocator.label('CI'))
+      // The muted line the button sits in, as the host load's.
+      yield* play
+        .expect(Locator.and(Locator.tag('p'), Locator.className('text-xs')))
+        .toHaveAttribute('class', 'text-muted-foreground shrink-0 text-xs')
+      yield* noneOf(play, reading)
 
       const idle = yield* HtmlPlay.make(CiIndicator, { ci: quietCi })
 

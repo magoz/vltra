@@ -227,8 +227,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   built from `HostPanel`'s `sectionLabel`, `sectionRule` and `panelLinkClass`, rows as its own; no
   boxes, pills or underlines; open state its own; `CiPanel` stays in the shell chunk), on the
   phone a column of `UsageMeters` between the quotas and the CPU (`CiMeter`; a tap opens
-  `CiSheet`, the shell's `meterSheet: 'ci'`). Links are never underlined anywhere (`PrBadge`'s
-  PR and issue links too): a hover inks muted text. The shell's query `GetCi` reads `GET /api/vltra/ci` every 15 s while the page
+  `CiSheet`, the shell's `meterSheet: 'ci'`). Session, CI and PR links are never underlined (the host panel's session titles, the CI popover's runs, `PrBadge`'s PR and issue links): a hover inks muted text. The shell's query `GetCi` reads `GET /api/vltra/ci` every 15 s while the page
   shows; nothing off the box (`503`), a failed read keeps the last. Server: `Ci`
   (`src/lib/data/vltra/ci.ts`) over `CiFiles` (`src/lib/services/ci-files/`: the minter's config,
   state and ETag-cached GitHub answers, `tm.sh`'s status files, `/proc/<pid>/cmdline`;
