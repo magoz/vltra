@@ -183,6 +183,33 @@ Delete this plan once the port ships; lasting decisions go to DESIGN.md and AGEN
       Projects (list, page, retire, clean up, branches) → Settings (push, shortcuts, wake time) →
       Stats (the header's usage line, host load and panel: 2d). Exit: every DESIGN.md behaviour of the page
       holds; differences listed for the owner.
+  - **3a, the launcher, desktop (done)**: `LaunchRpcs` gained `Launch`, `NewSession` and
+    `SuggestBranch` (`src/domain/LaunchRpcs.ts`, the domain's own `Directory` / `Task` checks;
+    handlers run the server actions' Effects), `Launches` the same in `src/app/launches/` (memory
+    fake records launches, sessions, suggestions). The shell owns the launcher (`launcher` and
+    `launcherOpens` in its Model, `RequestedLauncher { request }` the entry point a project page's
+    New worktree… will send: `LauncherRequest.NewWorktree({ repo })`): `c`, `⌘K`, `+ New session`
+    and the phone's `+` open it; `components/LauncherDialog.ts` (lazy, 12 kB) is the palette (rows
+    by activity, filter, `↑`/`↓`, `j`/`k` from the list, a click highlights, the action bar) and
+    the new-worktree form (task, branch suggested 600 ms after typing stops by a Subscription keyed
+    by the task, editing stops it, Create asks at once without one: `LaunchWorktree`);
+    `launches/Launcher.ts` holds its Schemas and Commands, so the shell provides them without the
+    view. A started session opens in Agents with a toast; a launch toasts `Provisioning …` and its
+    session opens once ready unless the user moved on (`launches/AwaitLaunch.ts`, `followLaunch`,
+    on each live change and route). `GetLauncherList`: `persist` (the shell's
+    `QueryPersistence.layerKvs`, prefix `vltra`, 7 days: the stored list shows until the read
+    answers, instead of the Next app's `vltra.launcher` key), every 5 s while PR lookups are
+    `unknown` else 5 min, read again on open and after a launch or session
+    (`ReloadLauncherList`, `invalidates`). Tests: `Launcher.play.test.ts` (9), the RPC handler
+    test (fallback branch, refusal). Parity (`/tmp/vltra-parity/3a/`, 1440×900, light and dark,
+    git repos and worktrees under a temp `VLTRA_LAUNCHER_ROOTS`): the list, filtered, the
+    highlight moved with its bar, the form with the fallback suggestion; 3–154 pixels apart.
+  - **3a left: the phone launcher** (`app/launcher-phone.tsx`, `LauncherPhone`): the full-screen
+    screen in the same dialog when `phone` (52px header, search never focused, 60px radio rows,
+    `foldedWorktrees` 10 then `N more · show`, `matchedCharacters` marks, the dock with
+    `placeTarget`, the form keeping its task across back, Android's back: form → list → close),
+    its tests (`app/launcher-phone.test.tsx`) and parity (phone list, folded worktrees, form,
+    390×844, light and dark). The dialog draws the palette on the phone meanwhile.
 - [ ] **4. Side by side.** A second unit (`vltra-next`, port 3941, its own Caddy name) runs the new
       app against the live OpenCode. Handled markers live in OpenCode, so both agree. Its own push,
       settings and host-history files; its notifier off (one sender of pushes). Exit: a week of daily
