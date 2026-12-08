@@ -104,6 +104,7 @@ export const shellAt = (url: string, fields: Partial<ShellModel> = {}): ShellMod
   launcher: null,
   launcherOpens: 0,
   awaitedLaunch: null,
+  recordingKey: false,
   ...fields
 })
 

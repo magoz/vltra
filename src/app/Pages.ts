@@ -22,3 +22,7 @@ export const ShortcutsDialogLazy = Component.lazy('ShortcutsDialog', () =>
 export const LauncherDialogLazy = Component.lazy('LauncherDialog', () =>
   import('./components/LauncherDialog.ts').then(module => module.LauncherDialog)
 )
+
+export const SettingsPageLazy = Component.lazy('SettingsPage', () =>
+  import('./settings/SettingsPage.ts').then(module => module.SettingsPage)
+)

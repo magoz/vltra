@@ -110,7 +110,9 @@ export const ShellModel = Schema.Struct({
   /** How many times it opened: each opening starts from its request. */
   launcherOpens: Schema.Number,
   /** A launch started here: its session opens once ready unless the user moved on meanwhile. */
-  awaitedLaunch: Schema.NullOr(AwaitedLaunchSchema)
+  awaitedLaunch: Schema.NullOr(AwaitedLaunchSchema),
+  /** Settings records a shortcut: every key is its recorder's, so the shell's keys stand down. */
+  recordingKey: Schema.Boolean
 })
 
 export type ShellModel = typeof ShellModel.Type
@@ -199,6 +201,13 @@ export const ShellMessage = UiSchema.TaggedEnum({
     toast: Schema.NullOr(Schema.String)
   },
   PressedToastAction: { id: Schema.String },
+  /** A tab's toast (Settings' failures, `Test sent`). */
+  RequestedToast: {
+    type: Schema.Literals(['message', 'error']),
+    title: Schema.String,
+    description: Schema.optional(Schema.String)
+  },
+  ChangedRecordingKey: { recording: Schema.Boolean },
   LeftOpenSession: { sessionID: Schema.String }
 })
 

@@ -11,6 +11,7 @@ import {
   ShellNoDeps,
   ShowToast
 } from './Shell.ts'
+import { MoveLegacyWakeTime } from '../settings/Settings.ts'
 import { ShellMessage } from './ShellModel.ts'
 import { routeAt, shellProps } from './testing/ShellFixtures.ts'
 import { pendingRoutes, storyAt } from './testing/ShellStories.ts'
@@ -23,7 +24,11 @@ describe('Shell page', () => {
     Effect.gen(function* () {
       const story = yield* Story.make(ShellNoDeps, shellProps('/'))
 
-      story.expectExact(RefreshPush.make({})).resolve(RefreshPush, Component.noop)
+      // And moves a wake time this browser kept for itself to the server, once.
+      story
+        .expectExact(RefreshPush.make({}), MoveLegacyWakeTime.make({}))
+        .resolve(RefreshPush, Component.noop)
+        .resolve(MoveLegacyWakeTime, Component.noop)
       story
         .keepPending('live')
         .keepPending('settings')

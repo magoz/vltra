@@ -12,6 +12,7 @@ import type { Launches } from '../../launches/services/Launches.ts'
 import type { Page } from '../../page/Page.ts'
 import type { BrowserPush } from '../../push/services/BrowserPush.ts'
 import type { Sessions } from '../../sessions/services/Sessions.ts'
+import type { UserSettings } from '../../settings/services/UserSettings.ts'
 import type { Vltra } from '../../vltra/services/Vltra.ts'
 import { AppRoute } from '../../routes.ts'
 import { shellLayer, ShellNoDeps } from '../Shell.ts'
@@ -23,7 +24,7 @@ import { shellLayer, ShellNoDeps } from '../Shell.ts'
 export const pageBuild = 'build-1'
 
 /** Every service the shell's Commands and queries use. */
-export type ShellServices = Sessions | Vltra | Launches | BrowserPush | Page
+export type ShellServices = Sessions | Vltra | Launches | BrowserPush | Page | UserSettings
 
 export const harnessOf = (services: Layer.Layer<ShellServices>) => {
   const Shell = ShellNoDeps.pipe(Component.provide(shellLayer(services)))

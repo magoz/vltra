@@ -18,7 +18,7 @@ import { AgentsTab } from '../agents/AgentsTab.ts'
 import { appWindowQueries } from '../keys/InstalledApp.ts'
 import { Launches } from '../launches/services/Launches.ts'
 import { Page } from '../page/Page.ts'
-import { LauncherDialogLazy, ShortcutsDialogLazy } from '../Pages.ts'
+import { LauncherDialogLazy, SettingsPageLazy, ShortcutsDialogLazy } from '../Pages.ts'
 import { followLaunch } from '../launches/AwaitLaunch.ts'
 import { LaunchWorktree, LauncherRequest, StartSession } from '../launches/Launcher.ts'
 import { BrowserPush } from '../push/services/BrowserPush.ts'
@@ -36,6 +36,7 @@ import { FollowVltra } from '../queries/FollowVltra.ts'
 import { GetHost } from '../queries/GetHost.ts'
 import { GetHostUsage } from '../queries/GetHostUsage.ts'
 import { GetLauncherList } from '../queries/GetLauncherList.ts'
+import { GetNotifications } from '../queries/GetNotifications.ts'
 import { GetRunSummary } from '../queries/GetRunSummary.ts'
 import { GetSettings } from '../queries/GetSettings.ts'
 import { phoneQuery } from '../page/PhoneLayout.ts'
@@ -46,6 +47,16 @@ import { focusComposer } from '../sessions/ChatComposer.ts'
 import { OpenChat } from '../sessions/ChatFrame.ts'
 import { scrollChat, scrollChatToEnd } from '../sessions/ChatScroll.ts'
 import { Sessions } from '../sessions/services/Sessions.ts'
+import {
+  LoadPush,
+  MoveLegacyWakeTime,
+  RemovePushDevice,
+  SaveSettings,
+  SendTestPush,
+  TurnPushOff,
+  TurnPushOn
+} from '../settings/Settings.ts'
+import { UserSettings } from '../settings/services/UserSettings.ts'
 import { Vltra } from '../vltra/services/Vltra.ts'
 import { ShellDef } from './ShellDef.ts'
 import { AgentsSectionSchema, SessionWrite, ShellMessage } from './ShellModel.ts'
@@ -660,6 +671,37 @@ const applied = (plan: Plan) => ShellDef.update($ => $.set(plan.model).run(...pl
 
 // --- the component -------------------------------------------------------------------------------
 
+/** The tab that shows: Agents, Settings, or the placeholder of a tab still to come. */
+const TabBody = ShellDef.fragment(
+  (h, model: ShellModel, state: ShellState, meters: PhoneMeters) => {
+    const screen = screenOf(model.route)
+
+    switch (screen) {
+      case 'agents':
+        return AgentsTab(h, model, state, meters)
+      case 'settings':
+        return (
+          state.now !== undefined &&
+          SettingsPageLazy(h, {
+            key: 'settings',
+            props: { now: state.now },
+            onEmit: {
+              Toasted: toast => ShellMessage.RequestedToast(toast),
+              ChangedRecording: ({ recording }) => ShellMessage.ChangedRecordingKey({ recording })
+            },
+            fallback: () => h.span.attr('hidden', '')
+          })
+        )
+      case 'projects':
+      case 'stats':
+        return h.div
+          .attr('data-placeholder', screen)
+          .class('text-muted-foreground flex flex-1 items-center justify-center p-8')
+          .children(`${tabNames[screen]} comes in a later slice.`)
+    }
+  }
+)
+
 const ShellView = ShellDef.view((h, model) => {
   const state = shellState(model, h.queries)
   const live = h.queries.live
@@ -746,14 +788,7 @@ const ShellView = ShellDef.view((h, model) => {
               model.phone && 'pb-[calc(3.5rem+env(safe-area-inset-bottom))]'
             )
           )
-          .children(
-            screenOf(model.route) === 'agents'
-              ? AgentsTab(h, model, state, meters)
-              : h.div
-                  .attr('data-placeholder', screenOf(model.route))
-                  .class('text-muted-foreground flex flex-1 items-center justify-center p-8')
-                  .children(`${tabNames[screenOf(model.route)]} comes in a later slice.`)
-          ),
+          .children(TabBody(h, model, state, meters)),
         model.phone &&
           BottomTabs(h, {
             route: model.route,
@@ -869,8 +904,9 @@ export const ShellNoDeps = ShellDef.make({
       meterSheet: null,
       launcher: null,
       launcherOpens: 0,
-      awaitedLaunch: null
-    }).run(RefreshPush.make({})),
+      awaitedLaunch: null,
+      recordingKey: false
+    }).run(RefreshPush.make({}), MoveLegacyWakeTime.make({})),
   update: {
     ChangedRoute: ($, { route }) =>
       $.evolve({
@@ -885,7 +921,9 @@ export const ShellNoDeps = ShellDef.make({
         // A tab switch ends the entry Vltra pushed for the session (Back no longer closes it).
         pushedOn: pushed =>
           pushed === screenOf(route) && route.search.session !== undefined ? pushed : null,
-        cursor: null
+        cursor: null,
+        // Leaving Settings ends a recording (its recorder goes with it).
+        recordingKey: recording => recording && screenOf(route) === 'settings'
       }),
     ChangedLive: $ => {
       const live = $.queries.live
@@ -1201,6 +1239,14 @@ export const ShellNoDeps = ShellDef.make({
 
       return applied(runUndo(plan, shellState(plan.model, $.queries), undo))($, message)
     },
+    RequestedToast: ($, toast) =>
+      $.evolve({ toasts: toasts => toasts + 1 }).run(
+        ShowToast.make({
+          id: `${toast.type === 'error' ? 'error' : 'settings'}:${$.model.toasts + 1}`,
+          ...toast
+        })
+      ),
+    ChangedRecordingKey: ($, { recording }) => $.evolve({ recordingKey: recording }),
     LeftOpenSession: ($, message) => {
       const plan = evolved(planOf($.model), { listedOpen: null })
 
@@ -1264,13 +1310,16 @@ export const ShellNoDeps = ShellDef.make({
             Effect.as(Effect.sleep(goneGrace), ShellMessage.LeftOpenSession({ sessionID }))
           )
         ),
-      // The leader and what it hands Vltra, ahead of every element (`ShellKeys.ts`).
-      HtmlSubscription.onDocument('keydown', press => capturedKeyMessage(keys, press), {
-        capture: true,
-        preventDefault: true
-      }),
+      // The leader and what it hands Vltra, ahead of every element (`ShellKeys.ts`); none while
+      // Settings records a shortcut.
+      !$.model.recordingKey &&
+        HtmlSubscription.onDocument('keydown', press => capturedKeyMessage(keys, press), {
+          capture: true,
+          preventDefault: true
+        }),
       // The keys as pressed; the filter's search keeps its own while open.
       !$.model.filterOpen &&
+        !$.model.recordingKey &&
         HtmlSubscription.onDocument('keydown', press => pressedKeyMessage(keys, press), {
           preventDefault: true
         }),
@@ -1354,7 +1403,7 @@ export const ShellNoDeps = ShellDef.make({
  * also hands down (the session panel writes through `Sessions`).
  */
 export const shellLayer = <E, R>(
-  services: Layer.Layer<Sessions | Vltra | Launches | BrowserPush | Page, E, R>
+  services: Layer.Layer<Sessions | Vltra | Launches | BrowserPush | Page | UserSettings, E, R>
 ) =>
   Layer.mergeAll(
     WriteSession.layer,
@@ -1380,7 +1429,15 @@ export const shellLayer = <E, R>(
     CheckPageBusy.layer,
     ReloadPage.layer,
     RefreshPush.layer,
-    DismissLaunch.layer
+    DismissLaunch.layer,
+    GetNotifications.layer,
+    LoadPush.layer,
+    TurnPushOn.layer,
+    TurnPushOff.layer,
+    SendTestPush.layer,
+    RemovePushDevice.layer,
+    SaveSettings.layer,
+    MoveLegacyWakeTime.layer
   ).pipe(Layer.provideMerge(Layer.merge(services, OpenChat.layer)))
 
 /** Over `/api/rpc`, the Vltra API and the window (`main.ts` provides the platform under them). */
@@ -1389,7 +1446,8 @@ export const ShellLayer = shellLayer(
     Sessions.layerRpc,
     Launches.layerRpc,
     BrowserPush.layerBrowser,
-    Page.layerBrowser
+    Page.layerBrowser,
+    UserSettings.layerRpc
   ).pipe(Layer.provideMerge(Vltra.layerBrowser))
 )
 
