@@ -27,4 +27,5 @@ moves into the chat's OpenCode iframe blurs Vltra's window although the user is 
 so a toast (Done, Undo) stayed until focus came back to Vltra. The hunk ignores a `blur` while
 `document.hasFocus()` is still true (focus in a frame of the page), and while paused checks it every
 500 ms, since focus that returns straight into a frame sends the window no `focus` event.
-`src/app/kit/ToastFrame.dom.test.ts` holds it. Not filed upstream yet.
+`src/app/kit/ToastFrame.dom.test.ts` holds it. Upstream: effect#11740 (issue) and effect#11741 (fix
+PR); drop this hunk when a release ships it.
