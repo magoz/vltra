@@ -135,7 +135,7 @@ const sendTabsRemoved = (
  * Closes the given sessions' tabs in the chat's OpenCode tab strip through OpenCode's own event,
  * reading the saved strip back to send again for tabs that stayed. Returns the cleanup.
  */
-const closeChatTabs = (
+export const closeChatTabs = (
   frame: HTMLIFrameElement,
   server: string,
   sessionIDs: ReadonlyArray<string>
