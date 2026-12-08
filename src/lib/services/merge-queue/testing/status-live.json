@@ -1,0 +1,245 @@
+{
+  "version": "0.0.0+a69cc03",
+  "updatedAt": 1796765567034,
+  "github": {
+    "used": 6,
+    "budget": 1500,
+    "remaining": 4632
+  },
+  "queues": [
+    {
+      "repo": "magoz/o-o",
+      "entries": [
+        {
+          "pr": 813,
+          "title": "feat(apps): pin on first use: any npm spec in package.json, pinned once per build, updatePackages to move",
+          "stage": "gate",
+          "outcome": "failed",
+          "detail": "gate run 48161925457 failure: e2e did not succeed: see the run on GitHub; fix, push, review, queue again (a flake: queue again)",
+          "startedAt": 1796764153047,
+          "stageAt": 1796764710004,
+          "updatedAt": 1796764710004,
+          "dry": false,
+          "gateRun": 48161925457,
+          "id": "o-o-813-mxf6zhef",
+          "repo": "magoz/o-o",
+          "source": "merge-queue",
+          "head": "f907935ea14ba729b0b9140fd636f003527981e8",
+          "lane": "normal",
+          "state": "ended",
+          "gateStage": "done",
+          "result": {
+            "_tag": "Failed",
+            "stage": "gate",
+            "detail": "gate run 48161925457 failure: e2e did not succeed: see the run on GitHub; fix, push, review, queue again (a flake: queue again)"
+          }
+        },
+        {
+          "pr": 850,
+          "title": "fix(apps): kit lows from #808: digest over the imported kit module; theme, fonts and client not ejectable",
+          "stage": "smoke",
+          "outcome": "passed",
+          "detail": "deploy: deploy-production success, smoke success",
+          "startedAt": 1796762575254,
+          "stageAt": 1796763949850,
+          "updatedAt": 1796763949850,
+          "dry": false,
+          "gateRun": 48158952125,
+          "deployRun": 48160447029,
+          "id": "o-o-850-mxf61nyu",
+          "repo": "magoz/o-o",
+          "source": "merge-queue",
+          "head": "937142b4e1175b07f9c6993785179d506e65257f",
+          "lane": "normal",
+          "state": "ended",
+          "gateStage": "done",
+          "result": {
+            "_tag": "Merged",
+            "sha": "91df3461214f938fb9ca7246b9edb4cf9d358604",
+            "gateRun": 48158952125,
+            "verification": {
+              "_tag": "Verified"
+            }
+          },
+          "deploy": {
+            "_tag": "Watched",
+            "endedAt": 1796763949850,
+            "outcome": {
+              "run": 48160447029,
+              "conclusion": "success",
+              "smoke": "success",
+              "detail": "deploy-production success, smoke success"
+            }
+          }
+        },
+        {
+          "pr": 848,
+          "title": "test(schedules): no zone's wall date goes back across an offset change (runtime tzdata, two years)",
+          "stage": "smoke",
+          "outcome": "passed",
+          "detail": "deploy: deploy-production success, smoke success",
+          "startedAt": 1796762225251,
+          "stageAt": 1796763409217,
+          "updatedAt": 1796763409217,
+          "dry": false,
+          "gateRun": 48157571169,
+          "deployRun": 48158923220,
+          "id": "o-o-848-mxf5u5wj",
+          "repo": "magoz/o-o",
+          "source": "merge-queue",
+          "head": "f618d2abbf1db76f9326b23bb648d0e9ac29b2ae",
+          "lane": "normal",
+          "state": "ended",
+          "gateStage": "done",
+          "result": {
+            "_tag": "Merged",
+            "sha": "acb44ef5603ac29c475c809577cc5ac262d2de02",
+            "gateRun": 48157571169,
+            "verification": {
+              "_tag": "Verified"
+            }
+          },
+          "deploy": {
+            "_tag": "Watched",
+            "endedAt": 1796763409217,
+            "outcome": {
+              "run": 48158923220,
+              "conclusion": "success",
+              "smoke": "success",
+              "detail": "deploy-production success, smoke success"
+            }
+          }
+        },
+        {
+          "pr": 847,
+          "title": "test(sessions): lock tests await their holder through awaitHeld (fail with its cause, not a timeout)",
+          "stage": "smoke",
+          "outcome": "passed",
+          "detail": "deploy: deploy-production success, smoke success",
+          "startedAt": 1796761877729,
+          "stageAt": 1796762990423,
+          "updatedAt": 1796762990423,
+          "dry": false,
+          "gateRun": 48155615479,
+          "deployRun": 48157546261,
+          "id": "o-o-847-mxf5mpr5",
+          "repo": "magoz/o-o",
+          "source": "merge-queue",
+          "head": "0859b9a2e0254ca2f6f3ab628652997be7f7eb91",
+          "lane": "normal",
+          "state": "ended",
+          "gateStage": "done",
+          "result": {
+            "_tag": "Merged",
+            "sha": "4b9fda28e617e4b34e5c7f90dcd8cf3cfe01e0f7",
+            "gateRun": 48155615479,
+            "verification": {
+              "_tag": "Verified"
+            }
+          },
+          "deploy": {
+            "_tag": "Watched",
+            "endedAt": 1796762990423,
+            "outcome": {
+              "run": 48157546261,
+              "conclusion": "success",
+              "smoke": "success",
+              "detail": "deploy-production success, smoke success"
+            }
+          }
+        },
+        {
+          "pr": 849,
+          "title": "test(models): the mirror's written tables lie in the session-destroy region (AST walk); models:check fails stale region markers",
+          "stage": "smoke",
+          "outcome": "passed",
+          "detail": "deploy: deploy-production success, smoke success",
+          "startedAt": 1796759746126,
+          "stageAt": 1796762383997,
+          "updatedAt": 1796762383997,
+          "dry": false,
+          "gateRun": 48154181115,
+          "deployRun": 48155551902,
+          "id": "o-o-849-mxf4d0zy",
+          "repo": "magoz/o-o",
+          "source": "merge-queue",
+          "head": "854226038c767ea34b1c261fd2d1fe761f655797",
+          "lane": "normal",
+          "state": "ended",
+          "gateStage": "done",
+          "result": {
+            "_tag": "Merged",
+            "sha": "841d7b85c90660ad269ae565abebeb147230919d",
+            "gateRun": 48154181115,
+            "verification": {
+              "_tag": "Verified"
+            }
+          },
+          "deploy": {
+            "_tag": "Watched",
+            "endedAt": 1796762383997,
+            "outcome": {
+              "run": 48155551902,
+              "conclusion": "success",
+              "smoke": "success",
+              "detail": "deploy-production success, smoke success"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "box": {
+    "at": 1796765485878,
+    "polledAt": 1796765483000,
+    "running": [],
+    "waiting": [],
+    "failed": true,
+    "latestFailure": {
+      "repo": "magoz/o-o",
+      "id": 48164499713,
+      "url": "https://github.com/magoz/o-o/actions/runs/48164499713",
+      "event": "push",
+      "branch": "main",
+      "title": "fix(e2e): a page load retry the app's late reload replaced is cut too\u2026",
+      "at": 1796765146000
+    },
+    "box": {
+      "slots": {
+        "used": 1,
+        "cap": 16
+      },
+      "full": {
+        "used": 0,
+        "cap": 2
+      },
+      "light": {
+        "used": 0,
+        "cap": 1
+      },
+      "cpu": {
+        "avg10": 16.75,
+        "avg60": 7.61,
+        "avg300": 6.12
+      },
+      "memory": {
+        "avg10": 5.52,
+        "avg60": 2.51,
+        "avg300": 3.28
+      },
+      "swap": {
+        "used": 10099957760,
+        "total": 66660069376
+      }
+    },
+    "stranded": []
+  },
+  "queue": {
+    "asOf": 1796765549000,
+    "minter": "polling",
+    "checkedAt": 1796765559000,
+    "waitingSlots": 16,
+    "order": [],
+    "items": []
+  }
+}

@@ -1,0 +1,224 @@
+// @vitest-environment node
+import { createServer } from 'node:http'
+import { afterAll, beforeAll, describe, expect, it } from '@effect/vitest'
+import { Effect, Logger, Schema } from 'effect'
+import { makeMergeQueue } from '@/lib/services/merge-queue/live-layer'
+import { MergeQueueUnavailableError } from '@/lib/services/merge-queue/service'
+import { GateOutcome } from '@/lib/services/merge-queue/wire'
+import contract from '@/lib/services/merge-queue/testing/queue.contract.json'
+import live from '@/lib/services/merge-queue/testing/status-live.json'
+
+// A throwaway loopback server answering like `merge-queue`.
+let current: readonly [number, string] = [404, '']
+
+const server = createServer((request, response) => {
+  if (request.url !== '/api/status') {
+    response.writeHead(404).end()
+
+    return
+  }
+
+  response.writeHead(current[0], { 'content-type': 'application/json' }).end(current[1])
+})
+
+const decodeAddress = Schema.decodeUnknownPromise(Schema.Struct({ port: Schema.Number }))
+
+let base = ''
+
+beforeAll(async () => {
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+
+  base = `http://127.0.0.1:${(await decodeAddress(server.address())).port}`
+})
+
+afterAll(() => new Promise<void>(resolve => server.close(() => resolve())))
+
+/** The next answer: a status and a JSON body. */
+const answer = (status: number, body: string) => {
+  current = [status, body]
+}
+
+const [liveEntries] = live.queues
+
+/** The live capture with o-o's entries replaced. */
+const withEntries = (entries: ReadonlyArray<unknown>) => ({
+  ...live,
+  queues: [{ repo: 'magoz/o-o', entries }]
+})
+
+describe('MergeQueueLive', () => {
+  it.effect("reads merge-queue's status as it answered on the box, its other fields ignored", () =>
+    Effect.gen(function* () {
+      answer(200, JSON.stringify(live))
+
+      const status = yield* (yield* makeMergeQueue(base)).status
+      const [o] = status.queues
+
+      expect(o?.repo).toBe('magoz/o-o')
+      expect(o?.entries.map(entry => [entry.pr, entry.source, entry.stage, entry.outcome])).toEqual(
+        [
+          [813, 'merge-queue', 'gate', 'failed'],
+          [850, 'merge-queue', 'smoke', 'passed'],
+          [848, 'merge-queue', 'smoke', 'passed'],
+          [847, 'merge-queue', 'smoke', 'passed'],
+          [849, 'merge-queue', 'smoke', 'passed']
+        ]
+      )
+      expect(o?.entries[1]).toMatchObject({
+        result: { gateRun: 48158952125 },
+        deploy: { outcome: { conclusion: 'success', smoke: 'success' } }
+      })
+      expect(status.queue).toEqual({ asOf: 1796765549000, minter: 'polling', items: [] })
+      expect(status.box?.box.slots).toEqual({ used: 1, cap: 16 })
+      expect(status.box?.latestFailure?.id).toBe(48164499713)
+      expect(status.unreadable).toBe(0)
+      // The box's old run lists, the pressures, GitHub's budget: not read.
+      expect(Object.keys(status.box ?? {})).not.toContain('running')
+      expect(Object.keys(status)).not.toContain('github')
+    })
+  )
+
+  it.effect("decodes merge-queue's queue contract: runs and a merge, any priority class", () =>
+    Effect.gen(function* () {
+      answer(
+        200,
+        JSON.stringify({ ...live, queue: { ...contract, order: ['urgent', 'new-class'] } })
+      )
+
+      const { queue, unreadable } = yield* (yield* makeMergeQueue(base)).status
+
+      expect(queue?.items.map(item => [item.kind, item.position, item.state])).toEqual([
+        ['run', 1, 'admitted'],
+        ['run', 2, 'admitted'],
+        ['run', 3, 'admitted'],
+        ['run', 4, 'waiting'],
+        ['run', 5, 'waiting'],
+        ['run', 6, 'unseen'],
+        ['merge', 7, 'waiting']
+      ])
+      expect(queue?.items[6]).toMatchObject({
+        entry: 'o-o-850-mxf6abcd',
+        detail: "waits for #813's gate in magoz/o-o"
+      })
+      expect(unreadable).toBe(0)
+    })
+  )
+
+  it.effect('takes values it does not know where it only words or compares them', () =>
+    Effect.gen(function* () {
+      const [, merge] = contract.items
+
+      answer(
+        200,
+        JSON.stringify({
+          ...withEntries([
+            {
+              ...liveEntries?.entries[0],
+              state: 'paused',
+              gateStage: 'verifying',
+              result: GateOutcome.cases.Refused.make({ reason: 'NEW_REASON', detail: 'why' })
+            }
+          ]),
+          queue: {
+            ...contract,
+            items: [
+              {
+                ...contract.items[0],
+                state: 'parked',
+                lane: 'gpu',
+                event: 'merge_group',
+                jobs: [{ name: 'unit', state: 'timed_out' }]
+              },
+              { ...merge, state: 'held' }
+            ]
+          }
+        })
+      )
+
+      const status = yield* (yield* makeMergeQueue(base)).status
+
+      expect(status.unreadable).toBe(0)
+      expect(status.queues[0]?.entries[0]).toMatchObject({
+        state: 'paused',
+        gateStage: 'verifying',
+        result: { reason: 'NEW_REASON' }
+      })
+      expect(status.queue?.items.map(item => item.state)).toEqual(['parked', 'held'])
+    })
+  )
+
+  it.effect('leaves out and counts what it cannot read: one odd item never blanks the rest', () =>
+    Effect.gen(function* () {
+      answer(
+        200,
+        JSON.stringify({
+          ...withEntries([{ pr: 'eight' }, ...(liveEntries?.entries ?? []).slice(0, 2)]),
+          box: { ...live.box, latestFailure: { repo: 'magoz/o-o' } },
+          queue: { ...contract, items: [{ kind: 'lease' }, ...contract.items] }
+        })
+      )
+
+      const status = yield* (yield* makeMergeQueue(base)).status
+
+      expect(status.queues[0]?.entries.map(entry => entry.pr)).toEqual([813, 850])
+      expect(status.queue?.items).toHaveLength(7)
+      expect(status.box?.latestFailure).toBeUndefined()
+      expect(status.unreadable).toBe(3)
+    })
+  )
+
+  it.effect(
+    'fails with MergeQueueUnavailableError on an error status, a bad answer, or no server',
+    () =>
+      Effect.gen(function* () {
+        const mergeQueue = yield* makeMergeQueue(base)
+
+        answer(503, JSON.stringify({ error: 'down' }))
+
+        expect(yield* Effect.flip(mergeQueue.status)).toEqual(
+          new MergeQueueUnavailableError({ message: 'merge-queue answered 503' })
+        )
+
+        answer(200, JSON.stringify({ queues: 'nope' }))
+
+        expect(yield* Effect.flip(mergeQueue.status)).toEqual(
+          new MergeQueueUnavailableError({ message: 'merge-queue answer unreadable' })
+        )
+
+        // Port 1 on loopback: nothing listens there.
+        expect(yield* Effect.flip((yield* makeMergeQueue('http://127.0.0.1:1')).status)).toEqual(
+          new MergeQueueUnavailableError({ message: 'merge-queue unreachable' })
+        )
+      })
+  )
+
+  it.effect('logs going down and coming back, not every failed read', () => {
+    const lines: Array<string> = []
+
+    const logger = Logger.make(({ message }) => {
+      lines.push(Array.isArray(message) ? message.join(' ') : String(message))
+    })
+
+    return Effect.gen(function* () {
+      const mergeQueue = yield* makeMergeQueue(base)
+      const read = Effect.ignore(mergeQueue.status)
+
+      answer(503, JSON.stringify({ error: 'down' }))
+      yield* read
+      yield* read
+      yield* read
+      answer(200, JSON.stringify(live))
+      yield* read
+      yield* read
+      answer(200, JSON.stringify(withEntries([{ pr: 'eight' }])))
+      yield* read
+      yield* read
+
+      expect(lines).toEqual([
+        'merge-queue unreachable merge-queue answered 503',
+        'merge-queue reachable again',
+        'merge-queue items left out unread 1'
+      ])
+    }).pipe(Effect.provide(Logger.layer([logger])))
+  })
+})

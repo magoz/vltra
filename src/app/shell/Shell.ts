@@ -32,7 +32,7 @@ import { LauncherDialogLazy, SettingsPageLazy, ShortcutsDialogLazy } from '../Pa
 import { followLaunch } from '../launches/AwaitLaunch.ts'
 import { LaunchWorktree, LauncherRequest, StartSession } from '../launches/Launcher.ts'
 import { BrowserPush } from '../push/services/BrowserPush.ts'
-import { CiIndicator, CiSheet } from '../components/CiIndicator.ts'
+import { MergesIndicator, MergesSheet, mergesRead } from '../components/MergesIndicator.ts'
 import { HostLoad, hostUsageRead } from '../components/HostLoad.ts'
 import { UsageLine } from '../components/UsageLine.ts'
 import { HeaderConnection } from '../components/HeaderConnection.ts'
@@ -43,7 +43,7 @@ import { TrackSwipes } from '../kit/Swipe.ts'
 import type { PhoneMeters } from '../agents/AgentsPhone.ts'
 import { ToastActions } from '../kit/ToastAction.ts'
 import { FollowVltra } from '../queries/FollowVltra.ts'
-import { GetCi } from '../queries/GetCi.ts'
+import { GetMerges } from '../queries/GetMerges.ts'
 import { GetHost } from '../queries/GetHost.ts'
 import { GetHostUsage } from '../queries/GetHostUsage.ts'
 import { GetLauncherList } from '../queries/GetLauncherList.ts'
@@ -718,7 +718,7 @@ const ShellView = ShellDef.view((h, model) => {
   // Hidden until loaded; a failed read keeps the last (`AsyncResult.value`).
   const usage = Option.getOrUndefined(AsyncResult.value(h.queries.usage))
   const host = Option.getOrUndefined(AsyncResult.value(h.queries.host))
-  const ci = Option.getOrUndefined(AsyncResult.value(h.queries.ci))
+  const merges = mergesRead(h.queries.merges)
   const now = state.now
 
   const link = AsyncResult.isSuccess(live)
@@ -735,7 +735,7 @@ const ShellView = ShellDef.view((h, model) => {
           )
         )
 
-  const meters: PhoneMeters = { pools: usage?.pools ?? [], host, ci, answer }
+  const meters: PhoneMeters = { pools: usage?.pools ?? [], host, merges, answer }
 
   return (
     h.div
@@ -761,7 +761,10 @@ const ShellView = ShellDef.view((h, model) => {
               route: model.route,
               counts: counts ?? noCounts,
               link,
-              ci: ci === undefined ? undefined : CiIndicator(h, { key: 'ci', props: { ci } }),
+              merges:
+                merges === undefined || now === undefined
+                  ? undefined
+                  : MergesIndicator(h, { key: 'merges', props: { read: merges, now } }),
               usage:
                 usage === undefined || now === undefined || usage.pools.length === 0
                   ? undefined
@@ -810,10 +813,12 @@ const ShellView = ShellDef.view((h, model) => {
             closed: ShellMessage.RequestedCloseMeterSheet()
           }),
         model.phone &&
-          ci !== undefined &&
-          CiSheet(h, {
-            open: model.meterSheet === 'ci',
-            ci,
+          merges !== undefined &&
+          now !== undefined &&
+          MergesSheet(h, {
+            open: model.meterSheet === 'merges',
+            read: merges,
+            now,
             closed: ShellMessage.RequestedCloseMeterSheet()
           }),
         model.phone &&
@@ -1474,7 +1479,7 @@ export const shellLayer = <E, R>(
     GetLauncherList.layer,
     GetUsage.layer,
     GetHost.layer,
-    GetCi.layer,
+    GetMerges.layer,
     GetHostUsage.layer,
     GetRunSummary.layer,
     CopyLink.layer,

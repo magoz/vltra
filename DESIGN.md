@@ -212,9 +212,9 @@ events; on any disconnect, repeat. Pin OpenCode 2.0.20 and test against a real
   reached the cores, whether OpenCode or Vltra stalled, up to two spikes, a sixth of the range
   apart, named by the command using the most CPU in that bucket). Only the open panel reads it, so the header's summary
   stays small.
-- CI: `GET /api/vltra/ci` → `CiSummary` (`src/domain/Ci.ts`, "CI" below): the box's self-hosted
-  CI runs, admitted and waiting, the latest failure, the machine's slots and pressure and o-o's
-  merge queue; `503` where no minter runs (the header shows nothing).
+- Merges: `GET /api/vltra/merges` → `MergesStatus` (`src/domain/Merges.ts`, "Merges" below): the
+  box's merges and test runs as one list, its slots and runners, from `merge-queue`'s
+  `GET /api/status`; `503` while `merge-queue` is down or unreachable (the header shows nothing).
 - The sampler: every pnpm command an agent runs is its own systemd scope (the dotfiles pnpm
   shim), so a leaf cgroup is one command; commands run in OpenCode's shell tool without pnpm live in
   OpenCode's own cgroup, so it is split into its agents' process trees (each a command, by its
@@ -243,8 +243,8 @@ it too), **Projects** (`?view=projects`; the old `/projects` redirects), **Stats
 (`?view=stats`) and **Settings** (`?view=settings`), `a` / `p` / `t` / `,`. One page on purpose: tabs switch in place, instantly,
 and Next's Cache Components never keeps a hidden copy of another page alive. Desktop: the tabs sit
 in the header, which also carries the count line (`6 need you · 17 working (5 waiting, 7 subagents) · 2 stuck`;
-every part only when any, so absence says zero; subagents counting those running now; it is the one part that gives way: past the room it ends in an ellipsis, the whole line in its title, so the right side never leaves the screen), the box's CI
-(`CI 2 · 11` between the usage line and the host's load, "CI" below; beside it the usage line leaves under 90rem, not 84rem), a
+every part only when any, so absence says zero; subagents counting those running now; it is the one part that gives way: past the room it ends in an ellipsis, the whole line in its title, so the right side never leaves the screen), the box's merges
+(`M 3·2` between the usage line and the host's load, "Merges" below; beside it the usage line leaves under 90rem, not 84rem), a
 condensed usage line from the optional [`usage`](https://github.com/magoz/usage) dashboard (`Claude 45% · Codex 96% · Go 34% left`: each
 subscription's % left of its longest window (weekly, Go's monthly), red at 10% or less, details on hover), a hairline,
 then the host's load: `CPU 41% · RAM 38%` (CPU = the 1-minute load over the cores), or `CPU 93% · swap 79%`
@@ -541,85 +541,82 @@ with `ffmpeg` key frames (as image attachments) plus a note with the saved path;
 terminal-plugin "Attach video" command (inline, ≤20 MB) and/or Taildrop (`tailscale file get`
 into `~/Taildrop`) with video paths in the prompt text resolved there.
 
-## CI
+## Merges
 
-The box runs its repositories' CI on self-hosted runners (box repo `ci-runner/`: the minter,
-`ci-runner-mint`, admits up to `CI_FULL_RUNS` full and `CI_FAST_RUNS` light runs at a time, the
-oldest first; the rest wait queued on GitHub). Vltra shows it as one reading in the header, never a
-tab (the owner's pick, variant D3 of the prototype, 2026-12-08: most of the day is spent on Agents,
-so the glance lives where the eye is).
+The box tests its repositories on self-hosted runners (box repo `ci-runner/`: the minter admits up
+to its caps of full and light runs, the oldest first; the rest wait queued on GitHub), and
+[`merge-queue`](https://github.com/magoz/merge-queue) merges pull requests through them, one queue
+per repository. Vltra shows both as one reading in the header, never a tab, and one list in its
+popover: every pull request or run once, with one state (Aha page v6, the reading v7's option A,
+the owner's picks, 2026-12-08).
 
+- **Source:** only `merge-queue`'s `GET /api/status` (`VLTRA_MERGE_QUEUE_URL`, loopback `8321`),
+  read on every `GET /api/vltra/merges`; `merge-queue` reads the minter's files and GitHub. Vltra
+  reads neither. `src/lib/services/merge-queue/wire.ts` copies the part of its schema Vltra reads;
+  `src/lib/data/vltra/merges.ts` turns it into the list (`fromQueue`, picked in one place,
+  `mergesOf`): `queue`, the box's one queue in the minter's order (a gate run names its merge's
+  entry: one item; a merge with no run yet sits where its run will go; a run not listed by the
+  minter yet, `unseen`, waits among the waiting; a `skipped` run, which takes no runner, shows only
+  as its merge's), then the merges of `queues` that `queue` does not hold (past their gate run:
+  checking, landing, deploying, deployed, failed; every merge where no minter runs), then `main`'s
+  failure from `box`, whose counts draw SLOTS and RUNNERS. The priority classes (`order`, an item's
+  `class`) are not read: the list keeps the queue's order.
+- **Tolerant reading:** a value `merge-queue` adds never blanks the reading. What Vltra only puts
+  into words or compares with values it knows is any string (a refusal it does not know in its own
+  words, `NEW_REASON` → `new reason`; a gate stage it does not know read from the view's stage; a
+  job state it does not know shown as finished; a run or merge state it does not know as waiting).
+  Each queue entry, queue item and the latest failure is read on its own: one Vltra cannot read is
+  left out, counted, and said in a quiet line (`1 item unreadable, left out`). `merge-queue` going
+  unreachable and coming back, and the count of items left out changing, are logged once each, not
+  every read.
+- **The states:** `testing` (its jobs run on the box), `waiting for a slot` (GitHub started it, the
+  box has not admitted it), `next to merge, after #850` (queued, after the one it waits for, `merge-queue`'s `detail`),
+  `starting its tests`, `checking`, `landing`, `deploying`, `smoke-testing`, `deployed` (or
+  `merged` when its deploy is not watched), `failed at <stage>` (`prepare: merge conflict`, `gate`,
+  `land`, `deploy`, `smoke`; `main`'s failure at its failed job, for an hour unless `main` tests
+  again). A cancelled merge and a dry run are not listed. A pull request's own run is `pr`, a push
+  to `main` is `main` (`after #848 merged`: its squash's `(#N)`, else the merged entry its cut title
+  begins), anything else a run.
 - **The reading** (desktop: the header's right, between the usage line and the host's load, a
-  hairline on each side; beside it the usage line leaves under 90rem instead of 84rem so a typical
-  count line stays centred at 1440px), written as the host's load writes its own (`text-xs`, a muted
-  label, the figures in ink, ` · ` between, red for what is wrong; no box): `CI 2 · 11`, runs
-  admitted · waiting; `CI` in red while the latest finished box run failed (as `CPU` turns red;
-  cleared by the next run that passes; a cancelled run, superseded by a newer push, says neither);
-  `CI idle`, all muted, when nothing runs or waits. Its name says it all: `CI: 2 running, 11
-  waiting, last run failed`.
-- **The popover** is the host's panel's look (`HostLoad`, `HostPanel`): the same popup (width,
-  padding, mono `text-xs`, popover ground, hairline border), its header (`CI` at 13px semibold, the
-  facts beside it in muted 11px: `slots 9/16 · full 2/2 · light 1/1`, slots running a job out of
-  `CI_SLOTS`, the runs admitted out of each cap; the minter's `full-runs`, one under its memory
-  guard, read only while `CI_FULL_RUNS` is past one: the minter stops writing it at one), its
-  section labels (10px tracked uppercase muted, a figure in muted 11px on the right, a hairline
-  between sections) and its rows (a 12.5px semibold title row with a figure on the right, 11px
-  muted rows under it). It is a non-modal dialog named `CI`: a press on the reading (a click,
-  Enter, Space, a tap) opens it with the focus inside, so its links are reachable and a screen
-  reader reads it; the mouse resting on the reading opens it too and may move into it; Escape, a
-  press outside or the focus leaving closes it; at most 70% of the window, scrolling; each run
-  links to GitHub, never underlined (a hover inks muted text, the keyboard's focus shows its ring,
-  as the panel's session links). Top to bottom: `minter polled 3m ago` when its answers are over a
-  minute old; **RUNNING** (the count): each admitted run, oldest first, `o-o gate/pr-820 · #820
-  Schedules`, `o-o #831 · light · …`, `o-o push main · …`, the time since its first job on the box
-  started on the right, then its box jobs on one wrapping line, a glyph and the name each (running
-  in ink, failed in red, passed, waiting, skipped and cancelled muted; `unit (all)` → `unit`, `e2e
-  (chromium 1/1)` → `e2e chromium`); **WAITING** (the count · oldest first): a row each, how long it
-  has waited since it started; **O-O MERGE QUEUE** (how many still going; only with the merge gate's
-  status folder and something in it): the next three pull requests (the one gating, those waiting
-  for the gate by arrival, merged ones whose deploy is watched), each with its stage on the right
-  as text (`gate 3m`, `waiting 6m`, `deploy 18m`: the time since the stage began, `stageAt`; in ink
-  while going, `failed at gate` red, `stopped at gate` when its `tm.sh` is gone or was interrupted,
-  `merged` / `deployed` muted for an hour after), then `+2 more: #827, #825`; **BOX** (`pressure 10s ·
-  1m · 5m`): cpu and memory pressure `some` (`/proc/pressure/*`, the host's reading), red past the
-  load rule (heavy suites wait above CPU 25% or memory 5% avg60), and swap in use; **LAST FAILURE**
-  (its time): the run and, in red on the right, its first failed box job, then the failing test (its
-  reporter's first annotation, `file:line › title`, the step's name without one) and the message's
-  first line, muted.
-- **Phone:** the reading is a column of Agents' meter box, between the quotas and the CPU as in the
-  desktop header: `CI` (red while the latest run failed), `2·11` admitted · waiting (`idle`, muted,
-  when neither), ten cells of the slots running a job. A tap opens the same body as a sheet (`CI`,
-  the facts beside it), as the CPU column opens the host's.
-- **Sources**, box-local first. The minter's own files: `/opt/ci-runner/config.env` (repositories,
-  slots, caps, labels) and its runtime directory (`$XDG_RUNTIME_DIR/ci-runner`: `admitted.json`,
-  `skipped.json`, `full-runs`, `api.log` for its last poll) and its ETag cache (`etag/<sha256 of the
-  API path, 32 hex>.body`): the run lists (`queued`, `pending`, `in_progress`), each run's jobs and
-  the runners, as GitHub last answered the minter, which asks every 10-15 s while a slot waits.
-  Never the spool (`/var/lib/ci-runner`: one-use runner configs) or a token. Vltra asks GitHub
-  (`gh api`, the owner's login, conditional with ETags: a 304 costs nothing) only for what the
-  minter never reads: each repository's latest 20 finished runs at most once a minute while a page
-  reads the CI, a failed box run's jobs and its failed job's annotations once per run, a pull request
-  run's number once per run, the jobs of a run the minter has not read yet (queued after its last
-  poll: every slot busy) at most once a minute; and, while the minter has not polled for a minute
-  (every slot busy, drained), the lists and the admitted runs' jobs it would have read. A first read
-  of a path the minter kept carries its ETag (free when unchanged). Nothing while the minter backs
-  off after a rate limit (its `backoff` file: the quota is shared); after GitHub refuses Vltra (403
-  or 429), Vltra's own backoff (until the reset, `retry-after`, else 1 minute doubling to 15); a
-  failed lookup is tried again a minute later, never every summary (a failure's job, once read,
-  is kept: the retry asks for its annotations only). One answer serves every page
-  for 10 s; pages read every 15 s while they show. Lists are read item by item (a run GitHub
-  changed under Vltra drops alone); links go only to `https://github.com/`. A run is the box's when a job's `runs-on` names
-  `box` (full) or `box-light` (light).
-- **The merge queue** comes from `tm.sh` (`~/dev/repos/.review/tm.sh`, the o-o orchestrator's merge
-  script): one JSON file per pull request in `~/.cache/tm/` (`TM_STATUS_DIR`, Vltra's
-  `VLTRA_TM_STATUS_DIR`), written beside it and renamed in at each step: `{ version: 1, repo, pr,
-  head, title, stage: waiting | gate | merged | deploy | smoke, outcome: running | passed | failed |
-  stopped, detail, startedAt, stageAt (the stage's start), updatedAt (unix s), pid, dry, gateRun,
-  prRun, deployRun }` (`src/lib/data/vltra/ci-gate.ts` decodes it; files from before `stageAt` use
-  `updatedAt`); the folder 0700, files 0600. A failure's detail is the gate's first `FAIL` line or
-  its refusal (`HEAD MOVED`, `TIP MOVED`, `MERGE CONFLICT`…); an interrupt, even while waiting for
-  the lock, is `stopped`; a running one whose pid no longer runs `tm.sh` is stopped too. No folder:
-  no section.
+  hairline on each side; beside it the usage line leaves under 90rem instead of 84rem): `M 3·2`,
+  the letter muted, what runs in ink, what waits muted, at the usage line's and the CPU's size; the
+  figures red while a merge or `main` failed (a pull request's own failure is not the reading's);
+  the letter alone, muted, when nothing runs, waits or failed; nothing in ink after a minute without
+  a fresh read. Its name: `Merges: 3 running, 2 waiting, 1 failed` (`Merges: idle`; `, no fresh
+  read for over a minute`). While `merge-queue` does not answer (and no read has), the letter alone,
+  muted, named `Merges: merge-queue unreachable`; its popover says so. The form is one component
+  (`MergesReading.ts`).
+- **The popover** is a sibling of the host's (`HostLoad`, `HostPanel`, whose pieces it reuses): the
+  same popup, a non-modal dialog named `Merges` (a press, the mouse resting or the keyboard's
+  focus arriving opens it, the focus inside; the focus it gives back as it closes does not open it
+  again; Escape, a press outside or the focus leaving closes it; at most 70% of the window,
+  scrolling), its header (`Merges` at 13px semibold, beside it `o-o · prata · 5 merged this hour`:
+  the repositories with something going, the merges of the hour; `idle`). Top to bottom: a quiet
+  line when the box's queue is old (`box last polled 3m ago` once the minter stopped, or while it
+  should poll and has not for a minute; `box not polling` when it never did; not while every slot is
+  busy, when no poll runs) and when items were left out unread; **SLOTS**
+  (`8 of 16 · a job each`, a bar by run, the largest first, the legend `o-o #850 5`), **RUNNERS**
+  (`3 of 3 · 1 waiting for a slot`, full and light, the legend `full 2/2`), then under the column
+  heads **SLOTS · DONE · AGE** the groups: the merges and `main` that failed first, then what runs,
+  each a 12.5px semibold title row (`#850 kit lows…`, `main · no zone's wall date…`; a
+  conventional-commit prefix and a squash's `(#N)` dropped; linked to its pull request or run,
+  never underlined, a hover inks it) with its jobs running, its jobs done of those not skipped, its
+  age; an 11px meta line `repo · kind · state · what follows` (the state in ink, a failure's in red
+  with its age, then one line of cause); its jobs as stage squares in the CPU legend's style (8px:
+  ink running, grey done, an outline not started, red failed, each status in words for a screen
+  reader; one name and status as one, `e2e ×2`; a matrix's `(…)` dropped; the skipped folded into
+  `+3 skipped`). Below, quiet 11px sections:
+  **WAITING** (its count; each row its title and state, its age, its jobs' squares when it has any)
+  and **MERGED · LAST HOUR** (its count; three, newest first, then `N more`). Nothing at all:
+  `Nothing running, waiting or merged this hour`.
+- **Phone:** the reading is a column of Agents' meter box, between the quotas and the CPU:
+  `MERGES`, `3·2` (red after a failure; `idle`, muted; `—`, muted, while `merge-queue` does not
+  answer), ten cells of the slots running a job. A tap opens the popover's body as a sheet
+  (`Merges`, the facts beside it).
+- **Not served yet by `merge-queue`** (asked of it, not computed here): a workflow's whole stage
+  list (only the jobs GitHub has listed show, so a run waiting for a slot has no squares yet), a
+  run's workflow (`main`'s smoke run reads `testing`, not `smoke-testing`), and an entry's history
+  (`queued again after a GitHub 404`).
 
 ## Notifications
 

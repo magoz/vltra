@@ -1,5 +1,5 @@
 import { busyHost, busyUsage, swappingHost } from '#domain/testing/HostFixtures'
-import { busyCi } from '#domain/testing/CiFixtures'
+import { busyMerges } from '#domain/testing/MergesFixtures'
 import type { UsagePool, VltraRow } from '#domain/Vltra'
 import { assert, layer } from '@effect/vitest'
 import { Effect, Layer, Option, Queue, Ref } from 'effect'
@@ -417,29 +417,43 @@ layer(platform, { buildPerTest: true })('Shell on a phone', it => {
     })
   )
 
-  it.effect('the box’s CI is a column of the meters; a tap opens its sheet', () =>
+  it.effect('while merge-queue does not answer the merges column says so', () =>
+    Effect.gen(function* () {
+      const { play } = yield* mountPhone(rows, withReads)
+
+      const merges = button('Merges: merge-queue unreachable')
+
+      yield* play.expect(merges).toHaveText('Merges—')
+      yield* play.click(merges)
+      yield* play.expect(sheet('Merges')).toHaveText(/merge-queue unreachable/)
+    })
+  )
+
+  it.effect('the box’s merges are a column of the meters; a tap opens their sheet', () =>
     Effect.gen(function* () {
       const { play } = yield* mountPhone(rows, vltra =>
-        Effect.andThen(withReads(vltra), Ref.set(vltra.ci, busyCi))
+        Effect.andThen(withReads(vltra), Ref.set(vltra.merges, busyMerges))
       )
 
-      const ci = button('CI: 3 running, 3 waiting, last run failed')
+      const merges = button('Merges: 3 running, 2 waiting')
 
-      yield* play.expect(ci).toHaveText('CI3·3')
+      yield* play.expect(merges).toHaveText('Merges3·2')
       // Between the quotas and the CPU, as in the desktop header.
-      yield* play.expect(Locator.tag('main')).toHaveText(/Codex.*CI3·3.*CPU/)
+      yield* play.expect(Locator.tag('main')).toHaveText(/Codex.*Merges3·2.*CPU/)
       yield* play
-        .expect(within(ci, HtmlLocator.role('meter', { name: 'CI slots' })))
-        .toHaveAttribute('aria-valuenow', '56')
-      yield* play.click(ci)
+        .expect(within(merges, HtmlLocator.role('meter', { name: 'Slots' })))
+        .toHaveAttribute('aria-valuenow', '50')
+      yield* play.click(merges)
 
-      const ciSheet = sheet('CI')
+      const mergesSheet = sheet('Merges')
 
-      yield* play.expect(ciSheet).toHaveText(/slots 9\/16 · full 2\/2 · light 1\/1/)
-      yield* play.expect(within(ciSheet, region('Running'))).toHaveText(/gate\/pr-820/)
-      yield* play.expect(within(ciSheet, region('o-o merge queue'))).toHaveText(/4 PRs/)
-      yield* play.expect(within(ciSheet, region('Box'))).toExist()
-      yield* play.expect(within(ciSheet, region('Last failure'))).toExist()
+      yield* play.expect(mergesSheet).toHaveText(/o-o · prata · 5 merged this hour/)
+      yield* play.expect(within(mergesSheet, region('Box'))).toHaveText(/Slots8 of 16/)
+      yield* play
+        .expect(within(mergesSheet, HtmlLocator.role('list', { name: 'Running' })))
+        .toHaveText(/#850 kit lows from #808/)
+      yield* play.expect(within(mergesSheet, region('Waiting'))).toExist()
+      yield* play.expect(within(mergesSheet, region('Merged · last hour'))).toExist()
     })
   )
 

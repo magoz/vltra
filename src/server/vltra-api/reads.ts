@@ -1,12 +1,12 @@
 import { Effect, Option, Schema, Stream } from 'effect'
-import { CiSummary } from '@/domain/Ci'
-import { Ci } from '@/lib/data/vltra/ci'
 import { loadHostSummary, loadHostUsage } from '@/lib/data/vltra/host'
 import { hostRangeParam } from '@/domain/HostHistory'
 import { loadLauncher, suggestBranch, SuggestBranchInput } from '@/lib/data/vltra/launcher'
 import { loadPushSettings } from '@/lib/data/vltra/push'
 import { SessionSummaries, SessionSummaryInput } from '@/lib/data/vltra/session-detail'
 import { loadSettings } from '@/lib/data/vltra/settings'
+import { loadMerges } from '@/lib/data/vltra/merges'
+import { MergesStatus } from '@/domain/Merges'
 import { VltraStore } from '@/lib/data/vltra/store'
 import {
   BranchSuggestion,
@@ -159,19 +159,18 @@ export const hostUsageResponse = (request: Request) => {
 }
 
 /**
- * `GET /api/vltra/ci`: the box's CI (the minter's runs, the latest failure, the machine, o-o's merge
- * queue); `503` where no minter runs.
+ * `GET /api/vltra/merges`: the box's test runs and merges as one list, from `merge-queue`; `503`
+ * while it is down or unreachable.
  */
-export const ciResponse = Effect.flatMap(Ci, ci => ci.summary).pipe(
-  Effect.flatMap(
-    Option.match({
-      onNone: () => Effect.succeed(json({ error: 'unavailable' }, 503)),
-      onSome: summary =>
-        Effect.map(Schema.encodeEffect(CiSummary)(summary), body => json(body, 200))
-    })
-  ),
-  Effect.withSpan('api.vltra.ci'),
-  Effect.catchTag('SchemaError', internalError('api.vltra.ci'))
+export const mergesResponse = loadMerges.pipe(
+  Effect.flatMap(Schema.encodeEffect(MergesStatus)),
+  Effect.map(body => json(body, 200)),
+  Effect.withSpan('api.vltra.merges'),
+  Effect.catchTags({
+    // `MergeQueue` logs it going down and up, not every read here.
+    MergeQueueUnavailableError: error => Effect.succeed(json({ error: error.message }, 503)),
+    SchemaError: internalError('api.vltra.merges')
+  })
 )
 
 /** `GET /api/vltra/usage`: the subscription quotas, one pool per provider (the usage line). */

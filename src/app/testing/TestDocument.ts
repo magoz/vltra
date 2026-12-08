@@ -38,3 +38,25 @@ export const popovers = Effect.acquireRelease(
       HTMLElement.prototype.hidePopover = hide
     })
 )
+
+/**
+ * jsdom has no `CSS.escape`: the kit's dialogs build selectors with it. A minimal one (every
+ * character but word characters and `-` escaped) while the scope is open, the old `CSS` put back.
+ */
+export const cssEscape = Effect.acquireRelease(
+  Effect.sync(() => {
+    const saved = Object.getOwnPropertyDescriptor(globalThis, 'CSS')
+
+    Object.defineProperty(globalThis, 'CSS', {
+      configurable: true,
+      value: { escape: (value: string) => value.replace(/[^\w-]/g, char => `\\${char}`) }
+    })
+
+    return saved
+  }),
+  saved =>
+    Effect.sync(() => {
+      if (saved === undefined) Reflect.deleteProperty(globalThis, 'CSS')
+      else Object.defineProperty(globalThis, 'CSS', saved)
+    })
+)

@@ -1,0 +1,407 @@
+import { ageText, barParts } from './HostView.ts'
+import type { BarPart, BlockFigure, LegendEntry } from './HostView.ts'
+import type { MergesCount, MergesItem, MergesJob, MergesState, MergesStatus } from './Merges.ts'
+
+// The Merges reading's and its popover's words (DESIGN.md "Merges"), pure: the header's reading, the
+// header's facts, the SLOTS and RUNNERS blocks, the one list split into groups, WAITING and
+// MERGED · LAST HOUR, each item's title, meta line, stage squares and figures.
+
+const second = 1000
+
+const minute = 60 * second
+
+const hour = 60 * minute
+
+/** `magoz/o-o` → `o-o`. */
+export const repoName = (repo: string) => repo.slice(repo.indexOf('/') + 1)
+
+/**
+ * A title without its conventional-commit prefix (`fix(apps): `, `feat!: `) and its squash
+ * number (` (#850)`): `kit lows from #808: digest over the imported kit module`.
+ */
+export const cleanTitle = (title: string) =>
+  title.replace(/^[a-z]+(\([^)]*\))?!?:\s+/, '').replace(/\s+\(#\d+\)$/, '')
+
+/**
+ * An item's title row: `#850 kit lows…`, `main · no zone's wall date…`, else its title; before its
+ * title is read `#850`, `main`, `run`.
+ */
+export const itemTitle = (item: MergesItem) => {
+  const title = item.title === undefined ? undefined : cleanTitle(item.title)
+  const lead = item.pr !== undefined ? `#${item.pr}` : item.kind === 'main' ? 'main' : undefined
+  const parts = [lead, title].filter(part => part !== undefined)
+
+  return parts.length === 0 ? 'run' : parts.join(item.pr === undefined ? ' · ' : ' ')
+}
+
+/** What an item is, in its meta line. */
+const kindWords: Readonly<Record<MergesItem['kind'], string>> = {
+  merge: 'merge',
+  pr: 'pr',
+  main: 'main',
+  other: 'run'
+}
+
+/** The states the bold groups show (a failure first); the rest are WAITING's or MERGED's. */
+const groupStates: ReadonlySet<MergesState> = new Set([
+  'failed',
+  'testing',
+  'starting',
+  'checking',
+  'landing',
+  'deploying',
+  'smoke-testing'
+])
+
+const waitingStates: ReadonlySet<MergesState> = new Set(['waiting-slot', 'next-to-merge'])
+
+const mergedStates: ReadonlySet<MergesState> = new Set(['deployed', 'merged'])
+
+/** A merge or `main` that failed: red in the header and first in the popover. */
+export const isFailure = (item: MergesItem) =>
+  item.state === 'failed' && (item.kind === 'merge' || item.kind === 'main')
+
+/** MERGED · LAST HOUR shows this many rows, then `N more`. */
+export const mergedShown = 3
+
+/**
+ * The one list in the popover's three parts: the groups (failed merges and `main` first, then
+ * what runs, in the list's order), WAITING (for a slot, or next to merge), and what merged in the
+ * last hour, newest first.
+ */
+export const mergesSections = (status: MergesStatus, now: number) => {
+  const groups = status.items.filter(item => groupStates.has(item.state))
+
+  const merged = status.items
+    .filter(item => mergedStates.has(item.state) && item.since >= now - hour)
+    .toSorted((left, right) => right.since - left.since)
+
+  return {
+    groups: [...groups.filter(isFailure), ...groups.filter(item => !isFailure(item))],
+    waiting: status.items.filter(item => waitingStates.has(item.state)),
+    merged: merged.slice(0, mergedShown),
+    mergedCount: merged.length,
+    more: Math.max(0, merged.length - mergedShown)
+  }
+}
+
+export type MergesSections = ReturnType<typeof mergesSections>
+
+/** An item's state in words: `testing`, `waiting for a slot`, `next to merge, after #850`… */
+export const stateText = (item: MergesItem): string => {
+  switch (item.state) {
+    case 'waiting-slot':
+      return 'waiting for a slot'
+    case 'next-to-merge':
+      return item.after === undefined ? 'next to merge' : `next to merge, after #${item.after}`
+    case 'starting':
+      return 'starting its tests'
+    case 'failed':
+      return `failed at ${item.failedAt ?? 'a step'}${item.failure === undefined ? '' : `: ${item.failure}`}`
+    default:
+      return item.state
+  }
+}
+
+/** How long since `since`: `4m`. */
+export const sinceText = (since: number, now: number) => ageText(Math.max(0, now - since) / second)
+
+const queuedJobs = (item: MergesItem) =>
+  (item.run?.jobs ?? []).filter(job => job.state === 'queued').length
+
+/**
+ * What follows an item's state in its meta line: a failure's age (`18s ago`), the steps a merge
+ * still has (`then checks › land › deploy › smoke`), a deploy's gate jobs still queued, the merge a
+ * `main` run tests (`after #848 merged`).
+ */
+export const metaTail = (item: MergesItem, now: number): string | undefined => {
+  if (item.state === 'failed') return `${sinceText(item.since, now)} ago`
+
+  if (item.kind === 'main' && item.mergeOf !== undefined) return `after #${item.mergeOf} merged`
+
+  if (item.kind !== 'merge') return undefined
+
+  switch (item.state) {
+    case 'starting':
+    case 'testing':
+      return 'then checks › land › deploy › smoke'
+    case 'checking':
+      return 'then land › deploy › smoke'
+    case 'landing':
+      return 'then deploy › smoke'
+    case 'deploying':
+    case 'smoke-testing': {
+      const queued = queuedJobs(item)
+
+      return queued === 0 ? undefined : `${queued} ${queued === 1 ? 'job' : 'jobs'} still queued`
+    }
+
+    default:
+      return undefined
+  }
+}
+
+/** The meta line's parts: `o-o`, `merge`, then the state (in ink, red when failed), its tail. */
+export const metaParts = (item: MergesItem, now: number) => ({
+  lead: `${repoName(item.repo)} · ${kindWords[item.kind]} · `,
+  state: stateText(item),
+  tail: metaTail(item, now)
+})
+
+/** A stage square: running in ink, done in grey, not started an outline, failed in red. */
+export type StageStatus = 'running' | 'done' | 'waiting' | 'failed'
+
+export type Stage = {
+  readonly key: string
+  /** `e2e`, `e2e ×2` for two jobs of that name in that status. */
+  readonly name: string
+  readonly status: StageStatus
+}
+
+const stageStatus = (job: MergesJob): StageStatus | undefined => {
+  switch (job.state) {
+    case 'running':
+      return 'running'
+    case 'success':
+    case 'cancelled':
+    // A state Vltra does not know: finished, as far as it can tell.
+    case 'other':
+      return 'done'
+    case 'failure':
+      return 'failed'
+    case 'queued':
+      return 'waiting'
+    case 'skipped':
+      return undefined
+  }
+}
+
+/** A job's stage name: its matrix's `(…)` dropped, so a matrix's jobs are one stage. */
+export const stageName = (name: string) => name.replace(/\s*\([^)]*\)$/, '')
+
+/**
+ * A run's jobs as stage squares, in GitHub's order: the jobs of one name in one status as one
+ * (`e2e ×2`), the skipped ones only counted (`+3 skipped`).
+ */
+export const stageLegend = (jobs: ReadonlyArray<MergesJob>) => {
+  const counts = new Map<string, { name: string; status: StageStatus; count: number }>()
+  let skipped = 0
+
+  for (const job of jobs) {
+    const status = stageStatus(job)
+
+    if (status === undefined) {
+      skipped += 1
+    } else {
+      const name = stageName(job.name)
+      const key = `${name}:${status}`
+      const known = counts.get(key)
+
+      counts.set(key, { name, status, count: (known?.count ?? 0) + 1 })
+    }
+  }
+
+  const stages: ReadonlyArray<Stage> = Array.from(counts, ([key, stage]) => ({
+    key,
+    name: stage.count === 1 ? stage.name : `${stage.name} ×${stage.count}`,
+    status: stage.status
+  }))
+
+  return { stages, skipped }
+}
+
+/**
+ * An item's figures in the SLOTS · DONE · AGE columns: its jobs running (each a slot), its jobs
+ * done of those not skipped, its age; a row without a run on the box has its age only.
+ */
+export const itemFigures = (item: MergesItem, now: number) => {
+  const jobs = (item.run?.jobs ?? []).filter(job => job.state !== 'skipped')
+  const age = sinceText(item.since, now)
+
+  if (item.run === undefined || jobs.length === 0) {
+    return { slots: undefined, done: undefined, age }
+  }
+
+  const running = jobs.filter(job => job.state === 'running').length
+  const done = jobs.filter(job => job.state !== 'running' && job.state !== 'queued').length
+
+  return { slots: String(running), done: `${done}/${jobs.length}`, age }
+}
+
+/** The legend's name for an item's run: `o-o #850`, `o-o main`, `prata run`. */
+export const runLegendName = (item: MergesItem) =>
+  `${repoName(item.repo)} ${item.pr !== undefined ? `#${item.pr}` : item.kind === 'main' ? 'main' : 'run'}`
+
+/** `8` ` of 16`: the slots running a job, of the box's. */
+export const slotsFigure = (slots: MergesCount): BlockFigure => ({
+  value: String(slots.used),
+  rest: ` of ${slots.cap}`,
+  bad: false
+})
+
+/**
+ * SLOTS's bar and legend: each run's jobs running (a slot each), the largest first, the free slots
+ * after; the legend names each run (`o-o #850 5`).
+ */
+export const slotParts = (status: MergesStatus, slots: MergesCount) => {
+  const shares = status.items.flatMap(item => {
+    const running = (item.run?.jobs ?? []).filter(job => job.state === 'running').length
+
+    return running === 0 ? [] : [{ key: item.key, value: running, name: runLegendName(item) }]
+  })
+
+  const parts = barParts({ shares, used: slots.used, capacity: slots.cap, over: 0 })
+  const names = new Map(shares.map(share => [share.key, share.name]))
+
+  return {
+    parts: parts satisfies ReadonlyArray<BarPart>,
+    legend: parts.flatMap((part): ReadonlyArray<LegendEntry> =>
+      part.tone === 'empty' || part.tone === 'over'
+        ? []
+        : [
+            {
+              key: part.key,
+              tone: part.tone,
+              name: names.get(part.key) ?? 'other',
+              value: part.value
+            }
+          ]
+    )
+  }
+}
+
+/** Runs waiting for a slot (GitHub started them, the box has not admitted them). */
+export const waitingForSlot = (status: MergesStatus) =>
+  status.items.filter(item => item.state === 'waiting-slot').length
+
+/** RUNNERS's figure: `3` ` of 3`, then ` · 1 waiting for a slot` or ` · none waiting`. */
+export const runnersFigure = (full: MergesCount, light: MergesCount, waiting: number) => ({
+  figure: {
+    value: String(full.used + light.used),
+    rest: ` of ${full.cap + light.cap}`,
+    bad: false
+  } satisfies BlockFigure,
+  note: waiting === 0 ? ' · none waiting' : ` · ${waiting} waiting for a slot`
+})
+
+/** RUNNERS's bar (full runs, light runs, the free runners) and legend (`full 2/2`, `light 1/1`). */
+export const runnerParts = (full: MergesCount, light: MergesCount) => {
+  const free = Math.max(0, full.cap + light.cap - full.used - light.used)
+
+  const parts: ReadonlyArray<BarPart> = [
+    ...(full.used > 0 ? [{ key: 'full', value: full.used, tone: 1 as const }] : []),
+    ...(light.used > 0 ? [{ key: 'light', value: light.used, tone: 2 as const }] : []),
+    ...(free > 0 ? [{ key: 'empty', value: free, tone: 'empty' as const }] : [])
+  ]
+
+  const legend: ReadonlyArray<LegendEntry & { readonly figure: string }> = [
+    { key: 'full', tone: 1, name: 'full', value: full.used, figure: `${full.used}/${full.cap}` },
+    {
+      key: 'light',
+      tone: 2,
+      name: 'light',
+      value: light.used,
+      figure: `${light.used}/${light.cap}`
+    }
+  ]
+
+  return { parts, legend }
+}
+
+/**
+ * Beside `Merges`: the repositories with something running or waiting, then how many merged this
+ * hour (`o-o · prata · 5 merged this hour`); `idle` with neither.
+ */
+export const mergesFacts = (status: MergesStatus, now: number) => {
+  const sections = mergesSections(status, now)
+
+  const repos = [
+    ...new Set(
+      [...sections.groups, ...sections.waiting].flatMap(item =>
+        item.state === 'failed' ? [] : [repoName(item.repo)]
+      )
+    )
+  ]
+
+  const facts = [
+    ...repos,
+    ...(sections.mergedCount === 0 ? [] : [`${sections.mergedCount} merged this hour`])
+  ]
+
+  return facts.length === 0 ? 'idle' : facts.join(' · ')
+}
+
+/** A read older than this dims the reading: `merge-queue` or Vltra's link has gone quiet. */
+export const staleAfter = minute
+
+/**
+ * The header's reading: what runs (the groups but failures), what waits, the merges and `main`
+ * that failed; idle with none of them; stale past a minute without a fresh read.
+ */
+export const mergesReading = (status: MergesStatus, now: number) => {
+  const sections = mergesSections(status, now)
+  const failed = sections.groups.filter(isFailure).length
+
+  const running =
+    sections.groups.length - sections.groups.filter(item => item.state === 'failed').length
+
+  const waiting = sections.waiting.length
+
+  return {
+    running,
+    waiting,
+    failed,
+    idle: running === 0 && waiting === 0 && failed === 0,
+    stale: now - status.at > staleAfter
+  }
+}
+
+export type MergesReading = ReturnType<typeof mergesReading>
+
+/** The reading in words, its button's name: `Merges: 3 running, 2 waiting, 2 failed`. */
+export const readingLabel = (reading: MergesReading) =>
+  `Merges: ${
+    reading.idle
+      ? 'idle'
+      : [
+          `${reading.running} running`,
+          `${reading.waiting} waiting`,
+          ...(reading.failed === 0 ? [] : [`${reading.failed} failed`])
+        ].join(', ')
+  }${reading.stale ? ', no fresh read for over a minute' : ''}`
+
+/** The reading's name while `merge-queue` does not answer (the letter alone, muted). */
+export const unreachableLabel = 'Merges: merge-queue unreachable'
+
+/**
+ * A quiet line when the box's queue is old: `box last polled 3m ago` (or `box not polling`, never
+ * polled) once the minter stopped, or while it should poll (not `busy`, when every slot is busy and
+ * no poll runs) and its last poll is over a minute old; nothing where no minter runs.
+ */
+export const minterNote = (status: MergesStatus) => {
+  if (status.minter === undefined) return undefined
+
+  const polled = status.polledAt
+  const old = polled === undefined || status.at - polled > staleAfter
+
+  if (status.minter !== 'stopped' && (status.minter === 'busy' || !old)) return undefined
+
+  return polled === undefined
+    ? 'box not polling'
+    : `box last polled ${sinceText(polled, status.at)} ago`
+}
+
+/** A quiet line when `merge-queue` sent items Vltra could not read: `1 item unreadable, left out`. */
+export const unreadableNote = (status: MergesStatus) => {
+  const count = status.unreadable ?? 0
+
+  return count === 0 ? undefined : `${count} ${count === 1 ? 'item' : 'items'} unreadable, left out`
+}
+
+/** A stage square's status in words, for a screen reader: `running`, `done`… */
+export const stageWords: Readonly<Record<StageStatus, string>> = {
+  running: 'running',
+  done: 'done',
+  waiting: 'not started',
+  failed: 'failed'
+}

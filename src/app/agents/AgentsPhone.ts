@@ -5,7 +5,6 @@ import { needYouCount, needYouText, showsWorking, workingDetail } from '#domain/
 import { shortcutLabel } from '#domain/Keymap'
 import { canMarkDone, isWaiting } from '#domain/SessionState'
 import { wakeAtText, wakeText } from '#domain/SnoozeTime'
-import type { CiSummary } from '#domain/Ci'
 import type { HostSummary, UsagePool, VltraCounts } from '#domain/Vltra'
 import { servingText, sessionTitle, stuckText, waitText } from '#domain/VltraFormat'
 import type { View } from 'effect/ui'
@@ -28,6 +27,7 @@ import type { ShellState } from '../shell/ShellState.ts'
 import { Age, LaunchCard, RowLink, SwipeLabel, WorktreeLine } from './AgentRows.ts'
 import type { RowContext } from './AgentRows.ts'
 import { SectionRows } from './AgentsTab.ts'
+import type { MergesRead } from '../components/MergesIndicator.ts'
 
 // The Agents tab on the phone (the Next app's `agents-phone.tsx` and `needs-you-card.tsx`), one
 // scrolling page: what needs you is the headline, then usage, the sessions that need you as
@@ -39,8 +39,8 @@ type H = Html.H<ShellMessage>
 export type PhoneMeters = {
   readonly pools: ReadonlyArray<UsagePool>
   readonly host: HostSummary | undefined
-  /** The box's CI, once read (never off the box): its column of the meters. */
-  readonly ci: CiSummary | undefined
+  /** The box's merges, once read or failed (`merge-queue` unreachable): their meter column. */
+  readonly merges: MergesRead | undefined
   /** A finished run's latest answer, once read (`''` without one). */
   readonly answer: (sessionID: string, idle: number | undefined) => string | undefined
 }
@@ -349,9 +349,9 @@ export const AgentsPhone = ShellDef.fragment(
         host: meters.host,
         now,
         openedUsage: ShellMessage.ClickedMeters({ sheet: 'usage' }),
-        ci: meters.ci,
+        merges: meters.merges,
         openedHost: ShellMessage.ClickedMeters({ sheet: 'host' }),
-        openedCi: ShellMessage.ClickedMeters({ sheet: 'ci' }),
+        openedMerges: ShellMessage.ClickedMeters({ sheet: 'merges' }),
         className: 'mx-4 w-auto'
       }),
       launches.length > 0 &&

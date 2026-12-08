@@ -58,8 +58,8 @@ export const AwaitedLaunchSchema = Schema.Struct({
   screen: Schema.String
 })
 
-/** The phone's meter sheets: the usage left, the host's load, the box's CI. */
-export const MeterSheetSchema = Schema.Literals(['usage', 'host', 'ci'])
+/** The phone's meter sheets: the usage left, the host's load, the box's merges. */
+export const MeterSheetSchema = Schema.Literals(['usage', 'host', 'merges'])
 
 export const ShellModel = Schema.Struct({
   route: DashboardRouteSchema,
@@ -106,7 +106,7 @@ export const ShellModel = Schema.Struct({
   hostRange: HostRange,
   /** The page lays out for the phone (below `lg`, `phoneQuery`). */
   phone: Schema.Boolean,
-  /** The phone's meter sheet that shows: every account's windows, the host panel, or the CI. */
+  /** The phone's meter sheet that shows: every account's windows, the host panel, or the merges. */
   meterSheet: Schema.NullOr(MeterSheetSchema),
   /** The launcher, while open: what it opened on. */
   launcher: Schema.NullOr(LauncherRequest),
