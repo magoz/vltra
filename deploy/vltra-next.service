@@ -1,0 +1,45 @@
+# Vltra's Effect UI build as a second instance beside vltra.service (plans/effect-ui-port.md,
+# phase 4): the same live OpenCode, its own port, origin and state files, notifications off (the
+# live instance sends them). Not installed by anything: deploy/README.md says how.
+[Unit]
+Description=Vltra (next): the Effect UI build beside vltra.service
+Documentation=file:%h/dev/repos/vltra-feat-effect-ui/deploy/README.md
+After=network-online.target opencode.service
+Wants=network-online.target opencode.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# The built server from this worktree (`pnpm build:app` there: dist/client + dist/server).
+WorkingDirectory=%h/dev/repos/vltra-feat-effect-ui
+Environment=NODE_ENV=production
+# Loopback only; Caddy publishes it. 3940 is vltra, 3941 home-web, 3943 and 3944 Caddy's own;
+# 3945–3949 are free.
+Environment=VLTRA_HOST=127.0.0.1
+Environment=VLTRA_PORT=3945
+# Its own origin, for the chat iframe's OpenCode server key and the deep links.
+# PLACEHOLDER: the owner fills the hostname (the Caddy block in deploy/README.md uses the same).
+Environment=VLTRA_OPENCODE_WEB_URL=https://REPLACE-ME.example
+# One sender of pushes while two instances run: vltra.service keeps notifying.
+Environment=VLTRA_NOTIFY=off
+# Its own state, never the live instance's files (%S is $XDG_STATE_HOME).
+Environment=VLTRA_PUSH_FILE=%S/vltra-next/push.json
+Environment=VLTRA_SETTINGS_FILE=%S/vltra-next/settings.json
+Environment=VLTRA_HOST_HISTORY_FILE=%S/vltra-next/host-history.json
+# As vltra.service: launches run in Watcher, the same roots.
+Environment=VLTRA_LAUNCHER=watcher
+Environment=VLTRA_LAUNCHER_ROOTS=%h/dev/repos:%h/.dotfiles:%h/aha:%h/collie:%h/subs
+# OpenCode is discovered from its registration file, as vltra.service does; never started here.
+# The same heap cap as vltra.service: idle with a dashboard open both sit near 230–250 MB RSS on a
+# throwaway OpenCode (plans/effect-ui-port.md, phase 4 prep), and V8 grows toward its default
+# before collecting without one.
+ExecStart=/usr/bin/node --max-old-space-size=768 dist/server/main.js
+Slice=session.slice
+# The server exits within 3 s of SIGTERM (src/server/main.ts) with 143, its normal stop.
+TimeoutStopSec=15
+SuccessExitStatus=143
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
