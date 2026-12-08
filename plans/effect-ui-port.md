@@ -387,6 +387,11 @@ show`, `matchedCharacters` marks, the dock (`placeTarget`, `+ New session`, `New
 
 ## Risks
 
+- Parity screenshots come from Linux's headless Chrome, which ignores macOS font smoothing:
+  `antialiased` was missing from the client's CSS (only `src/app/` was scanned, not `index.html`)
+  and only showed on a Mac as bolder text. Check the trial on a Mac and the phone, not only in
+  the pairs.
+
 - A flaky React test: `app/use-reload-on-deploy.test.tsx` can leave a `sonner` timer firing after
   jsdom's teardown (1 in 4 full runs, every test passing); it goes with React.
 
