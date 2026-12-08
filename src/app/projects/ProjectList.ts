@@ -66,18 +66,25 @@ const ProjectRow = (
     )
     .children(
       h.span
-        .class(cn('truncate leading-[1.2] font-semibold', phone ? 'text-[15px]' : 'text-[13.5px]'))
+        .class(
+          cn('truncate font-semibold', phone ? 'text-[15px]' : 'text-[13.5px]', 'leading-[1.2]')
+        )
         .children(project.name),
       h.span
         .class(
-          cn('text-muted-foreground text-right leading-[1.2]', phone ? 'text-xs' : 'text-[11.5px]')
+          cn(
+            'text-muted-foreground text-right',
+            phone ? 'text-xs' : 'text-[11.5px]',
+            'leading-[1.2]'
+          )
         )
         .children(project.latest === undefined ? null : relativeTime(project.latest, options.now)),
       h.span
         .class(
           cn(
-            'text-muted-foreground col-span-2 truncate leading-[1.2]',
-            phone ? 'text-xs' : 'text-[11.5px]'
+            'text-muted-foreground col-span-2 truncate',
+            phone ? 'text-xs' : 'text-[11.5px]',
+            'leading-[1.2]'
           )
         )
         .children(Meta(h, project))
