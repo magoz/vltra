@@ -65,6 +65,14 @@ describe('Vltra.layerBrowser, the merges read', () => {
     })
   )
 
+  it.effect("fails as Vltra disconnected on a JSON 503 that is not the route's", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(readMerges(503, JSON.stringify({ error: 'unavailable' })))
+
+      assert.strictEqual(error._tag, 'VltraDisconnected')
+    })
+  )
+
   it.effect('fails as Vltra disconnected on another error status', () =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(readMerges(500, JSON.stringify({ error: 'internal' })))

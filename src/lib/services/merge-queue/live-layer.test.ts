@@ -94,8 +94,20 @@ describe('MergeQueueLive', () => {
         ['run', 4, 'waiting'],
         ['run', 5, 'waiting'],
         ['run', 6, 'unseen'],
-        ['merge', 7, 'waiting']
+        ['merge', 7, 'waiting'],
+        ['merge', 8, 'waiting']
       ])
+      // merge-queue#20's fields: a run's workflow, its file's stages, its entry's history.
+      expect(queue?.items[0]).toMatchObject({
+        workflow: 'verify',
+        stages: [
+          { job: 'static', name: 'static' },
+          { job: 'unit', name: 'unit (…)', needs: ['static'] },
+          { job: 'test', name: 'test', needs: ['static', 'unit'] }
+        ],
+        history: [{ what: 'queued (normal) again after failed at gate: run gone (404)' }, {}, {}]
+      })
+      expect(queue?.items[7]).toMatchObject({ pr: 857, history: [{ what: 'queued (urgent)' }] })
       expect(queue?.items[6]).toMatchObject({
         entry: 'o-o-850-mxf6abcd',
         detail: "waits for #813's gate in magoz/o-o"
@@ -161,7 +173,7 @@ describe('MergeQueueLive', () => {
       const status = yield* (yield* makeMergeQueue(base)).status
 
       expect(status.queues[0]?.entries.map(entry => entry.pr)).toEqual([813, 850])
-      expect(status.queue?.items).toHaveLength(7)
+      expect(status.queue?.items).toHaveLength(8)
       expect(status.box?.latestFailure).toBeUndefined()
       expect(status.unreadable).toBe(3)
     })

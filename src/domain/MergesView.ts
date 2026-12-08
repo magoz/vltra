@@ -1,6 +1,13 @@
 import { ageText, barParts } from './HostView.ts'
 import type { BarPart, BlockFigure, LegendEntry } from './HostView.ts'
-import type { MergesCount, MergesItem, MergesJob, MergesState, MergesStatus } from './Merges.ts'
+import type {
+  MergesCount,
+  MergesItem,
+  MergesJob,
+  MergesRun,
+  MergesState,
+  MergesStatus
+} from './Merges.ts'
 
 // The Merges reading's and its popover's words (DESIGN.md "Merges"), pure: the header's reading, the
 // header's facts, the SLOTS and RUNNERS blocks, the one list split into groups, WAITING and
@@ -122,9 +129,17 @@ const queuedJobs = (item: MergesItem) =>
 export const metaTail = (item: MergesItem, now: number): string | undefined => {
   if (item.state === 'failed') return `${sinceText(item.since, now)} ago`
 
-  if (item.kind === 'main' && item.mergeOf !== undefined) return `after #${item.mergeOf} merged`
+  if (item.kind !== 'merge') {
+    // A run's own: its workflow (`dev-smoke`), the merge a push to `main` tests.
+    const parts = [
+      item.run?.workflow,
+      item.kind === 'main' && item.mergeOf !== undefined
+        ? `after #${item.mergeOf} merged`
+        : undefined
+    ].filter(part => part !== undefined)
 
-  if (item.kind !== 'merge') return undefined
+    return parts.length === 0 ? undefined : parts.join(' · ')
+  }
 
   switch (item.state) {
     case 'starting':
@@ -184,11 +199,8 @@ const stageStatus = (job: MergesJob): StageStatus | undefined => {
 /** A job's stage name: its matrix's `(…)` dropped, so a matrix's jobs are one stage. */
 export const stageName = (name: string) => name.replace(/\s*\([^)]*\)$/, '')
 
-/**
- * A run's jobs as stage squares, in GitHub's order: the jobs of one name in one status as one
- * (`e2e ×2`), the skipped ones only counted (`+3 skipped`).
- */
-export const stageLegend = (jobs: ReadonlyArray<MergesJob>) => {
+/** Jobs as legend entries, in order: one name in one status as one (`e2e ×2`); the skipped counted. */
+const groupJobs = (jobs: ReadonlyArray<MergesJob>, name: (job: MergesJob) => string) => {
   const counts = new Map<string, { name: string; status: StageStatus; count: number }>()
   let skipped = 0
 
@@ -198,11 +210,11 @@ export const stageLegend = (jobs: ReadonlyArray<MergesJob>) => {
     if (status === undefined) {
       skipped += 1
     } else {
-      const name = stageName(job.name)
-      const key = `${name}:${status}`
+      const shown = name(job)
+      const key = `${shown}:${status}`
       const known = counts.get(key)
 
-      counts.set(key, { name, status, count: (known?.count ?? 0) + 1 })
+      counts.set(key, { name: shown, status, count: (known?.count ?? 0) + 1 })
     }
   }
 
@@ -213,6 +225,67 @@ export const stageLegend = (jobs: ReadonlyArray<MergesJob>) => {
   }))
 
   return { stages, skipped }
+}
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * Whether a job GitHub lists is one of a workflow's stage: its name, a matrix's (`unit (…)` matches
+ * `unit (1/3)`: the file's expression left as `…`), or a called workflow's (`<stage> / <job>`).
+ */
+export const isStageJob = (stage: string, job: string) =>
+  new RegExp(`^${escapeRegExp(stage).replaceAll('…', '.*')}$`).test(job) ||
+  job.startsWith(`${stage} / `)
+
+/** Its jobs are all finished, none queued or running: a stage none of them is did not run. */
+const isFinished = (jobs: ReadonlyArray<MergesJob>) =>
+  jobs.length > 0 && jobs.every(job => job.state !== 'queued' && job.state !== 'running')
+
+/**
+ * A run's stage squares. With its workflow's stages (once read): each stage in the file's order,
+ * its jobs by status (`e2e ×2`), a stage no job is yet not started (an outline: a waiting run's
+ * stages before GitHub lists its jobs), or, once every job is finished, not run (an `if:` kept it
+ * out, or it ran off the box; only counted, `+1 not run`); jobs of no stage after. Without them,
+ * its jobs in GitHub's order. The skipped only counted (`+3 skipped`).
+ */
+export const stageLegend = (run: Pick<MergesRun, 'jobs' | 'stages'>) => {
+  const { jobs, stages } = run
+
+  if (stages === undefined || stages.length === 0) {
+    return { ...groupJobs(jobs, job => stageName(job.name)), notRun: 0 }
+  }
+
+  const finished = isFinished(jobs)
+  const claimed = new Set<MergesJob>()
+  let skipped = 0
+  let notRun = 0
+
+  const declared = stages.flatMap((stage, index): ReadonlyArray<Stage> => {
+    const matched = jobs.filter(job => !claimed.has(job) && isStageJob(stage, job.name))
+
+    for (const job of matched) claimed.add(job)
+
+    const name = stageName(stage)
+
+    if (matched.length === 0) {
+      if (finished) notRun += 1
+
+      return finished ? [] : [{ key: `${index}:${name}:waiting`, name, status: 'waiting' }]
+    }
+
+    const grouped = groupJobs(matched, () => name)
+
+    skipped += grouped.skipped
+
+    return grouped.stages.map(stage => ({ ...stage, key: `${index}:${stage.key}` }))
+  })
+
+  const rest = groupJobs(
+    jobs.filter(job => !claimed.has(job)),
+    job => stageName(job.name)
+  )
+
+  return { stages: [...declared, ...rest.stages], skipped: skipped + rest.skipped, notRun }
 }
 
 /**
@@ -403,4 +476,19 @@ export const stageWords: Readonly<Record<StageStatus, string>> = {
   done: 'done',
   waiting: 'not started',
   failed: 'failed'
+}
+
+/** A requeued merge's event: `queued (normal) again after failed at gate: run gone (404)`. */
+const isRequeue = (what: string) => / again after /.test(what)
+
+/**
+ * A quiet line a hover or the focus shows under a failed or requeued merge: its history's last event
+ * once it failed (`failed at gate: … · 3m ago`), else how it was queued again (`queued (normal)
+ * again after failed at gate: run gone (404) · 12m ago`); nothing for the others or without one.
+ */
+export const historyNote = (item: MergesItem, now: number) => {
+  const history = item.history ?? []
+  const event = item.state === 'failed' ? history.at(-1) : history.find(e => isRequeue(e.what))
+
+  return event === undefined ? undefined : `${event.what} · ${sinceText(event.at, now)} ago`
 }

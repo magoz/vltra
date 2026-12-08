@@ -185,14 +185,31 @@ describe('fromQueue', () => {
         ['magoz/o-o@48163000002', 'main', 'waiting-slot', undefined, undefined],
         // Not listed by the minter yet: among the waiting.
         ['magoz/prata#854', 'merge', 'waiting-slot', 854, 'feat: change 854'],
-        ['magoz/o-o#850', 'merge', 'next-to-merge', 850, "PR 850's title"]
+        ['magoz/o-o#850', 'merge', 'next-to-merge', 850, "PR 850's title"],
+        // An urgent merge with no run yet.
+        ['magoz/o-o#857', 'merge', 'next-to-merge', 857, "PR 857's title"]
       ])
+      // Its workflow, its file's stages, its jobs; its entry's history from the queue's run.
       expect(merges.items[0]?.run).toEqual({
         id: 48161925457,
         class: 'full',
         admitted: true,
-        jobs: []
+        jobs: [
+          { name: 'static', state: 'success' },
+          { name: 'unit (1/3)', state: 'running' }
+        ],
+        workflow: 'verify',
+        stages: ['static', 'unit (…)', 'test']
       })
+      expect(merges.items[0]?.history?.map(event => event.what)).toEqual([
+        'queued (normal) again after failed at gate: run gone (404)',
+        'its turn: gating',
+        'gate run 48161925457'
+      ])
+      expect(merges.items[7]?.history).toEqual([{ at: 1796764000857, what: 'queued (urgent)' }])
+      // Older items (and entries) carry neither: absent.
+      expect(merges.items[1]?.run?.stages).toBeUndefined()
+      expect(merges.items[6]?.history).toBeUndefined()
       expect(merges.items[1]?.run?.class).toBe('light')
       expect(merges.items[6]).toMatchObject({ after: 813, since: 1796764000850 })
       // Admitted, no job started: its age from GitHub's start.
@@ -406,6 +423,46 @@ describe('fromQueue', () => {
       ['magoz/o-o#3', 'deployed', undefined],
       ['magoz/o-o#4', 'failed', 'deploy']
     ])
+  })
+
+  it("reads main's smoke run as smoke-testing, by its workflow", () => {
+    expect(
+      states(
+        status(
+          [],
+          [
+            run(1, { event: 'push', branch: 'main', workflow: 'dev-smoke' }),
+            run(2, { event: 'push', branch: 'main', workflow: 'verify' }),
+            run(3, { event: 'push', branch: 'main', workflow: 'dev-smoke', state: 'waiting' })
+          ]
+        )
+      )
+    ).toEqual([
+      ['magoz/o-o@1', 'smoke-testing'],
+      ['magoz/o-o@2', 'testing'],
+      ['magoz/o-o@3', 'waiting-slot']
+    ])
+  })
+
+  it("passes on an entry's history, its own over its run's", () => {
+    const history = [{ at: now - minute, what: 'queued (normal)' }]
+
+    const [merge] = fromQueue(
+      status(
+        [gating(5, { history })],
+        [
+          run(41, {
+            event: 'gate',
+            pr: 5,
+            entry: 'o-o-5',
+            history: [{ at: now, what: 'gate run 41' }]
+          })
+        ]
+      ),
+      now
+    ).items
+
+    expect(merge?.history).toEqual(history)
   })
 
   it("names main's run by the merge it tests", () => {

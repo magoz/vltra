@@ -241,8 +241,12 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   tolerant: word fields any string, each entry and item read on its own (`readStatus`, the
   unreadable left out and counted); it logs going down and coming back, not every read;
   fake `makeFakeMergeQueue`, `liveStatus` a capture from the box, `contractStatus` with
-  merge-queue's own `queue.contract.json`); Vltra reads no minter file and asks GitHub nothing for it. `fromQueue`
-  lists `queue` in its order, then the merges of `queues` it does not hold; `mergesOf` picks it.
+  merge-queue's own `queue.contract.json`); Vltra reads no minter file and asks GitHub nothing
+  for it. `fromQueue` lists `queue` in its order, then the merges of `queues` it does not hold;
+  `mergesOf` picks it. merge-queue's tests decode `/api/status` with a copy of `wire.ts`: after a
+  change to it, tell merge-queue's owner to copy it again. A run's workflow `stages` and an entry's
+  `history` (both optional) draw the stage squares (`stageLegend`) and the hover note
+  (`historyNote`).
 - Usage line (desktop header, right side, `UsageLine`; under 84rem it leaves, so the centred count line keeps room): the subscription quotas from the `usage` dashboard
   ([magoz/usage](https://github.com/magoz/usage), `GET /api/usage` on loopback; `src/lib/services/usage/`, projected by `usage.ts` into
   `GET /api/vltra/usage`, polled by `use-usage.ts` every minute while the page shows):

@@ -11,6 +11,7 @@ import {
   stateText,
   mergesSections,
   minterNote,
+  historyNote,
   stageWords,
   unreadableNote,
   waitingForSlot
@@ -77,9 +78,11 @@ const stageText: Readonly<Record<StageStatus, string | undefined>> = {
 
 /** A run's jobs as squares in the legend's style, two lines at most; the skipped counted. */
 const Stages = <M>(h: Html.H<M>, item: MergesItem, className: string) => {
-  const { stages, skipped } = stageLegend(item.run?.jobs ?? [])
+  if (item.run === undefined) return null
 
-  if (stages.length === 0 && skipped === 0) return null
+  const { stages, skipped, notRun } = stageLegend(item.run)
+
+  if (stages.length === 0 && skipped === 0 && notRun === 0) return null
 
   return h.p
     .attr('aria-label', 'Stages')
@@ -106,8 +109,31 @@ const Stages = <M>(h: Html.H<M>, item: MergesItem, className: string) => {
           )
       ),
       skipped > 0 &&
-        h.span.key('skipped').class('whitespace-nowrap opacity-70').children(`+${skipped} skipped`)
+        h.span.key('skipped').class('whitespace-nowrap opacity-70').children(`+${skipped} skipped`),
+      notRun > 0 &&
+        h.span.key('not-run').class('whitespace-nowrap opacity-70').children(`+${notRun} not run`)
     )
+}
+
+/**
+ * A failed or requeued merge's history note (`historyNote`), a quiet line a hover or the focus on
+ * its row shows (read by a screen reader all along).
+ */
+const HistoryLine = <M>(h: Html.H<M>, item: MergesItem, now: number, className: string) => {
+  const note = historyNote(item, now)
+
+  return note === undefined
+    ? null
+    : h.p
+        .attr('title', note)
+        .class(
+          cn(
+            // No height until shown, still read by a screen reader (`not-sr-only` drops padding).
+            'text-muted-foreground h-0 truncate text-[11px] group-focus-within:h-auto group-hover:h-auto',
+            className
+          )
+        )
+        .children(note)
 }
 
 /**
@@ -119,6 +145,7 @@ const GroupBlock = <M>(h: Html.H<M>, item: MergesItem, now: number) => {
 
   return h.li
     .key(item.key)
+    .class('group')
     .children(
       h.p
         .class(cn(columns, 'text-[12.5px] font-semibold'))
@@ -130,6 +157,7 @@ const GroupBlock = <M>(h: Html.H<M>, item: MergesItem, now: number) => {
           h.span.class('text-foreground').children(meta.state),
           meta.tail === undefined ? null : ` · ${meta.tail}`
         ),
+      HistoryLine(h, item, now, ''),
       Stages(h, item, 'mt-0.5 pl-3')
     )
 }
@@ -138,38 +166,34 @@ const GroupBlock = <M>(h: Html.H<M>, item: MergesItem, now: number) => {
  * A quiet row: its title and state word (`· waiting for a slot`; a failure's in red), its age; a
  * failure's cause on a line under it, its jobs' squares when it has any.
  */
-const QuietRow = <M>(h: Html.H<M>, item: MergesItem, now: number) => [
+const QuietRow = <M>(h: Html.H<M>, item: MergesItem, now: number) =>
   h.li
     .key(item.key)
-    .class(cn(columns, 'text-[11px]'))
+    .class('group text-[11px]')
     .children(
-      // The title gives way; the state word stays whole.
-      h.span
-        .class('flex min-w-0 items-baseline pl-3')
-        .children(
-          ItemLink(h, item, 'min-w-0'),
-          h.span
-            .class('shrink-0 whitespace-pre')
-            .children(
-              ' · ',
-              h.span
-                .class(item.state === 'failed' ? 'text-destructive' : 'text-foreground')
-                .children(stateText(item))
-            )
-        ),
-      Figures(h, { age: itemFigures(item, now).age })
-    ),
-  item.state === 'failed' && item.cause !== undefined
-    ? h.li
-        .key(`${item.key}:cause`)
-        .attr('title', item.cause)
-        .class('truncate pl-6 text-[11px]')
-        .children(item.cause)
-    : null,
-  item.state !== 'failed' && item.run !== undefined && item.run.jobs.length > 0
-    ? h.li.key(`${item.key}:stages`).children(Stages(h, item, 'pl-6 opacity-75'))
-    : null
-]
+      h.div.class(columns).children(
+        // The title gives way; the state word stays whole.
+        h.span
+          .class('flex min-w-0 items-baseline pl-3')
+          .children(
+            ItemLink(h, item, 'min-w-0'),
+            h.span
+              .class('shrink-0 whitespace-pre')
+              .children(
+                ' · ',
+                h.span
+                  .class(item.state === 'failed' ? 'text-destructive' : 'text-foreground')
+                  .children(stateText(item))
+              )
+          ),
+        Figures(h, { age: itemFigures(item, now).age })
+      ),
+      item.state === 'failed' && item.cause !== undefined
+        ? h.p.attr('title', item.cause).class('truncate pl-6').children(item.cause)
+        : null,
+      HistoryLine(h, item, now, 'pl-6'),
+      item.state === 'failed' ? null : Stages(h, item, 'pl-6 opacity-75')
+    )
 
 /** A quiet section: its label and count over its rows (`WAITING 2`, `MERGED · LAST HOUR 5`). */
 const QuietSection = <M>(
@@ -192,7 +216,7 @@ const QuietSection = <M>(
           h.span.class(sectionLabel).children(options.label),
           Figures(h, { age: String(options.count) })
         ),
-      h.ul.children(options.items.flatMap(item => QuietRow(h, item, options.now))),
+      h.ul.children(options.items.map(item => QuietRow(h, item, options.now))),
       options.more > 0 && h.p.class('mt-1 text-[11px]').children(`${options.more} more`)
     )
 
