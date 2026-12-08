@@ -9,16 +9,16 @@ import {
   within
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { bucketTitle } from '@/app/stats-format'
-import { skeletonCards } from '@/app/stats-skeleton'
+import { bucketTitle } from '@/domain/StatsFormat'
+import { skeletonCards } from '@/domain/StatsCards'
 import { pressKey } from '@/app/testing/keys'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
 import type { NavCall } from '@/app/testing/dashboard-fixtures'
 import { hour, vltraLive, now } from '@/app/testing/vltra-scenario'
-import type { LiveVltra } from '@/lib/data/vltra/board'
+import type { LiveVltra } from '@/domain/Board'
 import { sumStats } from '@/lib/data/vltra/stats'
-import { HoursRead, HoursTooLong } from '@/lib/data/vltra/types'
-import type { MergedPulls, PromptsByProject, StatsHours, StatsReport } from '@/lib/data/vltra/types'
+import { HoursRead, HoursTooLong } from '@/domain/Vltra'
+import type { MergedPulls, PromptsByProject, StatsHours, StatsReport } from '@/domain/Vltra'
 
 const day = 24 * 60 * 60 * 1000
 

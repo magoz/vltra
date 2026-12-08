@@ -11,7 +11,7 @@ stable API; the integration suite is the tripwire when OpenCode is upgraded.
 - Endpoint: `OPENCODE_URL` (+ `OPENCODE_PASSWORD`) if set, else
   `Service.discover` from `@opencode/client/effect/service` (registration file + `/api/info`
   health check). Never `Service.ensure`.
-- All OpenCode types are mapped to Vltra types in `lib/services/opencode/mapping.ts`.
+- All OpenCode types are mapped to Vltra types in `src/lib/services/opencode/mapping.ts`.
 
 ## Reads
 
@@ -44,7 +44,7 @@ with tokens and cost (Vltra ignores cost: OpenCode's own catalog prices, $0 for 
 providers), tool calls (`summary` totals or `detail` per tool with median duration),
 active days in `timezone`. Each call scans every message in its range and stalls OpenCode
 meanwhile (a busy week in `detail`: ~10 s; an hour: ~20 ms), so Vltra never reads a whole range
-(`lib/data/vltra/stats.ts`): only buckets (the report's in `detail`, the period before's too;
+(`src/lib/data/vltra/stats.ts`): only buckets (the report's in `detail`, the period before's too;
 hours for the time-of-day charts and the Prompts chart's top three projects' bars in `none`),
 summing the fields that add up (prompts, steps, tokens, tool totals, per-tool counts, models);
 settled buckets are cached. Sessions, subagents, active days and medians do not add up and are
@@ -55,7 +55,7 @@ must end after it starts"); Vltra shows it as empty.
 
 ## Launcher calls
 
-The launcher (`lib/data/vltra/launcher.ts`, `launches.ts`) adds these, each mapped in
+The launcher (`src/lib/data/vltra/launcher.ts`, `launches.ts`) adds these, each mapped in
 `mapping.ts` and exposed on `OpenCodeConnection`:
 
 | Purpose                   | Call                                                                 |
@@ -77,7 +77,7 @@ The launcher (`lib/data/vltra/launcher.ts`, `launches.ts`) adds these, each mapp
   response headers after 5 minutes, so worktree calls use their own client
   (`NodeHttpClient.makeUndici`, which leaves time limits to `Effect.timeout`: 35 minutes for
   create, 21 for remove, matching the plugin's bounds). Vltra sends `name =
-branch.replaceAll('/', '--')` (`branch.ts`; the plugin decodes `--` back to `/`).
+branch.replaceAll('/', '--')` (`Branch.ts`; the plugin decodes `--` back to `/`).
 - OpenCode's **default `git` strategy** (no plugin, e.g. the integration server) ignores the
   branch: it checks out a **detached** worktree at `$XDG_DATA_HOME/opencode/worktree/<id>/<name>`
   and suffixes a colliding name (`feat--x-2`) instead of refusing.
@@ -143,7 +143,7 @@ step. Verified in 2.0.20 (`core/src/session/projector.ts`):
   with `realPath` (`PlatformError: NotFound: FileSystem.realPath`) once it is not loaded, so
   `PATCH /api/session/:id` (and the diff) fail, 500 on 2.0.20 and 404 on 2.0.22, while
   `GET /api/session/:id` and messages still work. Vltra counts such sessions handled and skips
-  those calls (`lib/services/directories/`).
+  those calls (`src/lib/services/directories/`).
 
 OpenCode's own `time.viewed` (`viewed < idle` = unread in OpenCode UIs) is independent: opening
 a session's panel posts `POST /api/session/:id/view { idle }` for OpenCode's unread dots, and
@@ -184,7 +184,7 @@ A broken router move shows as Vltra's header on the new session and the chat on 
 
 ## Test isolation (integration)
 
-`lib/services/opencode/testing/opencode-server.ts` starts `opencode serve` on a random
+`src/lib/services/opencode/testing/opencode-server.ts` starts `opencode serve` on a random
 loopback port with a random password and a rebuilt environment: `HOME`, `XDG_*`, `TMPDIR`,
 `OPENCODE_CONFIG_DIR` and cwd under one temp directory, `OPENCODE_CONFIG_CONTENT={}`,
 auto-update and models fetch disabled, `HTTP(S)_PROXY` pointed at a dead port. Sessions use

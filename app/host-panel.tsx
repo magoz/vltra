@@ -43,14 +43,14 @@ import {
   slotOf,
   spikeText,
   stallNote
-} from '@/app/host-view'
-import type { BarPart, BlockFigure, LegendEntry } from '@/app/host-view'
+} from '@/domain/HostView'
+import type { BarPart, BlockFigure, LegendEntry } from '@/domain/HostView'
 import { labelClass } from '@/app/meter-cells'
 import { isPlainClick } from '@/app/session-row'
 import type { HostUsageState } from '@/app/use-host'
 import { useHostRange } from '@/app/use-host-range'
 import { useVltra } from '@/app/vltra-context'
-import { vltraHref } from '@/app/vltra-href'
+import { vltraHref } from '@/domain/VltraHref'
 import type {
   HostCommand,
   HostGroup,
@@ -58,7 +58,7 @@ import type {
   HostServices,
   HostSummary,
   HostUsage
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 // The host panel (design "B · By session"): CPU and memory as one bar each split by kind, then

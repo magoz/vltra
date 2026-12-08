@@ -2,8 +2,8 @@
 
 import { Option, Schema } from 'effect'
 import { useEffect, useMemo, useState } from 'react'
-import { StatsPeriod, statsPeriodParams } from '@/lib/data/vltra/stats-period'
-import { MergedPulls, PromptsByProject, StatsHours, StatsReport } from '@/lib/data/vltra/types'
+import { StatsPeriod, statsQuery } from '@/domain/StatsPeriod'
+import { MergedPulls, PromptsByProject, StatsHours, StatsReport } from '@/domain/Vltra'
 
 const decodeReport = Schema.decodeUnknownOption(Schema.fromJsonString(StatsReport))
 
@@ -39,19 +39,6 @@ export const shownValue = <A>(state: StatsState<A>): A | undefined =>
 
 /** The browser's time zone, which the report's days and hours follow. */
 export const browserTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone
-
-/** The Stats routes' query for a range, an OpenCode project (or all) and a time zone. */
-const statsQuery = (period: StatsPeriod, project: string | undefined, timeZone: string) => {
-  const params = new URLSearchParams()
-
-  for (const [name, value] of statsPeriodParams(period)) params.set(name, value)
-
-  params.set('tz', timeZone)
-
-  if (project !== undefined) params.set('project', project)
-
-  return params.toString()
-}
 
 /** `GET /api/vltra/stats`'s URL. */
 export const statsUrl = (period: StatsPeriod, project: string | undefined, timeZone: string) =>

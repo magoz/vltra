@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeActions, TestDashboard } from '@/app/testing/dashboard-fixtures'
 import { vltraLive, now } from '@/app/testing/vltra-scenario'
-import type { VltraScreen } from '@/app/vltra-href'
+import type { VltraScreen } from '@/domain/VltraHref'
 
 const renderDashboard = (current: VltraScreen) =>
   render(

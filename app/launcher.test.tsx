@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { VltraScreen } from '@/app/vltra-href'
+import type { VltraScreen } from '@/domain/VltraHref'
 import { pressKey } from '@/app/testing/keys'
 import { fakeActions, TestDashboard, testLocation } from '@/app/testing/dashboard-fixtures'
 import type { FakeValues, NavCall } from '@/app/testing/dashboard-fixtures'
@@ -13,8 +13,8 @@ import {
   launcherList,
   now
 } from '@/app/testing/vltra-scenario'
-import type { LiveVltra } from '@/lib/data/vltra/board'
-import type { Launch } from '@/lib/data/vltra/types'
+import type { LiveVltra } from '@/domain/Board'
+import type { Launch } from '@/domain/Vltra'
 
 const vltra = '/home/me/dev/repos/vltra'
 

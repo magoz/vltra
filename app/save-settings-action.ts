@@ -3,9 +3,9 @@
 import { Effect, Schema } from 'effect'
 import { headers } from 'next/headers'
 import { VltraActionValue, toActionResult } from '@/app/vltra-action-result'
-import { requireSameOrigin } from '@/app/same-origin'
+import { requireSameOrigin } from '@/server/http/same-origin'
 import { saveSettings, SaveSettingsInput } from '@/lib/data/vltra/settings'
-import type { VltraSettings } from '@/lib/data/vltra/types'
+import type { VltraSettings } from '@/domain/Vltra'
 import { runVltra } from '@/lib/runtime/vltra-runtime'
 
 /** Save the settings (shortcuts, snooze wake time) for every device: what is kept. */

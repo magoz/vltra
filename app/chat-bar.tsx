@@ -4,13 +4,12 @@ import { CheckIcon, ChevronLeftIcon, EllipsisIcon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { useLauncher } from '@/app/launcher-context'
-import { isReopenable } from '@/app/session-row'
 import { useSnoozePicker } from '@/app/snooze-dialog'
 import { StateMarker } from '@/app/state-marker'
 import { useHandled } from '@/app/use-handled'
 import { useKeymap } from '@/app/use-settings'
 import { sessionHref, useVltra } from '@/app/vltra-context'
-import { relativeTime } from '@/app/vltra-format'
+import { relativeTime } from '@/domain/VltraFormat'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -20,11 +19,11 @@ import {
   SheetTitle,
   sheetRow
 } from '@/components/ui/sheet'
-import type { BoardRow } from '@/lib/data/vltra/board'
-import { worktreeAt } from '@/lib/data/vltra/checkouts'
-import { shortcutLabel } from '@/lib/data/vltra/keymap'
-import { canMarkDone, isWaiting } from '@/lib/data/vltra/state'
-import type { VltraRow } from '@/lib/data/vltra/types'
+import type { BoardRow } from '@/domain/Board'
+import { worktreeAt } from '@/domain/Checkouts'
+import { shortcutLabel } from '@/domain/Keymap'
+import { canMarkDone, isReopenable, isWaiting } from '@/domain/SessionState'
+import type { VltraRow } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 /** The state as one word for the bar: `waiting` and `failed` say more than the state's name. */

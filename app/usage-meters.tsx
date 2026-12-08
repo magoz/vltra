@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { HostFacts, HostPanel } from '@/app/host-panel'
-import { cpuOverloaded, cpuPercent, memoryHeadline } from '@/app/host-view'
+import { cpuOverloaded, cpuPercent, memoryHeadline } from '@/domain/HostView'
 import { Cells, labelClass } from '@/app/meter-cells'
 import {
   accountCount,
@@ -12,11 +12,11 @@ import {
   percentText,
   shortAccount,
   usageAccounts
-} from '@/app/usage-view'
+} from '@/domain/UsageView'
 import { useHostSummary, useHostUsage } from '@/app/use-host'
 import { useUsageSummary } from '@/app/use-usage'
 import { useVltra } from '@/app/vltra-context'
-import { relativeTime } from '@/app/vltra-format'
+import { relativeTime } from '@/domain/VltraFormat'
 import {
   Sheet,
   SheetContent,
@@ -24,7 +24,7 @@ import {
   SheetHeader,
   SheetTitle
 } from '@/components/ui/sheet'
-import type { HostSummary, UsagePool, UsageWindow } from '@/lib/data/vltra/types'
+import type { HostSummary, UsagePool, UsageWindow } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 /** When the pool's first window resets, `2d`; nothing once past or unknown. */

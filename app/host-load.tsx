@@ -2,12 +2,12 @@
 
 import { useState } from 'react'
 import { HostFacts, HostPanel, hoverGroups } from '@/app/host-panel'
-import { cpuOverloaded, cpuPercent, memoryHeadline } from '@/app/host-view'
-import { percentText } from '@/app/usage-view'
+import { cpuOverloaded, cpuPercent, memoryHeadline } from '@/domain/HostView'
+import { percentText } from '@/domain/UsageView'
 import { useHostUsage } from '@/app/use-host'
 import { useVltra } from '@/app/vltra-context'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import type { HostSummary } from '@/lib/data/vltra/types'
+import type { HostSummary } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 /** `CPU 93%`, red once every core is busy. */

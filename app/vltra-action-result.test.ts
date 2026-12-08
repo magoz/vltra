@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { VltraActionResult, toActionResult } from '@/app/vltra-action-result'
-import type { VltraActionError } from '@/app/vltra-action-result'
+import type { VltraActionError } from '@/server/vltra-api/failure'
 import { OpenCodeRequestError } from '@/lib/services/opencode/errors'
 
 const resultOf = (error: VltraActionError) =>

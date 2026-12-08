@@ -3,7 +3,7 @@
 import { useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useRef } from 'react'
 import type { SessionSelection } from '@/app/vltra-context'
-import { sessionParam, viewParam } from '@/app/vltra-href'
+import { sessionParam, viewParam } from '@/domain/VltraHref'
 
 /** The current URL with `?session=` set to `sessionID`, or removed; other params kept. */
 const withSession = (sessionID: string | undefined) => {

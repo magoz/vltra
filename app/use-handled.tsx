@@ -4,13 +4,13 @@ import { Predicate } from 'effect'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
-import { wakeText } from '@/app/snooze-time'
+import { wakeText } from '@/domain/SnoozeTime'
 import { VltraActionResult } from '@/app/vltra-action-result'
 import { settled } from '@/app/vltra-actions'
 import type { VltraActions } from '@/app/vltra-actions'
-import type { RowChange, RowOverride } from '@/lib/data/vltra/board'
-import { isSnoozed } from '@/lib/data/vltra/state'
-import type { VltraRow } from '@/lib/data/vltra/types'
+import type { RowChange, RowOverride } from '@/domain/Board'
+import { isSnoozed } from '@/domain/SessionState'
+import type { VltraRow } from '@/domain/Vltra'
 
 /** How long the Done and Snoozed toasts (and their Undo) stay up. */
 const undoWindow = 6000

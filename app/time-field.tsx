@@ -1,8 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { formatWakeTime, parseWakeTime } from '@/app/snooze-time'
-import type { WakeTime } from '@/app/snooze-time'
+import { formatWakeTime, parseWakeTime } from '@/domain/SnoozeTime'
+import type { WakeTime } from '@/domain/SnoozeTime'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 

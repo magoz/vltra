@@ -5,32 +5,13 @@ import { AgentCard } from '@/app/agent-card'
 import { NavLink } from '@/app/nav-link'
 import { RowLink } from '@/app/session-row'
 import { ResnoozeButton, UnsnoozeButton } from '@/app/snooze-dialog'
-import { wakeText } from '@/app/snooze-time'
-import { sessionTitle } from '@/app/vltra-format'
+import { wakeText } from '@/domain/SnoozeTime'
+import { sessionTitle } from '@/domain/VltraFormat'
 import { useVltra } from '@/app/vltra-context'
-import { agentsSections } from '@/lib/data/vltra/board'
-import type { AgentsList, AgentsSection, BoardRow } from '@/lib/data/vltra/board'
-import { isStuck } from '@/lib/data/vltra/state'
+import { sectionEmptyText, sectionKey, sectionNames, shownSections } from '@/domain/AgentsCursor'
+import type { AgentsList, AgentsSection, BoardRow } from '@/domain/Board'
+import { isStuck } from '@/domain/SessionState'
 import { cn } from '@/lib/utils'
-
-export const sectionNames: Readonly<Record<AgentsSection, string>> = {
-  working: 'Working',
-  snoozed: 'Snoozed',
-  handled: 'Done'
-}
-
-const emptyText: Readonly<Record<AgentsSection, string>> = {
-  working: 'Nothing running.',
-  snoozed: 'Nothing snoozed.',
-  handled: 'Nothing done in the last 24h.'
-}
-
-/** The keyboard cursor's key for a section's header (rows use their session id). */
-export const sectionKey = (section: AgentsSection): string => `section:${section}`
-
-/** The sections the dock shows: Snoozed only while something is snoozed. */
-export const shownSections = (list: AgentsList): ReadonlyArray<AgentsSection> =>
-  agentsSections.filter(section => section !== 'snoozed' || list.sections.snoozed.length > 0)
 
 // `outline-solid` too: the header's `outline-none` sets Tailwind's outline style to none, which
 // `outline` alone keeps (it reads `--tw-outline-style`).
@@ -113,7 +94,9 @@ export function SectionRows({
   return (
     <div className={cn('flex flex-col', className)}>
       {rows.length === 0 ? (
-        <p className="text-muted-foreground px-3 py-4 text-center text-xs">{emptyText[section]}</p>
+        <p className="text-muted-foreground px-3 py-4 text-center text-xs">
+          {sectionEmptyText[section]}
+        </p>
       ) : (
         <ul aria-label={`${sectionNames[section]} sessions`}>
           {rows.map(item =>

@@ -4,7 +4,7 @@ import { AgentCard } from '@/app/agent-card'
 import { fakeActions, itemFor, rowFrom, WithVltra } from '@/app/testing/dashboard-fixtures'
 import { swipeDistance } from '@/app/use-swipe'
 import { baseTime, runningShell, sessionRecord } from '@/lib/data/vltra/testing/fixtures'
-import type { VltraRow } from '@/lib/data/vltra/types'
+import type { VltraRow } from '@/domain/Vltra'
 
 const now = baseTime + 5 * 60 * 1000
 

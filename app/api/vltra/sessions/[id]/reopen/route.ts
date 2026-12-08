@@ -1,4 +1,4 @@
-import { reopenResponse } from '@/app/api/vltra/mutations'
+import { reopenResponse } from '@/server/vltra-api/mutations'
 import { runVltra } from '@/lib/runtime/vltra-runtime'
 
 type Context = { readonly params: Promise<{ readonly id: string }> }

@@ -8,30 +8,30 @@ import type { VltraActions } from '@/app/vltra-actions'
 import { VltraActionsProvider } from '@/app/vltra-actions'
 import { VltraProvider } from '@/app/vltra-context'
 import type { VltraNav, SessionSelection } from '@/app/vltra-context'
-import { vltraHref, moveTo } from '@/app/vltra-href'
-import type { VltraPlace, VltraScreen } from '@/app/vltra-href'
+import { vltraHref, moveTo } from '@/domain/VltraHref'
+import type { VltraPlace, VltraScreen } from '@/domain/VltraHref'
 import { VltraShell } from '@/app/vltra-shell'
 import { SettingsProvider } from '@/app/use-settings'
 import { SnoozeProvider } from '@/app/snooze-dialog'
 import { HandledProvider, useHandledFlow } from '@/app/use-handled'
 import { Toaster } from '@/components/ui/sonner'
-import { fromSnapshot as liveFromSnapshot } from '@/lib/data/vltra/board'
-import type { BoardRow, LiveVltra } from '@/lib/data/vltra/board'
-import { VltraEvent } from '@/lib/data/vltra/events'
-import { applyEvent, fromSnapshot } from '@/lib/data/vltra/model'
-import type { VltraModel, OpenCodeSnapshot, TrackedSession } from '@/lib/data/vltra/model'
+import { fromSnapshot as liveFromSnapshot } from '@/domain/Board'
+import type { BoardRow, LiveVltra } from '@/domain/Board'
+import { VltraEvent } from '@/domain/VltraEvent'
+import { applyEvent, fromSnapshot } from '@/domain/VltraModel'
+import type { VltraModel, OpenCodeSnapshot, TrackedSession } from '@/domain/VltraModel'
 import { buildRows, buildSnapshot } from '@/lib/data/vltra/snapshot'
 import { baseTime, webUrl } from '@/lib/data/vltra/testing/fixtures'
-import { defaultSettings } from '@/lib/data/vltra/types'
+import { defaultSettings } from '@/domain/Vltra'
 import type {
   BranchDeletions,
   RetiredWorktree,
   RunningWatch,
   VltraRow,
   VltraSettings
-} from '@/lib/data/vltra/types'
-import { defaultStatsPeriod } from '@/lib/data/vltra/stats-period'
-import type { StatsPeriod } from '@/lib/data/vltra/stats-period'
+} from '@/domain/Vltra'
+import { defaultStatsPeriod } from '@/domain/StatsPeriod'
+import type { StatsPeriod } from '@/domain/StatsPeriod'
 import { emptySnapshot } from '@/lib/services/opencode/testing/fake-opencode'
 
 // Rows and live vltras for component tests, built through the real model and snapshot projection.

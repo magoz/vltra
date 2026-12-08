@@ -1,25 +1,14 @@
 'use client'
 
+import { excerptText } from '@/domain/VltraFormat'
 import { Option, Schema } from 'effect'
 import { useEffect, useState } from 'react'
-import { SessionSummary } from '@/lib/data/vltra/types'
+import { SessionSummary } from '@/domain/Vltra'
 
 // The latest answer of a finished run, for the phone's needs-you cards: the run summary the
 // terminal plugin's page reads (`GET /api/vltra/sessions/:id/summary?idle=`).
 
 const decodeSummary = Schema.decodeUnknownOption(Schema.fromJsonString(SessionSummary))
-
-/**
- * An answer as one line of plain text: markdown's marks (headings, emphasis, code ticks, list
- * bullets) and line breaks dropped, so two clamped lines show words, not syntax.
- */
-export const excerptText = (answer: string): string =>
-  answer
-    .replace(/```[^\n]*\n?/g, ' ')
-    .replace(/^\s{0,3}(?:#{1,6}\s+|[-*+]\s+|>\s?|\d+\.\s+)/gm, '')
-    .replace(/[`*_]+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
 
 /**
  * Answers by run (`id@idle`), kept for the page's life: a run's answer never changes, so a card

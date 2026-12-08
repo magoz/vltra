@@ -11,10 +11,10 @@ import {
   snoozePresets,
   startOfDay,
   wakeText
-} from '@/app/snooze-time'
-import type { WakeTime } from '@/app/snooze-time'
+} from '@/domain/SnoozeTime'
+import type { WakeTime } from '@/domain/SnoozeTime'
 import { TimeField } from '@/app/time-field'
-import { sessionTitle } from '@/app/vltra-format'
+import { sessionTitle } from '@/domain/VltraFormat'
 import { useVltra } from '@/app/vltra-context'
 import { useHandled } from '@/app/use-handled'
 import { usePhoneLayout } from '@/app/use-phone-layout'
@@ -32,7 +32,7 @@ import {
   SheetTitle,
   sheetRow
 } from '@/components/ui/sheet'
-import { shortcutLabel } from '@/lib/data/vltra/keymap'
+import { shortcutLabel } from '@/domain/Keymap'
 import { cn } from '@/lib/utils'
 
 /** Opens the snooze picker for a session. */

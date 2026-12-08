@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useLauncherList } from '@/app/use-launcher-list'
-import type { LauncherList } from '@/lib/data/vltra/types'
+import type { LauncherList } from '@/domain/Vltra'
 
 const list = (name: string): LauncherList => ({
   generatedAt: 0,

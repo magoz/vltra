@@ -6,7 +6,7 @@ import { SessionPanel } from '@/app/session-panel'
 import { pressKey } from '@/app/testing/keys'
 import { fakeActions, itemFor, rowFrom, WithVltra } from '@/app/testing/dashboard-fixtures'
 import { baseTime, sessionRecord } from '@/lib/data/vltra/testing/fixtures'
-import type { VltraRow, SessionRecord } from '@/lib/data/vltra/types'
+import type { VltraRow, SessionRecord } from '@/domain/Vltra'
 
 /** The shell's half of the leader, which the panel's keys come after. */
 function Leader() {

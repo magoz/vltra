@@ -9,7 +9,7 @@ import {
   servingText,
   stuckText,
   waitText
-} from '@/app/vltra-format'
+} from '@/domain/VltraFormat'
 import {
   baseTime,
   runningShell,

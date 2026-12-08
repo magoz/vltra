@@ -11,8 +11,8 @@ parts that need more than a line.
 At a glance:
 
 - No auth and no database; OpenCode is the only source of truth.
-- Effect `4.0.0-rc.112` (the version `@opencode/client@2.0.20` requires), so `@effect/vitest`
-  rc.112 and Vitest 4 (its peer range), not Vitest 5.
+- Effect `4.2.1` with `@opencode/client@2.2.6`, which peers on `4.1.0` exactly: allowed, and an
+  override in `pnpm-workspace.yaml` keeps one Effect instance; `@effect/vitest` 4.2.1, Vitest 5.
 - Boundaries (routes, actions, the page) call `runVltra` on the shared runtime; nothing redirects.
 - Server actions return `VltraActionResult` through the shared `toActionResult` tail
   (`app/vltra-action-result.ts`) instead of per-action catch chains; the terminal plugin's JSON

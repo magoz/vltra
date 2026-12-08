@@ -12,7 +12,7 @@ import {
   vltraPi,
   withBranches
 } from '@/app/testing/vltra-scenario'
-import type { LauncherList } from '@/lib/data/vltra/types'
+import type { LauncherList } from '@/domain/Vltra'
 
 // Projects on the phone: the list is a screen, a project's page the next one, back between them.
 

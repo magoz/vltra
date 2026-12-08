@@ -103,6 +103,52 @@
   },
   "overrides": [
     {
+      "files": ["src/app/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@effect/platform-node",
+                "message": "src/app is the browser bundle: no server code (src/server, src/lib, *.server.*, Node's platform, the OpenCode client, web-push); share through #domain/* (plans/effect-ui-port.md, platform/vite/client-boundary.ts)."
+              },
+              {
+                "name": "@opencode/client",
+                "message": "src/app is the browser bundle: no server code (src/server, src/lib, *.server.*, Node's platform, the OpenCode client, web-push); share through #domain/* (plans/effect-ui-port.md, platform/vite/client-boundary.ts)."
+              },
+              {
+                "name": "@opencode/protocol",
+                "message": "src/app is the browser bundle: no server code (src/server, src/lib, *.server.*, Node's platform, the OpenCode client, web-push); share through #domain/* (plans/effect-ui-port.md, platform/vite/client-boundary.ts)."
+              },
+              {
+                "name": "web-push",
+                "message": "src/app is the browser bundle: no server code (src/server, src/lib, *.server.*, Node's platform, the OpenCode client, web-push); share through #domain/* (plans/effect-ui-port.md, platform/vite/client-boundary.ts)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@/**"],
+                "message": "src/app follows Effect UI's layout: relative imports with `.ts`, and #domain/*, #queries/*, #components/* subpath imports, never `@/`."
+              },
+              {
+                "group": [
+                  "../**/server/**",
+                  "../**/lib/**",
+                  "**/*.server",
+                  "**/*.server.*",
+                  "@effect/platform-node/**",
+                  "@opencode/client/**",
+                  "@opencode/protocol/**"
+                ],
+                "message": "src/app is the browser bundle: no server code (src/server, src/lib, *.server.*, Node's platform, the OpenCode client, web-push); share through #domain/* (plans/effect-ui-port.md, platform/vite/client-boundary.ts)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["**/*.{js,jsx,mjs,ts,tsx,mts,cts}"],
       "rules": {
         "react/display-name": "error",
@@ -182,7 +228,7 @@
       }
     },
     {
-      "files": ["lib/services/**/*.ts", "lib/next-effect/**/*.ts"],
+      "files": ["src/lib/services/**/*.ts"],
       "rules": {
         "no-unused-vars": [
           "error",

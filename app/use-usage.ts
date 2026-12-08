@@ -2,7 +2,7 @@
 
 import { Option, Schema } from 'effect'
 import { createContext, useContext, useEffect, useState } from 'react'
-import { UsageSummary } from '@/lib/data/vltra/types'
+import { UsageSummary } from '@/domain/Vltra'
 
 const decodeSummary = Schema.decodeUnknownOption(Schema.fromJsonString(UsageSummary))
 

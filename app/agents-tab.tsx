@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Ref } from 'react'
 import { AgentCard } from '@/app/agent-card'
 import { AgentsPhone } from '@/app/agents-phone'
-import { AgentsDock, sectionKey, shownSections } from '@/app/agents-sections'
+import { AgentsDock } from '@/app/agents-sections'
 import { useLauncher } from '@/app/launcher-context'
 import { PendingLaunches } from '@/app/pending-launches'
 import { ProjectFilter } from '@/app/project-filter'
@@ -20,41 +20,13 @@ import { usePhoneLayout } from '@/app/use-phone-layout'
 import { useKeymap } from '@/app/use-settings'
 import { useVltra } from '@/app/vltra-context'
 import { Button } from '@/components/ui/button'
-import { boardRow, buildAgentsList, nextNeedsMe, pendingLaunches } from '@/lib/data/vltra/board'
-import { shortcutLabel } from '@/lib/data/vltra/keymap'
-import type { AgentsList, AgentsSection, BoardRow } from '@/lib/data/vltra/board'
-import { canMarkDone } from '@/lib/data/vltra/state'
+import { entriesOf, resolveCursor, steppedIndex } from '@/domain/AgentsCursor'
+import type { Cursor } from '@/domain/AgentsCursor'
+import { boardRow, buildAgentsList, nextNeedsMe, pendingLaunches } from '@/domain/Board'
+import { shortcutLabel } from '@/domain/Keymap'
+import type { BoardRow } from '@/domain/Board'
+import { canMarkDone } from '@/domain/SessionState'
 import { cn } from '@/lib/utils'
-
-/** What `j` / `k` step through: the needs-me rows, then each docked header and the open one's rows. */
-type Entry =
-  | { readonly kind: 'row'; readonly key: string; readonly item: BoardRow }
-  | { readonly kind: 'section'; readonly key: string; readonly section: AgentsSection }
-
-const rowEntry = (item: BoardRow): Entry => ({ kind: 'row', key: item.row.id, item })
-
-const entriesOf = (list: AgentsList, open: AgentsSection | undefined): ReadonlyArray<Entry> => [
-  ...list.needsYou.map(rowEntry),
-  ...shownSections(list).flatMap((section): ReadonlyArray<Entry> => [
-    { kind: 'section', key: sectionKey(section), section },
-    ...(section === open ? list.sections[section].map(rowEntry) : [])
-  ])
-]
-
-/**
- * `j` / `k` on a docked header (a row opens instead): the entry's key, where it was in case it
- * leaves, and the open session it was moved under. Opening another session spends it.
- */
-type Cursor = { readonly key: string; readonly index: number; readonly under: string | undefined }
-
-/** The cursor's entry: its own, or the one now in its place when it left; none without a cursor. */
-const resolve = (entries: ReadonlyArray<Entry>, cursor: Cursor | undefined): number => {
-  if (cursor === undefined || entries.length === 0) return -1
-
-  const found = entries.findIndex(entry => entry.key === cursor.key)
-
-  return found >= 0 ? found : Math.min(cursor.index, entries.length - 1)
-}
 
 /** The right side with nothing open: a quiet line, desktop only. */
 function EmptyPane({ empty }: { readonly empty: boolean }) {
@@ -139,7 +111,7 @@ function Agents() {
   const keyedID = keyed !== undefined && keyed.passed.includes(selected) ? keyed.id : undefined
   const current = keyedID ?? selected
   const cursor = moved?.under === current ? moved : undefined
-  const index = resolve(entries, cursor)
+  const index = resolveCursor(entries, cursor)
   const focused = entries[index]
   const focusedRow = focused?.kind === 'row' ? focused.item.row : undefined
   const selectedRow = selected === undefined ? undefined : view.rows.get(selected)
@@ -202,11 +174,7 @@ function Agents() {
   }
 
   /** `j` / `k`: from the cursor (a header), else from the open session's row, else the first. */
-  const move = (delta: 1 | -1) => {
-    const from = index >= 0 ? index : entries.findIndex(entry => entry.key === current)
-
-    goTo(from < 0 ? 0 : Math.max(0, Math.min(from + delta, entries.length - 1)))
-  }
+  const move = (delta: 1 | -1) => goTo(steppedIndex(entries, index, current, delta))
 
   const handledKey = () => {
     const target = [focusedRow, selectedRow].find(row => row !== undefined && canMarkDone(row))

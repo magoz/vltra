@@ -8,7 +8,7 @@ import { launcherRepos } from '@/app/launcher-context'
 import type { LauncherRequest } from '@/app/launcher-context'
 import { labelClass } from '@/app/meter-cells'
 import { useVltra } from '@/app/vltra-context'
-import { relativeTime } from '@/app/vltra-format'
+import { relativeTime } from '@/domain/VltraFormat'
 import { DialogTitle } from '@/components/ui/dialog'
 import { useCloseOnBack } from '@/components/ui/use-close-on-back'
 import {
@@ -17,15 +17,15 @@ import {
   paletteItems,
   placeTarget,
   worktreeName
-} from '@/lib/data/vltra/palette'
-import type { PaletteItem } from '@/lib/data/vltra/palette'
+} from '@/domain/Palette'
+import type { PaletteItem } from '@/domain/Palette'
 import type {
   LauncherEntry,
   LauncherList,
   LauncherRepo,
   LauncherWorktree,
   SessionTally
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 // The launcher on the phone (DESIGN.md "Launcher and worktrees"), a screen of its own instead of

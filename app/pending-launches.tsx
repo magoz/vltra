@@ -5,9 +5,9 @@ import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { settled, useVltraActions } from '@/app/vltra-actions'
 import { useVltra } from '@/app/vltra-context'
-import { elapsedText } from '@/app/vltra-format'
+import { elapsedText } from '@/domain/VltraFormat'
 import { Button } from '@/components/ui/button'
-import type { Launch } from '@/lib/data/vltra/types'
+import type { Launch } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 /**

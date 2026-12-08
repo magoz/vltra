@@ -11,13 +11,8 @@ import { useKeys } from '@/app/use-keys'
 import { usePhoneLayout } from '@/app/use-phone-layout'
 import { useVltra } from '@/app/vltra-context'
 import { Logo } from '@/components/brand/logo'
-import {
-  buildProjectList,
-  defaultStage,
-  findProjects,
-  listedProjects
-} from '@/lib/data/vltra/projects-view'
-import type { ProjectList, ProjectSummary, WorktreeStage } from '@/lib/data/vltra/projects-view'
+import { buildProjectList, defaultStage, findProjects, listedProjects } from '@/domain/ProjectsView'
+import type { ProjectList, ProjectSummary, WorktreeStage } from '@/domain/ProjectsView'
 
 // The Projects tab (DESIGN.md "Clients" → Web): a list of projects and the selected one's page,
 // `?project=` naming it. Desktop: the list in a column, the page beside it (the first project

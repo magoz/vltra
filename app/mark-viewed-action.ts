@@ -3,8 +3,9 @@
 import { Effect, Schema } from 'effect'
 import { headers } from 'next/headers'
 import { VltraActionResult, toActionResult } from '@/app/vltra-action-result'
-import { requireSameOrigin } from '@/app/same-origin'
-import { markViewed, MarkViewedInput } from '@/lib/data/vltra/actions'
+import { requireSameOrigin } from '@/server/http/same-origin'
+import { MarkViewedInput } from '@/domain/SessionRpcs'
+import { markViewed } from '@/lib/data/vltra/actions'
 import { runVltra } from '@/lib/runtime/vltra-runtime'
 
 /** Mark a session viewed in OpenCode (`POST /api/session/:id/view`), for its unread dots. */

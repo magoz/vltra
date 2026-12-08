@@ -1,5 +1,5 @@
 import { Fragment } from 'react'
-import type { PullRequest, WorktreeOwner } from '@/lib/data/vltra/types'
+import type { PullRequest, WorktreeOwner } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 // A worktree's owner and PR state, as the launcher palette, Agents' rows and the Projects page show

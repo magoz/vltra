@@ -7,33 +7,45 @@
   "engines": {
     "node": "24.x"
   },
+  "imports": {
+    "#domain/*": "./src/domain/*.ts",
+    "#queries/*": "./src/app/queries/*.ts",
+    "#components/*": "./src/app/components/*.ts"
+  },
   "portless": "vltra",
   "scripts": {
     "dev": "portless run next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "node dist/server/main.js",
     "lint": "oxlint --max-warnings 0 .",
     "lint:fix": "oxlint --fix .",
     "format:check": "oxfmt --check .",
     "format:fix": "oxfmt --write .",
     "typecheck": "tsc --noEmit",
     "test": "vitest",
-    "test:unit": "vitest run --project unit",
+    "test:unit": "vitest run --project unit --project app --project app-dom",
+    "test:app": "vitest run --project app --project app-dom",
     "test:integration": "vitest run --project integration",
     "test:lint": "vitest run --project unit tools/oxlint/anti-slop.test.js eslint-local-rules/rules.test.js",
     "verify": "pnpm format:check && pnpm typecheck && pnpm lint && pnpm test --run && pnpm build",
-    "ship": "pnpm build && systemctl --user restart vltra",
-    "vltra:import-handled": "tsx scripts/import-handled.ts"
+    "ship": "pnpm build:app && systemctl --user restart vltra",
+    "vltra:import-handled": "tsx scripts/import-handled.ts",
+    "server:dev": "NODE_ENV=development VLTRA_PORT=3950 tsx watch src/server/main.ts",
+    "client:dev": "vite",
+    "client:build": "vite build",
+    "server:build": "vite build -c vite.server.config.ts",
+    "build:app": "pnpm client:build && pnpm server:build",
+    "start:app": "node dist/server/main.js"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
-    "@effect/platform-node": "4.0.0-rc.112",
-    "@opencode/client": "2.0.20",
+    "@effect/platform-node": "4.2.1",
+    "@opencode/client": "2.2.6",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cn": "^0.5.2",
     "date-fns": "^4.4.0",
-    "effect": "4.0.0-rc.112",
+    "effect": "4.2.1",
     "lucide-react": "^1.23.0",
     "next": "16.3.3",
     "react": "19.2.8",
@@ -48,10 +60,12 @@
   },
   "devDependencies": {
     "@effect/language-service": "^0.87.2",
-    "@effect/vitest": "4.0.0-rc.112",
-    "@opencode/protocol": "2.0.20",
+    "@effect/ui-devtools": "4.2.1",
+    "@effect/vitest": "4.2.1",
+    "@opencode/protocol": "2.2.6",
     "@oxlint/plugins": "1.78.0",
-    "@tailwindcss/postcss": "^4",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@tailwindcss/vite": "4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24",
@@ -63,9 +77,10 @@
     "oxfmt": "0.63.0",
     "oxlint": "1.78.0",
     "portless": "^0.15.5",
-    "tailwindcss": "^4",
+    "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "^5",
-    "vitest": "4.1.11"
+    "vite": "8.3.8",
+    "vitest": "5.1.2"
   }
 }

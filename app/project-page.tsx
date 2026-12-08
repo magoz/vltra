@@ -3,7 +3,8 @@
 import { ChevronLeftIcon, EllipsisIcon, PlusIcon, SearchIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { DeleteProjectDialog, deleteBlocker } from '@/app/delete-project'
+import { DeleteProjectDialog } from '@/app/delete-project'
+import { deleteBlocker, donePage } from '@/domain/ProjectActions'
 import { useNewSession } from '@/app/launcher-actions'
 import { useLauncher } from '@/app/launcher-context'
 import { LocalBranchesBox } from '@/app/local-branches'
@@ -12,7 +13,7 @@ import { RetireWorktree } from '@/app/retire-worktree'
 import { ProjectRow } from '@/app/session-row'
 import { labelClass } from '@/app/meter-cells'
 import { useVltra } from '@/app/vltra-context'
-import { relativeTime, sessionTitle } from '@/app/vltra-format'
+import { relativeTime, sessionTitle } from '@/domain/VltraFormat'
 import { OwnerBadge, PrBadge } from '@/app/worktree-badges'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu'
 import {
@@ -31,16 +32,13 @@ import {
   placeOf,
   stageLines,
   worktreeStages
-} from '@/lib/data/vltra/projects-view'
-import type { ProjectSummary, WorktreeLine, WorktreeStage } from '@/lib/data/vltra/projects-view'
+} from '@/domain/ProjectsView'
+import type { ProjectSummary, WorktreeLine, WorktreeStage } from '@/domain/ProjectsView'
 import { cn } from '@/lib/utils'
 
 // A project's page (DESIGN.md "Clients" → Web, Projects): what is going on (Now), its worktrees by
 // stage behind four chips, Clean up, and its done sessions. The desktop shows it beside the list,
 // the phone as a screen of its own (`phone`), with its own header and action buttons.
-
-/** Done sessions shown at a time (`N more` adds as many). */
-export const donePage = 20
 
 const button =
   'focus-visible:ring-ring/50 flex shrink-0 items-center justify-center gap-2 rounded-md border outline-none focus-visible:ring-[3px] disabled:opacity-50'

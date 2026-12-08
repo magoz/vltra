@@ -5,23 +5,25 @@ import type { ReactNode } from 'react'
 import { VltraActionResult } from '@/app/vltra-action-result'
 import type { VltraActionFailure, VltraActionValue } from '@/app/vltra-action-result'
 import type {
-  DeleteProjectInput,
   MarkHandledInput,
   MarkViewedInput,
   ReopenInput,
   SnoozeInput,
   UnsnoozeInput
-} from '@/lib/data/vltra/actions'
+} from '@/domain/SessionRpcs'
 import type {
   DeleteBranchesInput,
-  DismissLaunchInput,
+  DeleteProjectInput,
+  RetireWorktreeInput
+} from '@/domain/ProjectRpcs'
+import type {
   LaunchInput,
   NewSession,
   NewSessionInput,
-  RetireWorktreeInput,
   SuggestBranchInput
 } from '@/lib/data/vltra/launcher'
-import type { PushDeviceInput, SavePushDeviceInput } from '@/lib/data/vltra/push'
+import type { DismissLaunchInput } from '@/domain/LaunchRpcs'
+import type { PushDeviceInput, SavePushDeviceInput } from '@/domain/PushRpcs'
 import type { SaveSettingsInput } from '@/lib/data/vltra/settings'
 import type {
   BranchDeletions,
@@ -29,7 +31,7 @@ import type {
   PushDevice,
   RetiredWorktree,
   VltraSettings
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 
 /** The mutations the dashboard can run; the server actions in production, fakes in tests. */
 export type VltraActions = {

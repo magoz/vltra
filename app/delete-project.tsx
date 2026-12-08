@@ -4,8 +4,7 @@ import { Predicate } from 'effect'
 import { useTransition } from 'react'
 import { toast } from 'sonner'
 import { settled, useVltraActions } from '@/app/vltra-actions'
-import { plural } from '@/app/vltra-format'
-import { busyReason } from '@/app/retire-worktree'
+import { plural } from '@/domain/VltraFormat'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,20 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
-import { busyStates } from '@/lib/data/vltra/checkouts'
-import type { ProjectSummary } from '@/lib/data/vltra/projects-view'
-
-/**
- * Why a project cannot be deleted, if it cannot: it has no sessions to delete, or some are
- * working or blocked.
- */
-export const deleteBlocker = (project: ProjectSummary): string | undefined => {
-  if (!project.filed) return 'No sessions to delete'
-
-  const busy = project.rows.filter(item => busyStates.includes(item.row.state)).length
-
-  return busy === 0 ? undefined : busyReason(busy)
-}
+import type { ProjectSummary } from '@/domain/ProjectsView'
 
 /**
  * Delete for a project page's `⋯` (`deleteBlocker` keeps the item disabled while it cannot): a

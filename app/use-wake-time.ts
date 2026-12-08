@@ -1,8 +1,8 @@
 'use client'
 
 import { useCallback } from 'react'
-import { defaultWakeTime, formatWakeTime, parseWakeTime } from '@/app/snooze-time'
-import type { WakeTime } from '@/app/snooze-time'
+import { defaultWakeTime, formatWakeTime, parseWakeTime } from '@/domain/SnoozeTime'
+import type { WakeTime } from '@/domain/SnoozeTime'
 import { useSettings } from '@/app/use-settings'
 
 // The time of day snoozes end (Settings), one for every device (the settings file): it only

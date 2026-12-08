@@ -3,9 +3,10 @@
 import { Effect, Schema } from 'effect'
 import { headers } from 'next/headers'
 import { VltraActionValue, toActionResult } from '@/app/vltra-action-result'
-import { requireSameOrigin } from '@/app/same-origin'
-import { savePushDevice, SavePushDeviceInput } from '@/lib/data/vltra/push'
-import type { PushDevice } from '@/lib/data/vltra/types'
+import { requireSameOrigin } from '@/server/http/same-origin'
+import { SavePushDeviceInput } from '@/domain/PushRpcs'
+import { savePushDevice } from '@/lib/data/vltra/push'
+import type { PushDevice } from '@/domain/Vltra'
 import { runVltra } from '@/lib/runtime/vltra-runtime'
 
 /** Turn notifications on for this browser (or refresh its subscription): its device. */

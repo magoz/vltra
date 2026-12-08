@@ -1,5 +1,5 @@
 import { liveFrom } from '@/app/testing/dashboard-fixtures'
-import type { LiveVltra } from '@/lib/data/vltra/board'
+import type { LiveVltra } from '@/domain/Board'
 import { baseTime, sessionRecord } from '@/lib/data/vltra/testing/fixtures'
 import type {
   Launch,
@@ -8,7 +8,7 @@ import type {
   PendingPermission,
   SessionRecord,
   SessionTally
-} from '@/lib/data/vltra/types'
+} from '@/domain/Vltra'
 
 // One vltra for the page tests: every state, a worktree, a second project, the Other group, and
 // handled sessions inside and outside the Agents tab's 24h Done window.

@@ -11,10 +11,10 @@ import {
   screenOf,
   sessionParam,
   viewParam
-} from '@/app/vltra-href'
-import type { VltraScreen } from '@/app/vltra-href'
-import { fromParam, rangeParam, statsPeriodOf, toParam } from '@/lib/data/vltra/stats-period'
-import type { StatsPeriod } from '@/lib/data/vltra/stats-period'
+} from '@/domain/VltraHref'
+import type { VltraScreen } from '@/domain/VltraHref'
+import { fromParam, rangeParam, statsPeriodOf, toParam } from '@/domain/StatsPeriod'
+import type { StatsPeriod } from '@/domain/StatsPeriod'
 
 /**
  * The dashboard's navigation from the URL: the tab, the filter, Stats' range and the open session,

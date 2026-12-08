@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import { inDialog, isLeaderKey } from '@/app/command-keys'
 import { isInstalledApp, isMac } from '@/app/installed-app'
 import { useKeymap } from '@/app/use-settings'
-import { isAppChord } from '@/lib/data/vltra/keymap'
+import { isAppChord } from '@/domain/Keymap'
 
 // The leader (`⌘G` / `⌃G`, `Ctrl+G` off the Mac): the next key is Vltra's, wherever you are (the
 // chat, a field). It waits `pendingTimeout` (OpenCode's and GitHub's 1.5 s); Escape cancels; a key

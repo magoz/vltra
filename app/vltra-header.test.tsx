@@ -5,13 +5,13 @@ import {
   ConnectionLine,
   CountLine,
   VltraHeader,
-  linkStatus,
   UsageLine,
   UsagePoolDetail
 } from '@/app/vltra-header'
-import type { VltraScreen } from '@/app/vltra-href'
+import type { VltraScreen } from '@/domain/VltraHref'
+import { linkStatus } from '@/domain/LinkStatus'
 import { fakeActions, WithVltra } from '@/app/testing/dashboard-fixtures'
-import type { VltraConnection, VltraCounts, UsagePool, UsageSummary } from '@/lib/data/vltra/types'
+import type { VltraConnection, VltraCounts, UsagePool, UsageSummary } from '@/domain/Vltra'
 
 const connected: VltraConnection = { status: 'connected', since: 0, failures: 0, version: '2.0.20' }
 

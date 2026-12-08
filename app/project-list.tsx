@@ -4,9 +4,9 @@ import { useEffect, useRef } from 'react'
 import type { MouseEvent } from 'react'
 import { isPlainClick } from '@/app/session-row'
 import { useVltra } from '@/app/vltra-context'
-import { relativeTime } from '@/app/vltra-format'
-import { projectMeta } from '@/lib/data/vltra/projects-view'
-import type { ProjectList, ProjectSummary } from '@/lib/data/vltra/projects-view'
+import { relativeTime } from '@/domain/VltraFormat'
+import { projectMeta } from '@/domain/ProjectsView'
+import type { ProjectList, ProjectSummary } from '@/domain/ProjectsView'
 import { cn } from '@/lib/utils'
 
 // The Projects list (DESIGN.md "Clients" → Web): a row per project, name and age over a muted line

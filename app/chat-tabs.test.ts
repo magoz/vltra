@@ -1,6 +1,7 @@
 import { Schema } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { closeChatTabs, doneTabs } from '@/app/chat-tabs'
+import { closeChatTabs } from '@/app/chat-tabs'
+import { doneTabs } from '@/domain/ChatRoute'
 import { rowFrom } from '@/app/testing/dashboard-fixtures'
 import { baseTime, sessionRecord } from '@/lib/data/vltra/testing/fixtures'
 

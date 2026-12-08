@@ -3,9 +3,10 @@
 import { Effect, Schema } from 'effect'
 import { headers } from 'next/headers'
 import { VltraActionValue, toActionResult } from '@/app/vltra-action-result'
-import { requireSameOrigin } from '@/app/same-origin'
-import { retireWorktree, RetireWorktreeInput } from '@/lib/data/vltra/launcher'
-import type { RetiredWorktree } from '@/lib/data/vltra/types'
+import { requireSameOrigin } from '@/server/http/same-origin'
+import { RetireWorktreeInput } from '@/domain/ProjectRpcs'
+import { retireWorktree } from '@/lib/data/vltra/launcher'
+import type { RetiredWorktree } from '@/domain/Vltra'
 import { runVltra } from '@/lib/runtime/vltra-runtime'
 
 /**

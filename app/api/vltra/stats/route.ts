@@ -1,9 +1,10 @@
 import { Effect } from 'effect'
 import { connection } from 'next/server'
 import type { NextRequest } from 'next/server'
-import { runStatsResponse, statsResponse } from '@/app/api/vltra/stats/stats-request'
+import { runStatsResponse } from '@/app/api/vltra/stats/run-stats-response'
+import { statsResponse } from '@/server/vltra-api/stats'
 import { Stats } from '@/lib/data/vltra/stats'
-import { StatsReport } from '@/lib/data/vltra/types'
+import { StatsReport } from '@/domain/Vltra'
 
 /**
  * The Stats tab's numbers: OpenCode's stats for `?range=` (`24h`, `7d`, `30d`, `90d`, `all`) or

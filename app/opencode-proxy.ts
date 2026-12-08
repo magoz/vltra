@@ -1,4 +1,4 @@
-import { isSameOrigin } from '@/app/same-origin'
+import { isSameOrigin } from '@/server/http/same-origin'
 
 /** The systemd-owned OpenCode service's fixed loopback bind (DESIGN.md "Shape"). */
 const defaultOpenCodeUrl = 'http://127.0.0.1:49374'

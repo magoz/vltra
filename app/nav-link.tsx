@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { useVltra } from '@/app/vltra-context'
-import type { VltraScreen } from '@/app/vltra-href'
+import type { VltraScreen } from '@/domain/VltraHref'
 import { isPlainClick } from '@/app/session-row'
 
 /**

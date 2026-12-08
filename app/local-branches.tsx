@@ -9,7 +9,7 @@ import type { CheckItem } from '@/app/check-list'
 import { useLauncher } from '@/app/launcher-context'
 import { settled, useVltraActions } from '@/app/vltra-actions'
 import { useVltra } from '@/app/vltra-context'
-import { plural, relativeTime } from '@/app/vltra-format'
+import { plural, relativeTime } from '@/domain/VltraFormat'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -25,9 +25,10 @@ import {
   SheetTitle,
   sheetRow
 } from '@/components/ui/sheet'
-import { localBranches } from '@/lib/data/vltra/projects-view'
-import type { ProjectSummary } from '@/lib/data/vltra/projects-view'
-import type { LeftoverBranch } from '@/lib/data/vltra/types'
+import { localBranches } from '@/domain/ProjectsView'
+import { localBranchesDescription, localDeletionReport, lossWarning } from '@/domain/ProjectActions'
+import type { ProjectSummary } from '@/domain/ProjectsView'
+import type { LeftoverBranch } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 // Branches only on this machine (DESIGN.md "Launcher and worktrees" → Branches): leftover local
@@ -35,10 +36,6 @@ import { cn } from '@/lib/utils'
 // Clean up never touches them; this box deletes them on their own, after a confirmation that
 // lists each with what it holds, every one ticked, with a red button. The server deletes a branch
 // only while its tip is still the one listed here.
-
-/** What deleting loses, said in the confirmation. */
-export const lossWarning =
-  'Their commits exist nowhere else; Git drops them for good after about two weeks.'
 
 /** `3 commits · fix the parser`: what the branch holds that is not anywhere else. */
 function BranchDetail({ branch }: { readonly branch: LeftoverBranch }) {
@@ -98,15 +95,10 @@ function LocalBranchesBody({
       if (Predicate.isTagged(result, 'Error')) {
         toast.error(`Could not delete branches: ${result.message}`)
       } else {
-        const outcomes = result.value.branches
-        const deleted = outcomes.filter(outcome => outcome.outcome === 'deleted').length
+        const { text, ok } = localDeletionReport(result.value.branches)
 
-        const kept = outcomes.flatMap(outcome =>
-          outcome.outcome === 'kept' ? [`${outcome.name} (${outcome.reason})`] : []
-        )
-
-        if (kept.length === 0) toast.success(`Deleted ${plural(deleted, 'branch', 'branches')}`)
-        else toast.error(`Deleted ${deleted} of ${outcomes.length}; kept ${kept.join(', ')}`)
+        if (ok) toast.success(text)
+        else toast.error(text)
       }
 
       launcher.reload()
@@ -169,8 +161,7 @@ export function LocalBranchesBox({
   const count = project.counts.localBranches
   const title = `Delete ${plural(count, 'branch', 'branches')}`
 
-  const description =
-    'No worktree; their commits are on no GitHub branch or PR. Untick any to keep.'
+  const description = localBranchesDescription
 
   if (count === 0 || project.directory === undefined) return null
 

@@ -3,8 +3,9 @@
 import { Effect, Schema } from 'effect'
 import { headers } from 'next/headers'
 import { VltraActionResult, toActionResult } from '@/app/vltra-action-result'
-import { requireSameOrigin } from '@/app/same-origin'
-import { snooze, SnoozeInput, unsnooze, UnsnoozeInput } from '@/lib/data/vltra/actions'
+import { requireSameOrigin } from '@/server/http/same-origin'
+import { SnoozeInput, UnsnoozeInput } from '@/domain/SessionRpcs'
+import { snooze, unsnooze } from '@/lib/data/vltra/actions'
 import { runVltra } from '@/lib/runtime/vltra-runtime'
 
 /** Snooze a finished root session's latest run until a time (`metadata.vltra.snoozed`). */
