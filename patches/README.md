@@ -21,3 +21,10 @@ own document gets its moves, and `relatedTarget` is the iframe. So the header's 
 tooltips stayed open over an open chat. The hunk takes a `pointerout` into an `iframe`, `frame`,
 `object` or `embed` outside the area as leaving; `src/app/kit/TooltipFrame.dom.test.ts` holds it.
 Upstream: effect#11731 (issue) and effect#11732 (fix PR); drop this hunk when a release ships it.
+
+Vltra's second hunk (`Toast`): `ToastProvider` pauses its timers on the window's `blur`. Focus that
+moves into the chat's OpenCode iframe blurs Vltra's window although the user is still on the page,
+so a toast (Done, Undo) stayed until focus came back to Vltra. The hunk ignores a `blur` while
+`document.hasFocus()` is still true (focus in a frame of the page), and while paused checks it every
+500 ms, since focus that returns straight into a frame sends the window no `focus` event.
+`src/app/kit/ToastFrame.dom.test.ts` holds it. Not filed upstream yet.

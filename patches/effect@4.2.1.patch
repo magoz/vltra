@@ -1,5 +1,5 @@
 diff --git a/dist/ui/kit/Toast.js b/dist/ui/kit/Toast.js
-index 3baab0792bdde3e020e786f92397d7984ad54bd0..1418c3805015552b8301c5279478ff735c001588 100644
+index 3baab0792bdde3e020e786f92397d7984ad54bd0..a84b3b03ad01cd7721936ae145f4bd10808c30c2 100644
 --- a/dist/ui/kit/Toast.js
 +++ b/dist/ui/kit/Toast.js
 @@ -62,8 +62,11 @@
@@ -72,7 +72,24 @@ index 3baab0792bdde3e020e786f92397d7984ad54bd0..1418c3805015552b8301c5279478ff73
      node.addEventListener("pointermove", onPointerMove, {
        signal
      });
-@@ -733,18 +766,26 @@ const stackOf = (toasts, limit) => {
+@@ -696,9 +729,15 @@ const TrackViewport = /*#__PURE__*/Mount.makeStream("TrackViewport", {
+   })).pipe(Effect.forkScoped);
+ })));
+ // The timers pause while the window is blurred or the page is hidden.
+-const attention = [/*#__PURE__*/HtmlSubscription.onWindow("focus", /*#__PURE__*/ToastProviderMessage.FocusedWindow()), /*#__PURE__*/HtmlSubscription.onWindow("blur", /*#__PURE__*/ToastProviderMessage.BlurredWindow()), /*#__PURE__*/HtmlSubscription.onVisibility(visible => ToastProviderMessage.ChangedVisibility({
++const attention = [/*#__PURE__*/HtmlSubscription.onWindow("focus", /*#__PURE__*/ToastProviderMessage.FocusedWindow()), /*#__PURE__*/HtmlSubscription.onWindow("blur", () => pageHasFocus() ? undefined : ToastProviderMessage.BlurredWindow()), /*#__PURE__*/HtmlSubscription.onVisibility(visible => ToastProviderMessage.ChangedVisibility({
+   visible
+ }))];
++// Focus that moves into a frame of the page (an iframe) blurs the window, yet
++// the user is still on the page: `document.hasFocus()` stays true.
++const pageHasFocus = () => globalThis.document?.hasFocus?.() === true;
++// While blurred, focus that comes back straight into a frame of the page sends
++// this window no focus event: check every half second until it is back.
++const regainedFocus = /*#__PURE__*/Subscription.make("regainedFocus", /*#__PURE__*/Stream.tick("500 millis").pipe(/*#__PURE__*/Stream.filter(pageHasFocus), /*#__PURE__*/Stream.map(() => ToastProviderMessage.FocusedWindow())));
+ const expandedBy = model => model.hovering || model.focused || model.tapped;
+ const pausedBy = model => expandedBy(model) || !model.windowFocused || !model.visible || model.swiping.length > 0;
+ const timeoutOf = (toast, props) => toast.timeout ?? props.timeout ?? 5000;
+@@ -733,18 +772,26 @@ const stackOf = (toasts, limit) => {
    return stack;
  };
  const without = (ids, id) => ids.filter(other => other !== id);
@@ -104,12 +121,12 @@ index 3baab0792bdde3e020e786f92397d7984ad54bd0..1418c3805015552b8301c5279478ff73
      tapped: false
    }) : model;
    const step = $.set(next);
-@@ -954,7 +995,7 @@ export const ToastProvider = /*#__PURE__*/Html.component({
+@@ -954,7 +1001,7 @@ export const ToastProvider = /*#__PURE__*/Html.component({
    subscriptions: ({
      model,
      props
 -  }) => model.tapped && !showsAny(model, props) ? [...attention, changedLimit] : attention,
-+  }) => model.tapped && !held(model, props) ? [...attention, changedLimit] : attention,
++  }) => [...attention, ...(model.windowFocused ? [] : [regainedFocus]), ...(model.tapped && !held(model, props) ? [changedLimit] : [])],
    parts: (p, model) => {
      const expanded = expandedBy(model);
      const stack = stackOf(model.toasts, p.props.limit ?? 3);
@@ -393,7 +410,7 @@ index fc91360cc8a3e6101c9b4c6fd0285daaa680add4..2f552245542c4d227f5da96ad5f614e7
      change(true);
    }, options);
 diff --git a/src/ui/kit/Toast.ts b/src/ui/kit/Toast.ts
-index 533e540e4e2d8c294b8d126e15c1b9c61ea407ea..fe820f34ffd3f94f197373e5af27f0a4586ffe8d 100644
+index 533e540e4e2d8c294b8d126e15c1b9c61ea407ea..7a2425420a28dc8d0d72eeb5e788ed31cc2137c0 100644
 --- a/src/ui/kit/Toast.ts
 +++ b/src/ui/kit/Toast.ts
 @@ -62,8 +62,11 @@
@@ -463,7 +480,33 @@ index 533e540e4e2d8c294b8d126e15c1b9c61ea407ea..fe820f34ffd3f94f197373e5af27f0a4
              node.addEventListener("pointermove", onPointerMove, { signal })
              node.addEventListener("pointercancel", onPointerCancel, { signal })
              // A press can be released outside the viewport.
-@@ -843,10 +873,14 @@ type ProviderUpdate = Component.Update<
+@@ -777,10 +807,24 @@ const TrackViewport = Mount.makeStream(
+     )
+ )
+ 
++// Focus that moves into a frame of the page (an iframe) blurs the window, yet
++// the user is still on the page: `document.hasFocus()` stays true.
++const pageHasFocus = (): boolean => globalThis.document?.hasFocus?.() === true
++
++// While blurred, focus that comes back straight into a frame of the page sends
++// this window no focus event: check every half second until it is back.
++const regainedFocus = Subscription.make(
++  "regainedFocus",
++  Stream.tick("500 millis").pipe(
++    Stream.filter(pageHasFocus),
++    Stream.map(() => ToastProviderMessage.FocusedWindow())
++  )
++)
++
+ // The timers pause while the window is blurred or the page is hidden.
+ const attention = [
+   HtmlSubscription.onWindow("focus", ToastProviderMessage.FocusedWindow()),
+-  HtmlSubscription.onWindow("blur", ToastProviderMessage.BlurredWindow()),
++  HtmlSubscription.onWindow("blur", () => pageHasFocus() ? undefined : ToastProviderMessage.BlurredWindow()),
+   HtmlSubscription.onVisibility((visible) => ToastProviderMessage.ChangedVisibility({ visible }))
+ ]
+ 
+@@ -843,10 +887,14 @@ type ProviderUpdate = Component.Update<
  
  const without = (ids: ReadonlyArray<string>, id: string) => ids.filter((other) => other !== id)
  
@@ -481,7 +524,7 @@ index 533e540e4e2d8c294b8d126e15c1b9c61ea407ea..fe820f34ffd3f94f197373e5af27f0a4
  const changedLimit = Subscription.make("changedLimit", Stream.make(ToastProviderMessage.ChangedLimit()))
  
  // The toast `id` while it shows. A closing one only waits for its exit.
-@@ -862,10 +896,18 @@ const timer = ($: ProviderUpdate, entry: Entry) =>
+@@ -862,10 +910,18 @@ const timer = ($: ProviderUpdate, entry: Entry) =>
      ? (pausedBy($.model) ? [] : [wait(entry, $.props)])
      : [stop(entry.id)]
  
@@ -503,13 +546,17 @@ index 533e540e4e2d8c294b8d126e15c1b9c61ea407ea..fe820f34ffd3f94f197373e5af27f0a4
    const step = $.set(next)
    const paused = pausedBy($.model)
    if (!paused && pausedBy(next)) {
-@@ -1054,8 +1096,7 @@ export const ToastProvider = Html.component({
+@@ -1054,8 +1110,11 @@ export const ToastProvider = Html.component({
          })
          : $.model
    },
 -  subscriptions: ({ model, props }) =>
 -    model.tapped && !showsAny(model, props) ? [...attention, changedLimit] : attention,
-+  subscriptions: ({ model, props }) => model.tapped && !held(model, props) ? [...attention, changedLimit] : attention,
++  subscriptions: ({ model, props }) => [
++    ...attention,
++    ...(model.windowFocused ? [] : [regainedFocus]),
++    ...(model.tapped && !held(model, props) ? [changedLimit] : [])
++  ],
    parts: (p, model) => {
      const expanded = expandedBy(model)
      const stack = stackOf(model.toasts, p.props.limit ?? 3)
