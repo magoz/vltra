@@ -561,6 +561,14 @@ the owner's picks, 2026-12-08).
   checking, landing, deploying, deployed, failed; every merge where no minter runs), then `main`'s
   failure from `box`, whose counts draw SLOTS and RUNNERS. The priority classes (`order`, an item's
   `class`) are not read: the list keeps the queue's order.
+- **Tolerant reading:** a value `merge-queue` adds never blanks the reading. What Vltra only puts
+  into words or compares with values it knows is any string (a refusal it does not know in its own
+  words, `NEW_REASON` → `new reason`; a gate stage it does not know read from the view's stage; a
+  job state it does not know shown as finished; a run or merge state it does not know as waiting).
+  Each queue entry, queue item and the latest failure is read on its own: one Vltra cannot read is
+  left out, counted, and said in a quiet line (`1 item unreadable, left out`). `merge-queue` going
+  unreachable and coming back, and the count of items left out changing, are logged once each, not
+  every read.
 - **The states:** `testing` (its jobs run on the box), `waiting for a slot` (GitHub started it, the
   box has not admitted it), `next to merge, after #850` (queued, after the one it waits for, `merge-queue`'s `detail`),
   `starting its tests`, `checking`, `landing`, `deploying`, `smoke-testing`, `deployed` (or
@@ -575,12 +583,18 @@ the owner's picks, 2026-12-08).
   figures red while a merge or `main` failed (a pull request's own failure is not the reading's);
   the letter alone, muted, when nothing runs, waits or failed; nothing in ink after a minute without
   a fresh read. Its name: `Merges: 3 running, 2 waiting, 1 failed` (`Merges: idle`; `, no fresh
-  read for over a minute`). The form is one component (`MergesReading.ts`).
+  read for over a minute`). While `merge-queue` does not answer (and no read has), the letter alone,
+  muted, named `Merges: merge-queue unreachable`; its popover says so. The form is one component
+  (`MergesReading.ts`).
 - **The popover** is a sibling of the host's (`HostLoad`, `HostPanel`, whose pieces it reuses): the
-  same popup, a non-modal dialog named `Merges` (a press or the mouse resting opens it, the focus
-  inside; Escape, a press outside or the focus leaving closes it; at most 70% of the window,
+  same popup, a non-modal dialog named `Merges` (a press, the mouse resting or the keyboard's
+  focus arriving opens it, the focus inside; the focus it gives back as it closes does not open it
+  again; Escape, a press outside or the focus leaving closes it; at most 70% of the window,
   scrolling), its header (`Merges` at 13px semibold, beside it `o-o · prata · 5 merged this hour`:
-  the repositories with something going, the merges of the hour; `idle`). Top to bottom: **SLOTS**
+  the repositories with something going, the merges of the hour; `idle`). Top to bottom: a quiet
+  line when the box's queue is old (`box last polled 3m ago` once the minter stopped, or while it
+  should poll and has not for a minute; `box not polling` when it never did; not while every slot is
+  busy, when no poll runs) and when items were left out unread; **SLOTS**
   (`8 of 16 · a job each`, a bar by run, the largest first, the legend `o-o #850 5`), **RUNNERS**
   (`3 of 3 · 1 waiting for a slot`, full and light, the legend `full 2/2`), then under the column
   heads **SLOTS · DONE · AGE** the groups: the merges and `main` that failed first, then what runs,
@@ -589,14 +603,16 @@ the owner's picks, 2026-12-08).
   never underlined, a hover inks it) with its jobs running, its jobs done of those not skipped, its
   age; an 11px meta line `repo · kind · state · what follows` (the state in ink, a failure's in red
   with its age, then one line of cause); its jobs as stage squares in the CPU legend's style (8px:
-  ink running, grey done, an outline not started, red failed; one name and status as one, `e2e
-  ×2`; a matrix's `(…)` dropped; the skipped folded into `+3 skipped`). Below, quiet 11px sections:
+  ink running, grey done, an outline not started, red failed, each status in words for a screen
+  reader; one name and status as one, `e2e ×2`; a matrix's `(…)` dropped; the skipped folded into
+  `+3 skipped`). Below, quiet 11px sections:
   **WAITING** (its count; each row its title and state, its age, its jobs' squares when it has any)
   and **MERGED · LAST HOUR** (its count; three, newest first, then `N more`). Nothing at all:
   `Nothing running, waiting or merged this hour`.
 - **Phone:** the reading is a column of Agents' meter box, between the quotas and the CPU:
-  `MERGES`, `3·2` (red after a failure; `idle`, muted), ten cells of the slots running a job. A tap
-  opens the popover's body as a sheet (`Merges`, the facts beside it).
+  `MERGES`, `3·2` (red after a failure; `idle`, muted; `—`, muted, while `merge-queue` does not
+  answer), ten cells of the slots running a job. A tap opens the popover's body as a sheet
+  (`Merges`, the facts beside it).
 - **Not served yet by `merge-queue`** (asked of it, not computed here): a workflow's whole stage
   list (only the jobs GitHub has listed show, so a run waiting for a slot has no squares yet), a
   run's workflow (`main`'s smoke run reads `testing`, not `smoke-testing`), and an entry's history

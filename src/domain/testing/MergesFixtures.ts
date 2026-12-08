@@ -43,6 +43,7 @@ const deployed = (pr: number, title: string, ago: number, at = mergesNow) =>
 export const busyMerges: MergesStatus = {
   at: mergesNow,
   polledAt: mergesNow - 4 * second,
+  minter: 'polling',
   slots: { used: 8, cap: 16 },
   full: { used: 2, cap: 2 },
   light: { used: 1, cap: 1 },

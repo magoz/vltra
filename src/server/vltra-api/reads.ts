@@ -167,10 +167,8 @@ export const mergesResponse = loadMerges.pipe(
   Effect.map(body => json(body, 200)),
   Effect.withSpan('api.vltra.merges'),
   Effect.catchTags({
-    MergeQueueUnavailableError: error =>
-      Effect.logWarning('api.vltra.merges unavailable', error.message).pipe(
-        Effect.as(json({ error: error.message }, 503))
-      ),
+    // `MergeQueue` logs it going down and up, not every read here.
+    MergeQueueUnavailableError: error => Effect.succeed(json({ error: error.message }, 503)),
     SchemaError: internalError('api.vltra.merges')
   })
 )

@@ -1,5 +1,4 @@
-import type { MergesStatus } from '#domain/Merges'
-import { mergesReading, readingLabel } from '#domain/MergesView'
+import { mergesReading } from '#domain/MergesView'
 import { cpuOverloaded, cpuPercent, memoryHeadline } from '#domain/HostView'
 import {
   accountCount,
@@ -13,11 +12,13 @@ import {
 import { HostRange, HostSummary } from '#domain/Vltra'
 import type { UsagePool, UsageWindow } from '#domain/Vltra'
 import { relativeTime } from '#domain/VltraFormat'
-import { Schema } from 'effect'
+import { Predicate, Schema } from 'effect'
 import { UiSchema } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { cn } from '../kit/ClassNames.ts'
 import { Sheet } from '../kit/Sheet.ts'
+import { readLabel } from './MergesIndicator.ts'
+import type { MergesRead } from './MergesIndicator.ts'
 import { MergesFigure } from './MergesReading.ts'
 import { HostFacts, HostPanel, HostUsageRead } from './HostPanel.ts'
 import type { HostPanelMessages } from './HostPanel.ts'
@@ -114,11 +115,16 @@ const HostMeter = <M>(h: Html.H<M>, host: HostSummary, narrow: boolean) => {
 /**
  * The box's merges and test runs as a column, between the quotas and the CPU as in the desktop
  * header: `MERGES`, `3·2` running · waiting (red while a merge or `main` failed; `idle`, muted,
- * when none; muted after a minute without a fresh read), and ten cells of the slots running a job.
+ * when none; muted after a minute without a fresh read), and ten cells of the slots running a job;
+ * `—`, muted, while `merge-queue` does not answer.
  */
-const MergesMeter = <M>(h: Html.H<M>, merges: MergesStatus, now: number, narrow: boolean) => {
-  const reading = mergesReading(merges, now)
-  const slots = merges.slots ?? { used: 0, cap: 0 }
+const MergesMeter = <M>(h: Html.H<M>, read: MergesRead, now: number, narrow: boolean) => {
+  const reading = Predicate.isTagged(read, 'Shown') ? mergesReading(read.merges, now) : undefined
+
+  const slots = (Predicate.isTagged(read, 'Shown') ? read.merges.slots : undefined) ?? {
+    used: 0,
+    cap: 0
+  }
 
   return h.span.class(columnClass(narrow)).children(
     h.span.class(cn(labelClass, 'truncate')).children('Merges'),
@@ -129,12 +135,13 @@ const MergesMeter = <M>(h: Html.H<M>, merges: MergesStatus, now: number, narrow:
           .class(
             cn(
               figureClass(narrow),
-              reading.failed > 0
+              reading !== undefined && reading.failed > 0
                 ? 'text-destructive'
-                : (reading.idle || reading.stale) && 'text-muted-foreground'
+                : (reading === undefined || reading.idle || reading.stale) &&
+                    'text-muted-foreground'
             )
           )
-          .children(MergesFigure(h, reading))
+          .children(reading === undefined ? '—' : MergesFigure(h, reading))
       ),
     Cells(h, {
       filled: filledCells(slots.used, Math.max(slots.cap, 1), 10),
@@ -161,7 +168,7 @@ export const UsageMeters = <M>(
   options: {
     readonly pools: ReadonlyArray<UsagePool>
     readonly host: HostSummary | undefined
-    readonly merges: MergesStatus | undefined
+    readonly merges: MergesRead | undefined
     readonly now: number
     readonly openedUsage: M
     readonly openedHost: M
@@ -191,7 +198,7 @@ export const UsageMeters = <M>(
         h.button
           .attrs({
             type: 'button',
-            'aria-label': readingLabel(mergesReading(merges, now)),
+            'aria-label': readLabel(merges, now),
             'aria-haspopup': 'dialog'
           })
           .class(meterButton)

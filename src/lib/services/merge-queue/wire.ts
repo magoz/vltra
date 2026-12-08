@@ -1,9 +1,11 @@
-import { Schema } from 'effect'
+import { Array as Arr, Schema } from 'effect'
 
 // The part of `merge-queue`'s `GET /api/status` Vltra reads (magoz/merge-queue `src/api/status.ts`,
-// `src/api/box.ts` and `src/api/queue.ts` at a69cc03), copied: a field Vltra does not read is left out (a decode keeps
-// what it knows); `merge-queue`'s status test decodes its answer with Vltra's schemas, so a change
-// that would break this reading fails there first.
+// `src/api/box.ts` and `src/api/queue.ts` at a69cc03), copied: a field Vltra does not read is left
+// out (a decode keeps what it knows). Tolerant: a field Vltra only puts into words, or only compares
+// with a value it knows, is any string (a new one gets a fallback word); each queue entry, queue item
+// and the latest failure is read on its own, and one Vltra cannot read is left out and counted
+// (`unreadable`), so one odd item never blanks the list.
 
 /** The view's stages: waiting for the gate, gating, merged, the deploy run watched, its smoke. */
 export const ViewStage = Schema.Literals(['waiting', 'gate', 'merged', 'deploy', 'smoke'])
@@ -15,39 +17,20 @@ export const ViewOutcome = Schema.Literals(['active', 'passed', 'failed', 'stopp
 
 export type ViewOutcome = typeof ViewOutcome.Type
 
-/** Where an entry is in its queue. */
-export const EntryStateName = Schema.Literals(['waiting', 'running', 'ended', 'cancelled'])
+/**
+ * Where an entry is in its queue: `waiting`, `running`, `ended`, `cancelled`, or one Vltra does not
+ * know (read from its gate's stage and outcome).
+ */
+export const EntryStateName = Schema.String
 
-export type EntryStateName = typeof EntryStateName.Type
+/**
+ * The gate's own stage: `queued`, `preparing`, `gate`, `checks`, `landing`, `merged`, `deploy`,
+ * `done`, or one Vltra does not know (read from the view's stage and outcome).
+ */
+export const GateStage = Schema.String
 
-/** The gate's own stage. */
-export const GateStage = Schema.Literals([
-  'queued',
-  'preparing',
-  'gate',
-  'checks',
-  'landing',
-  'merged',
-  'deploy',
-  'done'
-])
-
-export type GateStage = typeof GateStage.Type
-
-/** Why a request was not gated. */
-export const RefusalReason = Schema.Literals([
-  'BAD_REQUEST',
-  'NOT_OPEN',
-  'WRONG_BASE',
-  'HEAD_MOVED',
-  'TIP_MOVED',
-  'MERGE_CONFLICT',
-  'CI_DEFINITION_CHANGED',
-  'NOT_GATE_ONLY',
-  'CONFIG_INVALID'
-])
-
-export type RefusalReason = typeof RefusalReason.Type
+/** Why a request was not gated (`MERGE_CONFLICT`…; one Vltra does not know in its own words). */
+export const RefusalReason = Schema.String
 
 /** How a gate ended (a merge's verification and a dry run's facts left out). */
 export const GateOutcome = Schema.TaggedUnion({
@@ -129,18 +112,16 @@ export const StatusQueue = Schema.Struct({
 
 export type StatusQueue = typeof StatusQueue.Type
 
-/** A job of a run on the box. */
-export const BoxJob = Schema.Struct({
-  name: Schema.String,
-  state: Schema.Literals(['queued', 'running', 'success', 'failure', 'cancelled', 'skipped'])
-})
+/**
+ * A job of a run on the box: `queued`, `running`, `success`, `failure`, `cancelled`, `skipped`, or a
+ * state Vltra does not know (shown as finished).
+ */
+export const BoxJob = Schema.Struct({ name: Schema.String, state: Schema.String })
 
 export type BoxJob = typeof BoxJob.Type
 
-/** What started a run. */
-export const BoxEvent = Schema.Literals(['pull_request', 'push', 'gate', 'dispatch', 'other'])
-
-export type BoxEvent = typeof BoxEvent.Type
+/** What started a run: `pull_request`, `push`, `gate`, `dispatch`, `other`, or another. */
+export const BoxEvent = Schema.String
 
 /** The latest box run that failed. */
 export const BoxFailure = Schema.Struct({
@@ -164,19 +145,13 @@ export type BoxFailure = typeof BoxFailure.Type
 /** Used out of a cap. */
 export const BoxCount = Schema.Struct({ used: Schema.Number, cap: Schema.Number })
 
-/**
- * The box now (`box`): its slots and runners in use of their caps, the latest box run that failed.
- * Its `running` and `waiting` runs are `queue`'s now, not read here.
- */
-export const BoxSummary = Schema.Struct({
-  latestFailure: Schema.optionalKey(BoxFailure),
-  box: Schema.Struct({ slots: BoxCount, full: BoxCount, light: BoxCount })
-})
+/** The box's slots running a job, and its full and light runs admitted, each of its cap. */
+export const BoxCounts = Schema.Struct({ slots: BoxCount, full: BoxCount, light: BoxCount })
 
-export type BoxSummary = typeof BoxSummary.Type
+export type BoxCounts = typeof BoxCounts.Type
 
-/** The minter's lane: full runs and light ones, each admitted up to its own cap. */
-export const Lane = Schema.Literals(['full', 'light'])
+/** The minter's lane: `full` or `light` runs, each admitted up to its own cap (or another). */
+export const Lane = Schema.String
 
 /**
  * A run in the box's queue: holding the box (`admitted`), waiting in the minter's order
@@ -187,7 +162,8 @@ export const QueueRun = Schema.Struct({
   kind: Schema.Literal('run'),
   /** Its place in the queue, from 1, across both lanes. */
   position: Schema.Int,
-  state: Schema.Literals(['admitted', 'waiting', 'skipped', 'unseen']),
+  /** `admitted`, `skipped`, else waiting (`waiting`, `unseen`, or one Vltra does not know). */
+  state: Schema.String,
   repo: Schema.String,
   id: Schema.Number,
   url: Schema.String,
@@ -218,7 +194,8 @@ export type QueueRun = typeof QueueRun.Type
 export const QueueMerge = Schema.Struct({
   kind: Schema.Literal('merge'),
   position: Schema.Int,
-  state: Schema.Literals(['waiting', 'preparing']),
+  /** `preparing`, else waiting (`waiting`, or one Vltra does not know). */
+  state: Schema.String,
   repo: Schema.String,
   pr: Schema.Number,
   title: Schema.optionalKey(Schema.String),
@@ -236,29 +213,104 @@ export const QueueItem = Schema.Union([QueueRun, QueueMerge])
 export type QueueItem = typeof QueueItem.Type
 
 /**
- * The one box queue (`queue`; magoz/merge-queue `src/api/queue.ts` at a69cc03): the minter's order
- * as of its last poll, `merge-queue`'s merges with no run yet placed in it. Its priority classes
- * (`order`, an item's `class`) are not read: the list keeps the queue's order.
+ * `GET /api/status` as it arrives: the shape around the items, each item still unread. Its priority
+ * classes (`order`, an item's `class`) are not read: the list keeps the queue's order.
  */
-export const BoxQueue = Schema.Struct({
-  /** The minter's last poll, epoch ms: the queue as of then. */
-  asOf: Schema.optionalKey(Schema.Number),
-  /** Admitted, then waiting (unseen runs and merges among them), then skipped. */
-  items: Schema.Array(QueueItem)
-})
-
-export type BoxQueue = typeof BoxQueue.Type
-
-export const Status = Schema.Struct({
+export const StatusWire = Schema.Struct({
   version: Schema.String,
   /** When it was read, epoch ms. */
   updatedAt: Schema.Number,
   /** Each repository's merges: the one gating, those waiting, those that ended in the last hour. */
-  queues: Schema.Array(StatusQueue),
-  /** Absent where no minter runs. */
-  box: Schema.optionalKey(BoxSummary),
-  /** Absent where no minter runs. */
-  queue: Schema.optionalKey(BoxQueue)
+  queues: Schema.Array(
+    Schema.Struct({ repo: Schema.String, entries: Schema.Array(Schema.Unknown) })
+  ),
+  /** The box now; absent where no minter runs. Its `running` and `waiting` are `queue`'s now. */
+  box: Schema.optionalKey(
+    Schema.Struct({
+      latestFailure: Schema.optionalKey(Schema.Unknown),
+      box: BoxCounts
+    })
+  ),
+  /**
+   * The one box queue (magoz/merge-queue `src/api/queue.ts` at a69cc03): the minter's order as of
+   * its last poll (`asOf`), `merge-queue`'s merges with no run yet placed in it; absent where no
+   * minter runs.
+   */
+  queue: Schema.optionalKey(
+    Schema.Struct({
+      asOf: Schema.optionalKey(Schema.Number),
+      /** The minter: `polling`, `busy` (every slot busy, no poll runs), `stopped`, or another. */
+      minter: Schema.optionalKey(Schema.String),
+      /** Admitted, then waiting (unseen runs and merges among them), then skipped. */
+      items: Schema.Array(Schema.Unknown)
+    })
+  )
 })
 
-export type Status = typeof Status.Type
+export type StatusWire = typeof StatusWire.Type
+
+/** `GET /api/status` read: every item Vltra could read, and how many it left out. */
+export type Status = {
+  readonly version: string
+  readonly updatedAt: number
+  readonly queues: ReadonlyArray<{
+    readonly repo: string
+    readonly entries: ReadonlyArray<StatusEntry>
+  }>
+  /** Absent where no minter runs. */
+  readonly box?:
+    | { readonly box: BoxCounts; readonly latestFailure?: BoxFailure | undefined }
+    | undefined
+  /** Absent where no minter runs. */
+  readonly queue?:
+    | {
+        readonly asOf?: number | undefined
+        readonly minter?: string | undefined
+        readonly items: ReadonlyArray<QueueItem>
+      }
+    | undefined
+  /** Entries, queue items and the latest failure left out: Vltra could not read them. */
+  readonly unreadable: number
+}
+
+/** Each value read on its own by `schema`: those read, and how many could not be. */
+const readEach = <A>(
+  values: StatusWire['queues'][number]['entries'],
+  schema: Schema.Decoder<A>
+) => {
+  const decode = Schema.decodeUnknownOption(schema)
+  const results = values.map(value => decode(value))
+  const ok = Arr.getSomes(results)
+
+  return { ok, failed: results.length - ok.length }
+}
+
+const AnyEntry = Schema.Union([QueueEntry, TmEntry])
+
+/** Each entry, queue item and the latest failure read on its own; those that fail left out. */
+export const readStatus = (wire: StatusWire): Status => {
+  const queues = wire.queues.map(queue => ({
+    repo: queue.repo,
+    ...readEach(queue.entries, AnyEntry)
+  }))
+
+  const failure = readEach(
+    wire.box?.latestFailure === undefined ? [] : [wire.box.latestFailure],
+    BoxFailure
+  )
+
+  const items = readEach(wire.queue?.items ?? [], QueueItem)
+
+  return {
+    version: wire.version,
+    updatedAt: wire.updatedAt,
+    queues: queues.map(queue => ({ repo: queue.repo, entries: queue.ok })),
+    box: wire.box === undefined ? undefined : { box: wire.box.box, latestFailure: failure.ok[0] },
+    queue:
+      wire.queue === undefined
+        ? undefined
+        : { asOf: wire.queue.asOf, minter: wire.queue.minter, items: items.ok },
+    unreadable:
+      queues.reduce((total, queue) => total + queue.failed, 0) + failure.failed + items.failed
+  }
+}

@@ -1,9 +1,10 @@
 import { MergesStatus } from '#domain/Merges'
-import { readingLabel, mergesFacts, mergesReading } from '#domain/MergesView'
-import { Schema } from 'effect'
+import { mergesFacts, mergesReading, readingLabel, unreachableLabel } from '#domain/MergesView'
+import { Option, Predicate, Schema } from 'effect'
+import { AsyncResult } from 'effect/reactivity'
 import { UiSchema } from 'effect/ui'
 import { Html } from 'effect/ui/html'
-import { Popover } from 'effect/ui/kit'
+import { Popover, PopoverDismissReason } from 'effect/ui/kit'
 import { cn } from '../kit/ClassNames.ts'
 import { Sheet } from '../kit/Sheet.ts'
 import { MergesPanel } from './MergesPanel.ts'
@@ -14,52 +15,103 @@ import { tooltipPopupClass, tooltipPositionerClass, tooltipTriggerClass } from '
 // load's look, and the phone's sheet (its reading is a column of the phone's meters,
 // `UsageMeters`).
 
-const MergesIndicatorMessage = UiSchema.TaggedEnum({
+/** What the reading shows: `merge-queue`'s list, or that it does not answer. */
+export const MergesRead = UiSchema.TaggedEnum({
+  Unreachable: {},
+  Shown: { merges: MergesStatus }
+})
+
+export type MergesRead = typeof MergesRead.Type
+
+/**
+ * The shell's read of the merges: the answer (a failed refresh keeps the last, which the reading
+ * dims after a minute), `Unreachable` when no read has answered, nothing while the first one runs.
+ */
+export const mergesRead = (
+  result: AsyncResult.AsyncResult<MergesStatus, unknown>
+): MergesRead | undefined =>
+  Option.match(AsyncResult.value(result), {
+    onSome: merges => MergesRead.Shown({ merges }),
+    onNone: () => (AsyncResult.isFailure(result) ? MergesRead.Unreachable() : undefined)
+  })
+
+/** The reading's name: `Merges: 3 running, 2 waiting`, or `Merges: merge-queue unreachable`. */
+export const readLabel = (read: MergesRead, now: number) =>
+  Predicate.isTagged(read, 'Shown')
+    ? readingLabel(mergesReading(read.merges, now))
+    : unreachableLabel
+
+/** Beside `Merges` in the popover's and the sheet's header. */
+const readFacts = (read: MergesRead, now: number) =>
+  Predicate.isTagged(read, 'Shown') ? mergesFacts(read.merges, now) : 'merge-queue unreachable'
+
+/** Closes after which the focus comes back to the reading (the popover's final focus). */
+const refocusing: ReadonlySet<PopoverDismissReason> = new Set([
+  'escape-key',
+  'close-press',
+  'close-watcher'
+])
+
+export const MergesIndicatorMessage = UiSchema.TaggedEnum({
   RequestedOpenPanel: {},
-  RequestedClosePanel: {}
+  RequestedClosePanel: { reason: PopoverDismissReason },
+  FocusedReading: { focusVisible: Schema.Boolean }
 })
 
 /**
  * The box's merges in the header, as the host's load is drawn: a press (a click, Enter, Space, a
- * tap) opens the popover (`MergesPanel`, a non-modal dialog named `Merges`) with the focus inside, so
- * its links are reachable and a screen reader reads it; the mouse resting on the reading opens it
- * too and may move into it. Escape, a press outside or the focus leaving closes it. At most 70% of
- * the window tall, scrolling. Whether it shows is its own.
+ * tap) opens the popover (`MergesPanel`, a non-modal dialog named `Merges`) with the focus inside,
+ * so its links are reachable and a screen reader reads it; the mouse resting on the reading opens
+ * it too and may move into it, and so does the keyboard's focus arriving on it (not the focus
+ * coming back to it as the popover closes). Escape, a press outside or the focus leaving closes it.
+ * At most 70% of the window tall, scrolling. While `merge-queue` does not answer, the letter alone,
+ * muted, named so. Whether it shows is its own.
  */
 export const MergesIndicator = Html.component({
   name: 'MergesIndicator',
-  props: Schema.Struct({ merges: MergesStatus, now: Schema.Number }),
-  model: Schema.Struct({ open: Schema.Boolean }),
+  props: Schema.Struct({ read: MergesRead, now: Schema.Number }),
+  model: Schema.Struct({ open: Schema.Boolean, returning: Schema.Boolean }),
   message: MergesIndicatorMessage,
   restore: false
 }).make({
-  init: () => ({ open: false }),
+  init: () => ({ open: false, returning: false }),
   update: {
     RequestedOpenPanel: $ => $.evolve({ open: true }),
-    RequestedClosePanel: $ => $.evolve({ open: false })
+    RequestedClosePanel: ($, { reason }) =>
+      $.evolve({ open: false, returning: refocusing.has(reason) }),
+    FocusedReading: ($, { focusVisible }) =>
+      $.model.returning
+        ? $.evolve({ returning: false })
+        : focusVisible && !$.model.open
+          ? $.evolve({ open: true })
+          : $
   },
   view: (h, model) => {
-    const { merges, now } = h.props
-    const reading = mergesReading(merges, now)
+    const { read, now } = h.props
 
     return Popover(h, {
       props: { open: model.open, side: 'bottom', align: 'end', sideOffset: 6 },
       onEmit: {
         RequestedOpen: () => MergesIndicatorMessage.RequestedOpenPanel(),
-        RequestedClose: () => MergesIndicatorMessage.RequestedClosePanel(),
+        RequestedClose: ({ reason }) => MergesIndicatorMessage.RequestedClosePanel({ reason }),
         Settled: () => undefined
       },
       view: popover =>
         h.span.class('contents').children(
-          h.p
-            .class('text-muted-foreground shrink-0 text-xs')
-            .children(
-              popover
-                .trigger({ element: h.button, openOnHover: true, delay: 100, closeDelay: 150 })
-                .attr('aria-label', readingLabel(reading))
-                .class(tooltipTriggerClass)
-                .children(MergesReading(h, reading))
-            ),
+          h.p.class('text-muted-foreground shrink-0 text-xs').children(
+            popover
+              .trigger({ element: h.button, openOnHover: true, delay: 100, closeDelay: 150 })
+              .attr('aria-label', readLabel(read, now))
+              .on('focus', ({ focusVisible }) =>
+                MergesIndicatorMessage.FocusedReading({ focusVisible })
+              )
+              .class(tooltipTriggerClass)
+              .children(
+                Predicate.isTagged(read, 'Shown')
+                  ? MergesReading(h, mergesReading(read.merges, now))
+                  : 'M'
+              )
+          ),
           popover.portal(h.div)?.children(
             popover
               .positioner(h.div)
@@ -79,15 +131,20 @@ export const MergesIndicator = Html.component({
                     model.open &&
                       h.div
                         .class(
-                          'border-hairline flex shrink-0 items-baseline justify-between gap-4 border-b pb-2 leading-none'
+                          cn(
+                            'flex shrink-0 items-baseline justify-between gap-4 leading-none',
+                            Predicate.isTagged(read, 'Shown') && 'border-hairline border-b pb-2'
+                          )
                         )
                         .children(
                           popover.title(h.h2).class('text-[13px] font-semibold').children('Merges'),
                           h.span
                             .class('text-muted-foreground truncate text-[11px]')
-                            .children(mergesFacts(merges, now))
+                            .children(readFacts(read, now))
                         ),
-                    model.open && MergesPanel(h, merges, { now, className: 'pt-2' })
+                    model.open && Predicate.isTagged(read, 'Shown')
+                      ? MergesPanel(h, read.merges, { now, className: 'pt-2' })
+                      : null
                   )
               )
           )
@@ -101,24 +158,28 @@ export const MergesSheet = <M>(
   h: Html.H<M>,
   options: {
     readonly open: boolean
-    readonly merges: MergesStatus
+    readonly read: MergesRead
     readonly now: number
     readonly closed: M
   }
-) =>
-  Sheet(h, {
+) => {
+  const { read } = options
+
+  return Sheet(h, {
     key: 'merges-sheet',
     open: options.open,
     title: 'Merges',
     label: 'Merges',
-    description: mergesFacts(options.merges, options.now),
+    description: readFacts(read, options.now),
     headerClassName: 'justify-start gap-2',
     onRequestedClose: options.closed,
     children: [
-      options.open &&
-        MergesPanel(h, options.merges, {
-          now: options.now,
-          className: 'px-4 pt-0 pb-3 text-xs leading-[1.4]'
-        })
+      options.open && Predicate.isTagged(read, 'Shown')
+        ? MergesPanel(h, read.merges, {
+            now: options.now,
+            className: 'px-4 pt-0 pb-3 text-xs leading-[1.4]'
+          })
+        : null
     ]
   })
+}

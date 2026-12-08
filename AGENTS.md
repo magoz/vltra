@@ -223,7 +223,8 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   list in its popover. On the desktop header's right between the usage line and the host's load, a
   hairline on each side (beside it the usage line leaves under 90rem, not 84rem), `M 3·2`
   (`MergesReading.ts`, the one place its form lives) in `MergesIndicator`: a kit `Popover`,
-  non-modal, opened by a press with the focus inside or by the mouse resting (`openOnHover`); its
+  non-modal, opened by a press with the focus inside, by the mouse resting (`openOnHover`) or by the
+  keyboard's focus arriving (the focus given back on close does not reopen it); its
   popup and header `HostLoad`'s classes; its body `MergesPanel`, a sibling of `HostPanel` built
   from its exported pieces (`TitleRow`, `StackBar`, `Legend`, `ColumnHeads`, `columns`,
   `figureCell`, `sectionLabel`, `sectionRule`, `panelLinkClass`); open state its own. On the phone
@@ -232,9 +233,12 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
   underlined (the host panel's session titles, the Merges popover's items, `PrBadge`'s PR and issue
   links): a hover inks muted text. The words are `MergesView.ts`'s, pure. The shell's query
   `GetMerges` reads `GET /api/vltra/merges` every 15 s while the page shows; nothing while
-  `merge-queue` is down (`503`), a failed read keeps the last (the reading dims after a minute).
+  `merge-queue` is down (`503`) the letter alone, `Merges: merge-queue unreachable` (`MergesRead`);
+  a failed read keeps the last (the reading dims after a minute).
   Server: `loadMerges` (`src/lib/data/vltra/merges.ts`) over `MergeQueue`
-  (`src/lib/services/merge-queue/`: `GET /api/status`, the part Vltra reads copied in `wire.ts`;
+  (`src/lib/services/merge-queue/`: `GET /api/status`, the part Vltra reads copied in `wire.ts`,
+  tolerant: word fields any string, each entry and item read on its own (`readStatus`, the
+  unreadable left out and counted); it logs going down and coming back, not every read;
   fake `makeFakeMergeQueue`, `liveStatus` a capture from the box, `contractQueue` merge-queue's own
   `queue.contract.json`); Vltra reads no minter file and asks GitHub nothing for it. `fromQueue`
   lists `queue` in its order, then the merges of `queues` it does not hold; `mergesOf` picks it.

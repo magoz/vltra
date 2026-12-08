@@ -164,6 +164,8 @@ const stageStatus = (job: MergesJob): StageStatus | undefined => {
       return 'running'
     case 'success':
     case 'cancelled':
+    // A state Vltra does not know: finished, as far as it can tell.
+    case 'other':
       return 'done'
     case 'failure':
       return 'failed'
@@ -367,3 +369,39 @@ export const readingLabel = (reading: MergesReading) =>
           ...(reading.failed === 0 ? [] : [`${reading.failed} failed`])
         ].join(', ')
   }${reading.stale ? ', no fresh read for over a minute' : ''}`
+
+/** The reading's name while `merge-queue` does not answer (the letter alone, muted). */
+export const unreachableLabel = 'Merges: merge-queue unreachable'
+
+/**
+ * A quiet line when the box's queue is old: `box last polled 3m ago` (or `box not polling`, never
+ * polled) once the minter stopped, or while it should poll (not `busy`, when every slot is busy and
+ * no poll runs) and its last poll is over a minute old; nothing where no minter runs.
+ */
+export const minterNote = (status: MergesStatus) => {
+  if (status.minter === undefined) return undefined
+
+  const polled = status.polledAt
+  const old = polled === undefined || status.at - polled > staleAfter
+
+  if (status.minter !== 'stopped' && (status.minter === 'busy' || !old)) return undefined
+
+  return polled === undefined
+    ? 'box not polling'
+    : `box last polled ${sinceText(polled, status.at)} ago`
+}
+
+/** A quiet line when `merge-queue` sent items Vltra could not read: `1 item unreadable, left out`. */
+export const unreadableNote = (status: MergesStatus) => {
+  const count = status.unreadable ?? 0
+
+  return count === 0 ? undefined : `${count} ${count === 1 ? 'item' : 'items'} unreadable, left out`
+}
+
+/** A stage square's status in words, for a screen reader: `running`, `done`… */
+export const stageWords: Readonly<Record<StageStatus, string>> = {
+  running: 'running',
+  done: 'done',
+  waiting: 'not started',
+  failed: 'failed'
+}

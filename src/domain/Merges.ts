@@ -4,14 +4,18 @@ import { Schema } from 'effect'
 // header's reading and its popover draw. Vltra's server builds it from `merge-queue`'s
 // `GET /api/status` (`src/lib/data/vltra/merges.ts`): every pull request or run once, one state.
 
-/** A job of a run on the box, as GitHub reports it. */
+/**
+ * A job of a run on the box, as GitHub reports it; `other`: a state `merge-queue` sent that Vltra
+ * does not know (shown as finished).
+ */
 export const MergesJobState = Schema.Literals([
   'queued',
   'running',
   'success',
   'failure',
   'cancelled',
-  'skipped'
+  'skipped',
+  'other'
 ])
 
 export type MergesJobState = typeof MergesJobState.Type
@@ -50,15 +54,11 @@ export const MergesState = Schema.Literals([
 
 export type MergesState = typeof MergesState.Type
 
-/** The minter's two queues of runs: full and light. */
-export const MergesClass = Schema.Literals(['full', 'light'])
-
-export type MergesClass = typeof MergesClass.Type
-
 /** The run on the box behind an item: its queue and its jobs. */
 export const MergesRun = Schema.Struct({
   id: Schema.Number,
-  class: MergesClass,
+  /** The minter's lane: `full` or `light` (or another, as it names it). */
+  class: Schema.String,
   /** Admitted: its jobs may take slots. */
   admitted: Schema.Boolean,
   jobs: Schema.Array(MergesJob)
@@ -107,6 +107,10 @@ export const MergesStatus = Schema.Struct({
   at: Schema.Number,
   /** When the minter last looked at GitHub (what the runs say), epoch ms. */
   polledAt: Schema.optional(Schema.Number),
+  /** The minter: `polling`, `busy` (every slot busy, no poll runs), `stopped`, or another. */
+  minter: Schema.optional(Schema.String),
+  /** Items `merge-queue` sent that Vltra could not read, left out of the list. */
+  unreadable: Schema.optional(Schema.Number),
   /** Absent where no minter runs (no slots or runners to show). */
   slots: Schema.optional(MergesCount),
   full: Schema.optional(MergesCount),

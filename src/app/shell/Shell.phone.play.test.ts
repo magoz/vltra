@@ -417,6 +417,18 @@ layer(platform, { buildPerTest: true })('Shell on a phone', it => {
     })
   )
 
+  it.effect('while merge-queue does not answer the merges column says so', () =>
+    Effect.gen(function* () {
+      const { play } = yield* mountPhone(rows, withReads)
+
+      const merges = button('Merges: merge-queue unreachable')
+
+      yield* play.expect(merges).toHaveText('Merges—')
+      yield* play.click(merges)
+      yield* play.expect(sheet('Merges')).toHaveText(/merge-queue unreachable/)
+    })
+  )
+
   it.effect('the box’s merges are a column of the meters; a tap opens their sheet', () =>
     Effect.gen(function* () {
       const { play } = yield* mountPhone(rows, vltra =>

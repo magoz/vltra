@@ -351,11 +351,12 @@ layer(shellPlatform(), { buildPerTest: true })('Shell keys and page', it => {
     'the header shows the box’s merges between the usage line and the host, read every 15 s',
     () =>
       Effect.gen(function* () {
-        // While merge-queue is down its read answers 503: no reading.
+        // While merge-queue is down its read answers 503: the letter alone, named so.
         const { play, vltra } = yield* mounted
         const merges = HtmlLocator.role('button', { name: /^Merges:/ })
 
-        yield* play.expect(merges).toBeAbsent()
+        yield* play.expect(merges).toHaveAttribute('aria-label', 'Merges: merge-queue unreachable')
+        yield* play.expect(merges).toHaveText('M')
 
         yield* Ref.set(vltra.merges, busyMerges)
         yield* Ref.set(vltra.usage, { pools: [claudePool] })

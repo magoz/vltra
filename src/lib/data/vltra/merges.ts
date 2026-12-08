@@ -1,4 +1,5 @@
-import { Clock, Effect } from 'effect'
+import { Clock, Effect, Schema } from 'effect'
+import { MergesJobState } from '@/domain/Merges'
 import type { MergesItem, MergesRun, MergesStatus } from '@/domain/Merges'
 import { MergeQueue } from '@/lib/services/merge-queue/service'
 import { DeployWatch, GateOutcome } from '@/lib/services/merge-queue/wire'
@@ -32,37 +33,42 @@ const pullUrl = (repo: string, pr: number) => `https://github.com/${repo}/pull/$
 /** Whether a run holds the box or needs none of it: not waiting for a slot. */
 const isAdmitted = (run: QueueRun) => run.state === 'admitted' || run.state === 'skipped'
 
+const isJobState = Schema.is(MergesJobState)
+
+/** A job's state; one Vltra does not know is `other` (shown as finished). */
+const jobState = (state: string): MergesJobState => (isJobState(state) ? state : 'other')
+
 const toRun = (run: QueueRun): MergesRun => ({
   id: run.id,
   class: run.lane,
   admitted: isAdmitted(run),
-  jobs: run.jobs
+  jobs: run.jobs.map(job => ({ name: job.name, state: jobState(job.state) }))
 })
 
 /** A refusal in a few words: `merge conflict`, `head moved`. */
-const refusalWords: Readonly<Record<RefusalReason, string>> = {
-  BAD_REQUEST: 'bad request',
-  NOT_OPEN: 'not open',
-  WRONG_BASE: 'wrong base',
-  HEAD_MOVED: 'head moved',
-  TIP_MOVED: 'base moved',
-  MERGE_CONFLICT: 'merge conflict',
-  CI_DEFINITION_CHANGED: 'workflows changed',
-  NOT_GATE_ONLY: 'not gate-only',
-  CONFIG_INVALID: 'config invalid'
-}
+const refusalWords = new Map([
+  ['BAD_REQUEST', 'bad request'],
+  ['NOT_OPEN', 'not open'],
+  ['WRONG_BASE', 'wrong base'],
+  ['HEAD_MOVED', 'head moved'],
+  ['TIP_MOVED', 'base moved'],
+  ['MERGE_CONFLICT', 'merge conflict'],
+  ['CI_DEFINITION_CHANGED', 'workflows changed'],
+  ['NOT_GATE_ONLY', 'not gate-only'],
+  ['CONFIG_INVALID', 'config invalid']
+])
 
 /** Where a gate failed, as its meta line says it: `failed at prepare`, `failed at land`. */
-const gateStageWords: Readonly<Record<GateStage, string>> = {
-  queued: 'prepare',
-  preparing: 'prepare',
-  gate: 'gate',
-  checks: 'checks',
-  landing: 'land',
-  merged: 'land',
-  deploy: 'deploy',
-  done: 'deploy'
-}
+const gateStageWords = new Map([
+  ['queued', 'prepare'],
+  ['preparing', 'prepare'],
+  ['gate', 'gate'],
+  ['checks', 'checks'],
+  ['landing', 'land'],
+  ['merged', 'land'],
+  ['deploy', 'deploy'],
+  ['done', 'deploy']
+])
 
 const viewStageWords: Readonly<Record<ViewStage, string>> = {
   waiting: 'prepare',
@@ -134,13 +140,15 @@ const queueStanding = (entry: QueueEntry, run: QueueRun | undefined): Standing |
         state: 'failed',
         since: entry.updatedAt,
         failedAt: 'prepare',
-        failure: refusalWords[refusal.reason],
+        // One Vltra does not know, in its own words: `SOME_REASON` → `some reason`.
+        failure:
+          refusalWords.get(refusal.reason) ?? refusal.reason.toLowerCase().replaceAll('_', ' '),
         cause: refusalCause(refusal.detail)
       }),
       Failed: (failure): Standing => ({
         state: 'failed',
         since: entry.updatedAt,
-        failedAt: gateStageWords[failure.stage],
+        failedAt: gateStageWords.get(failure.stage) ?? failure.stage,
         ...failureOf(failure.detail)
       }),
       Merged: () => mergedStanding(entry)
@@ -161,11 +169,14 @@ const queueStanding = (entry: QueueEntry, run: QueueRun | undefined): Standing |
     case 'deploy':
     case 'done':
       return mergedStanding(entry)
+    default:
+      // A stage Vltra does not know: the view's stage and outcome say it.
+      return viewStanding(entry, run)
   }
 }
 
-/** A tm.sh entry's one state, from the view's stage and outcome only. */
-const tmStanding = (entry: TmEntry, run: QueueRun | undefined): Standing | undefined => {
+/** A tm.sh entry's one state (or a `merge-queue` one's past what Vltra knows), from its view's stage and outcome. */
+const viewStanding = (entry: StatusEntry, run: QueueRun | undefined): Standing | undefined => {
   if (entry.outcome === 'stopped') return undefined
 
   if (entry.stage === 'waiting') return { state: 'next-to-merge', since: entry.startedAt }
@@ -376,7 +387,8 @@ export const fromQueue = (status: Status, now: number): MergesStatus => {
           url: pullUrl(item.repo, item.pr),
           ...(item.state === 'preparing'
             ? { state: 'starting', since: entry?.stageAt ?? item.queuedAt }
-            : { state: 'next-to-merge', since: item.queuedAt, after: waitsFor(item.detail) })
+            : // Waiting, or a state Vltra does not know: not running yet.
+              { state: 'next-to-merge', since: item.queuedAt, after: waitsFor(item.detail) })
         }
       ]
     }
@@ -394,7 +406,7 @@ export const fromQueue = (status: Status, now: number): MergesStatus => {
     const standing =
       entry.source === 'merge-queue'
         ? queueStanding(entry, undefined)
-        : tmStanding(entry, undefined)
+        : viewStanding(entry, undefined)
 
     return standing === undefined ? [] : [entryItem(entry, standing, undefined)]
   })
@@ -404,6 +416,8 @@ export const fromQueue = (status: Status, now: number): MergesStatus => {
   return {
     at: status.updatedAt,
     polledAt: status.queue?.asOf,
+    minter: status.queue?.minter,
+    unreadable: status.unreadable === 0 ? undefined : status.unreadable,
     slots: box?.box.slots,
     full: box?.box.full,
     light: box?.box.light,

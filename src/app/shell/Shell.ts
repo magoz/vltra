@@ -32,7 +32,7 @@ import { LauncherDialogLazy, SettingsPageLazy, ShortcutsDialogLazy } from '../Pa
 import { followLaunch } from '../launches/AwaitLaunch.ts'
 import { LaunchWorktree, LauncherRequest, StartSession } from '../launches/Launcher.ts'
 import { BrowserPush } from '../push/services/BrowserPush.ts'
-import { MergesIndicator, MergesSheet } from '../components/MergesIndicator.ts'
+import { MergesIndicator, MergesSheet, mergesRead } from '../components/MergesIndicator.ts'
 import { HostLoad, hostUsageRead } from '../components/HostLoad.ts'
 import { UsageLine } from '../components/UsageLine.ts'
 import { HeaderConnection } from '../components/HeaderConnection.ts'
@@ -718,7 +718,7 @@ const ShellView = ShellDef.view((h, model) => {
   // Hidden until loaded; a failed read keeps the last (`AsyncResult.value`).
   const usage = Option.getOrUndefined(AsyncResult.value(h.queries.usage))
   const host = Option.getOrUndefined(AsyncResult.value(h.queries.host))
-  const merges = Option.getOrUndefined(AsyncResult.value(h.queries.merges))
+  const merges = mergesRead(h.queries.merges)
   const now = state.now
 
   const link = AsyncResult.isSuccess(live)
@@ -764,7 +764,7 @@ const ShellView = ShellDef.view((h, model) => {
               merges:
                 merges === undefined || now === undefined
                   ? undefined
-                  : MergesIndicator(h, { key: 'merges', props: { merges, now } }),
+                  : MergesIndicator(h, { key: 'merges', props: { read: merges, now } }),
               usage:
                 usage === undefined || now === undefined || usage.pools.length === 0
                   ? undefined
@@ -817,7 +817,7 @@ const ShellView = ShellDef.view((h, model) => {
           now !== undefined &&
           MergesSheet(h, {
             open: model.meterSheet === 'merges',
-            merges,
+            read: merges,
             now,
             closed: ShellMessage.RequestedCloseMeterSheet()
           }),

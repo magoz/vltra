@@ -1,6 +1,7 @@
 import { Effect, Layer, Ref, Schema } from 'effect'
 import { MergeQueue, MergeQueueUnavailableError } from '@/lib/services/merge-queue/service'
-import { BoxQueue, Status } from '@/lib/services/merge-queue/wire'
+import { readStatus, StatusWire } from '@/lib/services/merge-queue/wire'
+import type { Status } from '@/lib/services/merge-queue/wire'
 import contract from '@/lib/services/merge-queue/testing/queue.contract.json'
 import live from '@/lib/services/merge-queue/testing/status-live.json'
 
@@ -9,13 +10,20 @@ import live from '@/lib/services/merge-queue/testing/status-live.json'
  * box (an empty `queue`), o-o's #813 failed at its gate, four merged and deployed in the hour, and
  * `main`'s latest run failed seven minutes before.
  */
-export const liveStatus = Schema.decodeUnknownEffect(Status)(live).pipe(Effect.orDie)
+export const liveStatus = Schema.decodeUnknownEffect(StatusWire)(live).pipe(
+  Effect.map(readStatus),
+  Effect.orDie
+)
 
 /**
- * `merge-queue`'s contract for `queue` (magoz/merge-queue `src/api/testing/queue.contract.json`,
- * a69cc03): three runs admitted, two waiting, a gate run not listed yet, a merge waiting for #813.
+ * The live capture with `merge-queue`'s contract for `queue` (magoz/merge-queue
+ * `src/api/testing/queue.contract.json`, a69cc03): three runs admitted, two waiting, a gate run not
+ * listed yet, a merge waiting for #813.
  */
-export const contractQueue = Schema.decodeUnknownEffect(BoxQueue)(contract).pipe(Effect.orDie)
+export const contractStatus = Schema.decodeUnknownEffect(StatusWire)({
+  ...live,
+  queue: contract
+}).pipe(Effect.map(readStatus), Effect.orDie)
 
 export type FakeMergeQueue = {
   readonly layer: Layer.Layer<MergeQueue>

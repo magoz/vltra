@@ -13,6 +13,8 @@ import {
   mergesFacts,
   mergesReading,
   mergesSections,
+  minterNote,
+  unreadableNote,
   waitingForSlot
 } from './MergesView.ts'
 import {
@@ -238,5 +240,33 @@ describe('the header', () => {
       running: 0,
       failed: 0
     })
+  })
+})
+
+describe('quiet lines', () => {
+  it('says when the box stopped polling or its last poll is old, unless every slot is busy', () => {
+    const at = mergesNow
+
+    const polled = (minter: string, ago: number | undefined) =>
+      minterNote({
+        ...busyMerges,
+        at,
+        minter,
+        polledAt: ago === undefined ? undefined : at - ago
+      })
+
+    expect(polled('polling', 10_000)).toBeUndefined()
+    expect(polled('polling', 3 * minute)).toBe('box last polled 3m ago')
+    expect(polled('busy', 3 * minute)).toBeUndefined()
+    expect(polled('stopped', 10_000)).toBe('box last polled 10s ago')
+    expect(polled('stopped', undefined)).toBe('box not polling')
+    // No minter: no queue, nothing to say.
+    expect(minterNote({ ...busyMerges, minter: undefined })).toBeUndefined()
+  })
+
+  it('counts what merge-queue sent that could not be read', () => {
+    expect(unreadableNote(busyMerges)).toBeUndefined()
+    expect(unreadableNote({ ...busyMerges, unreadable: 1 })).toBe('1 item unreadable, left out')
+    expect(unreadableNote({ ...busyMerges, unreadable: 3 })).toBe('3 items unreadable, left out')
   })
 })

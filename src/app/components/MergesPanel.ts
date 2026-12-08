@@ -10,6 +10,9 @@ import {
   stageLegend,
   stateText,
   mergesSections,
+  minterNote,
+  stageWords,
+  unreadableNote,
   waitingForSlot
 } from '#domain/MergesView'
 import type { StageStatus } from '#domain/MergesView'
@@ -98,7 +101,8 @@ const Stages = <M>(h: Html.H<M>, item: MergesItem, className: string) => {
               .class(
                 cn('mr-1 box-border inline-block size-2 align-[-0.05em]', squareClass[stage.status])
               ),
-            stage.name
+            stage.name,
+            h.span.class('sr-only').children(`: ${stageWords[stage.status]}`)
           )
       ),
       skipped > 0 &&
@@ -116,7 +120,6 @@ const GroupBlock = <M>(h: Html.H<M>, item: MergesItem, now: number) => {
 
   return h.li
     .key(item.key)
-    .attr('aria-label', itemTitle(item))
     .children(
       h.p
         .class(cn(columns, 'text-[12.5px] font-semibold'))
@@ -233,7 +236,13 @@ export const MergesPanel = <M>(
   const empty =
     sections.groups.length === 0 && sections.waiting.length === 0 && sections.mergedCount === 0
 
+  const notes = [minterNote(status), unreadableNote(status)].filter(note => note !== undefined)
+
   return h.div.class(cn('flex flex-col whitespace-normal', options.className)).children(
+    // The box's queue gone old, items left out: a quiet line each, above the bars.
+    notes.map(note =>
+      h.p.key(note).class('text-muted-foreground pb-2 text-[11px] leading-none').children(note)
+    ),
     Bars(h, status),
     h.div.class(cn(status.slots !== undefined && 'border-hairline mt-2 border-t')).children(
       empty

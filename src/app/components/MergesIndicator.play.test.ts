@@ -11,7 +11,7 @@ import { TestClock } from 'effect/testing'
 import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing'
 import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing'
 import { Locator, TestHost } from 'effect/ui/testing'
-import { MergesIndicator } from './MergesIndicator.ts'
+import { MergesIndicator, MergesRead } from './MergesIndicator.ts'
 
 // The box's merges and test runs in the desktop header: the reading (`M 3·2`), and the popover a
 // press or the mouse opens, a sibling of the host panel's.
@@ -51,7 +51,10 @@ const platform = Layer.mergeAll(TestGlobalEvents.layer, TestHtmlHost.layer()).pi
 layer(platform, { buildPerTest: true })('MergesIndicator', it => {
   it.effect('reads M 3·2: the letter muted, running in ink, waiting muted', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(MergesIndicator, { merges: busyMerges, now: mergesNow })
+      const play = yield* HtmlPlay.make(MergesIndicator, {
+        read: MergesRead.Shown({ merges: busyMerges }),
+        now: mergesNow
+      })
 
       yield* play.expect(reading).toHaveAttribute('aria-label', 'Merges: 3 running, 2 waiting')
       yield* play.expect(reading).toHaveText('M 3·2')
@@ -71,7 +74,7 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
   it.effect('a failure turns the figures red; idle is the letter alone; stale dims them', () =>
     Effect.gen(function* () {
       const failing = yield* HtmlPlay.make(MergesIndicator, {
-        merges: failingMerges,
+        read: MergesRead.Shown({ merges: failingMerges }),
         now: failingNow
       })
 
@@ -84,13 +87,16 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
         .toHaveText('2·0')
       yield* failing.expect(within(reading, Locator.className('text-foreground'))).toBeAbsent()
 
-      const idle = yield* HtmlPlay.make(MergesIndicator, { merges: idleMerges, now: mergesNow })
+      const idle = yield* HtmlPlay.make(MergesIndicator, {
+        read: MergesRead.Shown({ merges: idleMerges }),
+        now: mergesNow
+      })
 
       yield* idle.expect(reading).toHaveAttribute('aria-label', 'Merges: idle')
       yield* idle.expect(reading).toHaveText('M')
 
       const stale = yield* HtmlPlay.make(MergesIndicator, {
-        merges: busyMerges,
+        read: MergesRead.Shown({ merges: busyMerges }),
         now: mergesNow + 2 * 60_000
       })
 
@@ -106,7 +112,10 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
 
   it.effect('a press opens it as a dialog, a second closes it; the mouse resting opens it', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(MergesIndicator, { merges: busyMerges, now: mergesNow })
+      const play = yield* HtmlPlay.make(MergesIndicator, {
+        read: MergesRead.Shown({ merges: busyMerges }),
+        now: mergesNow
+      })
 
       yield* play.expect(reading).toHaveAttribute('aria-haspopup', 'dialog')
       yield* play.click(reading)
@@ -126,7 +135,10 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
 
   it.effect('busy: the bar blocks, the groups, WAITING and MERGED · LAST HOUR', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(MergesIndicator, { merges: busyMerges, now: mergesNow })
+      const play = yield* HtmlPlay.make(MergesIndicator, {
+        read: MergesRead.Shown({ merges: busyMerges }),
+        now: mergesNow
+      })
 
       yield* play.click(reading)
 
@@ -145,7 +157,7 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
       yield* play
         .expect(HtmlLocator.role('list', { name: 'Running' }))
         .toHaveText(
-          "#850 kit lows from #808: digest over the imported kit module51/64mo-o · merge · testing · then checks › land › deploy › smokequarantine-planstaticunitdbe2e ×2+3 skipped#50 Reminders PR 1: Web Push core and keys24/73mprata · pr · testingstaticrpcdbunitextension-e2eplaywrighttestmain · no zone's wall date goes back across an offset change10/13mo-o · main · testing · after #848 mergede2e-dev-smoke"
+          "#850 kit lows from #808: digest over the imported kit module51/64mo-o · merge · testing · then checks › land › deploy › smokequarantine-plan: donestatic: runningunit: runningdb: runninge2e ×2: running+3 skipped#50 Reminders PR 1: Web Push core and keys24/73mprata · pr · testingstatic: donerpc: donedb: doneunit: doneextension-e2e: runningplaywright: runningtest: not startedmain · no zone's wall date goes back across an offset change10/13mo-o · main · testing · after #848 mergede2e-dev-smoke: running"
         )
       yield* play
         .expect(within(HtmlLocator.role('list', { name: 'Running' }), Locator.text('e2e ×2')))
@@ -171,7 +183,7 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
   it.effect('failing: failed merges first, their state red and one line of cause', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(MergesIndicator, {
-        merges: failingMerges,
+        read: MergesRead.Shown({ merges: failingMerges }),
         now: failingNow
       })
 
@@ -196,9 +208,61 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
     })
   )
 
+  it.effect('opens on the keyboard focus, as on a press or the mouse resting', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(MergesIndicator, {
+        read: MergesRead.Shown({ merges: busyMerges }),
+        now: mergesNow
+      })
+
+      // The focus moving in and coming back on Escape: `MergesIndicator.dom.test.ts`.
+      yield* play.focus(reading)
+      yield* play.expect(popup).toExist()
+    })
+  )
+
+  it.effect('says when the box stopped polling', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(MergesIndicator, {
+        read: MergesRead.Shown({
+          merges: {
+            ...busyMerges,
+            minter: 'stopped',
+            polledAt: mergesNow - 3 * 60_000,
+            unreadable: 1
+          }
+        }),
+        now: mergesNow
+      })
+
+      yield* play.click(reading)
+      yield* play.expect(Locator.text('box last polled 3m ago')).toExist()
+      yield* play.expect(Locator.text('1 item unreadable, left out')).toExist()
+    })
+  )
+
+  it.effect('while merge-queue does not answer: the letter alone, muted, named so', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(MergesIndicator, {
+        read: MergesRead.Unreachable(),
+        now: mergesNow
+      })
+
+      yield* play.expect(reading).toHaveAttribute('aria-label', 'Merges: merge-queue unreachable')
+      yield* play.expect(reading).toHaveText('M')
+      yield* play.expect(within(reading, Locator.className('text-foreground'))).toBeAbsent()
+
+      yield* play.click(reading)
+      yield* play.expect(popup).toHaveText('Mergesmerge-queue unreachable')
+    })
+  )
+
   it.effect('says when nothing runs, waits or merged', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(MergesIndicator, { merges: idleMerges, now: mergesNow })
+      const play = yield* HtmlPlay.make(MergesIndicator, {
+        read: MergesRead.Shown({ merges: idleMerges }),
+        now: mergesNow
+      })
 
       yield* play.click(reading)
 

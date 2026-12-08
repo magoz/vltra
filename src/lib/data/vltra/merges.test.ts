@@ -2,15 +2,15 @@ import { describe, expect, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { fromQueue, loadMerges } from '@/lib/data/vltra/merges'
 import {
-  contractQueue,
+  contractStatus,
   liveStatus,
   makeFakeMergeQueue
 } from '@/lib/services/merge-queue/testing/fake-merge-queue'
 import { DeployWatch, GateOutcome } from '@/lib/services/merge-queue/wire'
 import type {
+  BoxCounts,
   BoxFailure,
-  BoxQueue,
-  BoxSummary,
+  QueueItem,
   QueueEntry,
   QueueMerge,
   QueueRun,
@@ -90,20 +90,23 @@ const queued = (pr: number, fields: Partial<QueueMerge> = {}): QueueMerge => ({
   ...fields
 })
 
-const box: BoxSummary = {
-  box: { slots: { used: 2, cap: 16 }, full: { used: 1, cap: 2 }, light: { used: 0, cap: 1 } }
+const counts: BoxCounts = {
+  slots: { used: 2, cap: 16 },
+  full: { used: 1, cap: 2 },
+  light: { used: 0, cap: 1 }
 }
 
 const status = (
   entries: ReadonlyArray<QueueEntry | TmEntry>,
-  items: BoxQueue['items'] = [],
+  items: ReadonlyArray<QueueItem> = [],
   latestFailure?: BoxFailure
 ): Status => ({
   version: '0.0.0',
   updatedAt: now,
   queues: [{ repo: 'magoz/o-o', entries }],
-  box: latestFailure === undefined ? box : { ...box, latestFailure },
-  queue: { asOf: now - 13_000, items }
+  box: { box: counts, latestFailure },
+  queue: { asOf: now - 13_000, minter: 'polling', items },
+  unreadable: 0
 })
 
 const states = (input: Status) => fromQueue(input, now).items.map(item => [item.key, item.state])
@@ -143,7 +146,7 @@ describe('fromQueue', () => {
 
   it.effect("reads merge-queue's contract: the queue's order, a gate run as its merge", () =>
     Effect.gen(function* () {
-      const queue = yield* contractQueue
+      const { queue } = yield* contractStatus
 
       const merges = fromQueue(
         {
@@ -162,8 +165,9 @@ describe('fromQueue', () => {
               entries: [gating(854, { id: 'prata-854-mxf6abcd', repo: 'magoz/prata' })]
             }
           ],
-          box,
-          queue
+          box: { box: counts },
+          queue,
+          unreadable: 0
         },
         now
       )
@@ -470,6 +474,49 @@ describe('fromQueue', () => {
         )
       )
     ).toEqual([['magoz/o-o@10', 'waiting-slot']])
+  })
+
+  it('puts values it does not know into words, and passes on what it left out', () => {
+    const merges = fromQueue(
+      {
+        ...status(
+          [
+            gating(1, { gateStage: 'verifying', stage: 'gate' }),
+            entry(2, {
+              state: 'ended',
+              outcome: 'failed',
+              gateStage: 'done',
+              result: GateOutcome.cases.Refused.make({ reason: 'BASE_LOCKED', detail: 'locked' })
+            }),
+            entry(3, {
+              state: 'ended',
+              outcome: 'failed',
+              gateStage: 'done',
+              result: failed({ stage: 'verifying', detail: 'no' })
+            })
+          ],
+          [
+            run(11, { state: 'parked', jobs: [{ name: 'unit', state: 'timed_out' }] }),
+            queued(4, { state: 'held' })
+          ]
+        ),
+        unreadable: 2
+      },
+      now
+    )
+
+    expect(merges.items.map(item => [item.key, item.state, item.failedAt, item.failure])).toEqual([
+      // Not admitted: waiting for a slot.
+      ['magoz/o-o@11', 'waiting-slot', undefined, undefined],
+      ['magoz/o-o#4', 'next-to-merge', undefined, undefined],
+      // A gate stage it does not know: the view's stage says it.
+      ['magoz/o-o#1', 'starting', undefined, undefined],
+      ['magoz/o-o#2', 'failed', 'prepare', 'base locked'],
+      ['magoz/o-o#3', 'failed', 'verifying', undefined]
+    ])
+    expect(merges.items[0]?.run?.jobs).toEqual([{ name: 'unit', state: 'other' }])
+    expect(merges).toMatchObject({ minter: 'polling', unreadable: 2 })
+    expect(fromQueue(status([]), now).unreadable).toBeUndefined()
   })
 
   it('lists the merges alone where no minter runs: no slots, runners or runs', () => {
