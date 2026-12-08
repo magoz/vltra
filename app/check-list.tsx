@@ -3,13 +3,11 @@
 import { CheckIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { checkFold } from '@/domain/ProjectActions'
 import { cn } from '@/lib/utils'
 
 // The ticked lists of a project page's confirmations (Clean up, the only-local branches): rows of
 // native checkboxes drawn as 14px boxes, every one ticked at first, five shown then `N more`.
-
-/** Rows a list shows before `N more`. */
-export const checkFold = 5
 
 /** The confirmations' main button: green for what loses nothing. */
 export const filledButton =

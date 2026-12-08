@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { settled, useVltraActions } from '@/app/vltra-actions'
 import { useVltra } from '@/app/vltra-context'
 import { plural } from '@/domain/VltraFormat'
+import { busyReason, retiredText } from '@/domain/ProjectActions'
 import { useLauncher } from '@/app/launcher-context'
 import {
   AlertDialog,
@@ -21,49 +22,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { busySessions, isWithin } from '@/domain/Checkouts'
 import { worktreeName } from '@/domain/Palette'
-import type { LauncherWorktree, RetiredWorktree, TestDatabases } from '@/domain/Vltra'
-
-/** Why Retire is disabled: sessions there still work or wait on me. */
-export const busyReason = (count: number) =>
-  `${count} ${count === 1 ? 'session there is' : 'sessions there are'} working or blocked`
-
-/**
- * `test database removed`, `2 test databases and volume kept: Docker could not remove it`, ...
- */
-export const testDatabasesText = (testDatabases: TestDatabases): string => {
-  switch (testDatabases.outcome) {
-    case 'removed':
-      return `${testDatabasesCount(testDatabases.count, testDatabases.volumes)} removed`
-    case 'kept':
-      return `${testDatabasesCount(testDatabases.count, testDatabases.volumes)} kept: ${testDatabases.reason}`
-    case 'unchecked':
-      return `test databases not checked: ${testDatabases.reason}`
-  }
-}
-
-const testDatabasesCount = (count: number, volumes = 0) =>
-  [
-    ...(count === 0 ? [] : [count === 1 ? 'test database' : `${count} test databases`]),
-    ...(volumes === 0 ? [] : [volumes === 1 ? 'volume' : `${volumes} volumes`])
-  ].join(' and ')
-
-/**
- * The toast after a retirement: `Retired feat/x`, then what became of its branch (deleted, or kept
- * and why: `branch kept: 3 commits only on this machine`) and its test databases (`test database
- * removed`, `test databases not checked: Docker unreachable`).
- */
-export const retiredText = (name: string, retired: RetiredWorktree): string => {
-  const { branch, testDatabases } = retired
-
-  const head =
-    branch === undefined
-      ? `Retired ${name}`
-      : branch.outcome === 'deleted'
-        ? `Retired ${name} and deleted its branch`
-        : `Retired ${name}; branch kept: ${branch.reason}`
-
-  return testDatabases === undefined ? head : `${head}; ${testDatabasesText(testDatabases)}`
-}
+import type { LauncherWorktree } from '@/domain/Vltra'
 
 /**
  * Retire for a worktree on a branch, Vltra/OpenCode (dotfiles-owned) or Pi-made: disabled with the

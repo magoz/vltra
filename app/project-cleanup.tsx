@@ -9,7 +9,16 @@ import type { CheckItem } from '@/app/check-list'
 import { useLauncher } from '@/app/launcher-context'
 import { settled, useVltraActions } from '@/app/vltra-actions'
 import { useVltra } from '@/app/vltra-context'
-import { plural, relativeTime } from '@/domain/VltraFormat'
+import { relativeTime } from '@/domain/VltraFormat'
+import {
+  cleanupDescription,
+  cleanupNote,
+  cleanupReport,
+  cleanupTitle,
+  retireAllDescription,
+  retireAllTitle
+} from '@/domain/ProjectActions'
+import type { RetireOutcome } from '@/domain/ProjectActions'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -34,7 +43,7 @@ import {
   stageLines
 } from '@/domain/ProjectsView'
 import type { ProjectSummary, WorktreeLine, WorktreeStage } from '@/domain/ProjectsView'
-import type { BranchOutcome, LeftoverBranch, TestDatabases } from '@/domain/Vltra'
+import type { BranchOutcome, LeftoverBranch } from '@/domain/Vltra'
 import { cn } from '@/lib/utils'
 
 // Clean up (DESIGN.md "Launcher and worktrees" → Retire): one place to retire a project's merged
@@ -63,119 +72,11 @@ function MergedLine({ line }: { readonly line: WorktreeLine }) {
   )
 }
 
-/** One retirement's outcome (what became of its test databases, when it went and had any). */
-type Retired = {
-  readonly line: WorktreeLine
-  readonly error: string | undefined
-  readonly testDatabases: TestDatabases | undefined
-}
+/** Shows a run's report: a success toast when everything went, else an error one. */
+const report = (...args: Parameters<typeof cleanupReport>) => {
+  const { text, ok } = cleanupReport(...args)
 
-/** Containers and named volumes, added up. */
-type DockerCounts = { readonly count: number; readonly volumes: number }
-
-const addCounts = (
-  a: DockerCounts,
-  b: { readonly count: number; readonly volumes?: number | undefined }
-): DockerCounts => ({ count: a.count + b.count, volumes: a.volumes + (b.volumes ?? 0) })
-
-/** `4 test databases`, `2 test databases and 1 volume`, `1 volume`. */
-const countsText = ({ count, volumes }: DockerCounts) =>
-  [
-    ...(count === 0 ? [] : [plural(count, 'test database', 'test databases')]),
-    ...(volumes === 0 ? [] : [plural(volumes, 'volume', 'volumes')])
-  ].join(' and ')
-
-/**
- * The test databases (and volumes) the run removed, and what it left with why (`kept 2 test
- * databases (Docker could not remove it)`, `test databases not checked (Docker unreachable)`),
- * each reason once.
- */
-const testDatabaseParts = (retired: ReadonlyArray<Retired>) => {
-  const outcomes = retired.flatMap(outcome =>
-    outcome.testDatabases === undefined ? [] : [outcome.testDatabases]
-  )
-
-  const none: DockerCounts = { count: 0, volumes: 0 }
-
-  const removed = outcomes.reduce<DockerCounts>(
-    (total, outcome) => (outcome.outcome === 'removed' ? addCounts(total, outcome) : total),
-    none
-  )
-
-  const kept = new Map<string, DockerCounts>()
-  const unchecked = new Set<string>()
-
-  for (const outcome of outcomes) {
-    if (outcome.outcome === 'kept') {
-      kept.set(outcome.reason, addCounts(kept.get(outcome.reason) ?? none, outcome))
-    }
-
-    if (outcome.outcome === 'unchecked') unchecked.add(outcome.reason)
-  }
-
-  return {
-    done: removed.count + removed.volumes === 0 ? [] : [`removed ${countsText(removed)}`],
-    problems: [
-      ...[...kept].map(([reason, counts]) => `kept ${countsText(counts)} (${reason})`),
-      ...[...unchecked].map(reason => `test databases not checked (${reason})`)
-    ]
-  }
-}
-
-const keptParts = (outcomes: ReadonlyArray<BranchOutcome>) =>
-  outcomes.flatMap(outcome =>
-    outcome.outcome === 'kept' ? [`${outcome.name} (${outcome.reason})`] : []
-  )
-
-/**
- * One toast for the whole run: `Retired 3 worktrees, deleted 25 branches, removed 2 test
- * databases`, or how many of each went, then what could not be retired and which branches and
- * test databases stayed, with why.
- */
-const report = (
-  retired: ReadonlyArray<Retired>,
-  branches: ReadonlyArray<BranchOutcome>,
-  branchFailure: string | undefined
-) => {
-  const failed = retired.filter(outcome => outcome.error !== undefined)
-  const deleted = branches.filter(outcome => outcome.outcome === 'deleted').length
-  const kept = keptParts(branches)
-  const databases = testDatabaseParts(retired)
-
-  const done = [
-    ...(retired.length === 0
-      ? []
-      : [
-          failed.length === 0
-            ? `Retired ${plural(retired.length, 'worktree', 'worktrees')}`
-            : `Retired ${retired.length - failed.length} of ${retired.length}`
-        ]),
-    ...(branches.length === 0
-      ? []
-      : [
-          deleted === branches.length
-            ? `deleted ${plural(deleted, 'branch', 'branches')}`
-            : `deleted ${deleted} of ${plural(branches.length, 'branch', 'branches')}`
-        ]),
-    ...databases.done
-  ].join(', ')
-
-  const problems = [
-    ...(failed.length === 0
-      ? []
-      : [
-          `could not retire ${failed.map(outcome => `${outcome.line.name} (${outcome.error})`).join(', ')}`
-        ]),
-    ...(kept.length === 0 ? [] : [`kept ${kept.join(', ')}`]),
-    ...databases.problems,
-    ...(branchFailure === undefined ? [] : [`could not delete branches: ${branchFailure}`])
-  ]
-
-  const text = [done.charAt(0).toUpperCase() + done.slice(1), ...problems]
-    .filter(part => part !== '')
-    .join('; ')
-
-  if (failed.length === 0 && branchFailure === undefined) toast.success(text)
+  if (ok) toast.success(text)
   else toast.error(text)
 }
 
@@ -229,7 +130,7 @@ function CleanupBody({
 
   const run = () =>
     startTransition(async () => {
-      const retired: Array<Retired> = []
+      const retired: Array<RetireOutcome> = []
       const freed: Array<string> = []
 
       // Retire names the OpenCode project (candidates are retirable only with one).
@@ -246,7 +147,7 @@ function CleanupBody({
         const error = failed ? result.message : undefined
 
         retired.push({
-          line,
+          name: line.name,
           error,
           testDatabases: failed ? undefined : result.value.testDatabases
         })
@@ -312,10 +213,7 @@ function CleanupBody({
           phone ? 'mx-4 my-3' : 'mt-1'
         )}
       >
-        Branches go only if GitHub has their commits, checked again now
-        {worktrees.length === 0
-          ? '.'
-          : '; a checkout with uncommitted changes is kept; sessions there become “folder deleted”.'}
+        {cleanupNote(worktrees.length)}
         <div className={cn('mt-2.5 grid gap-2', phone ? 'grid-cols-1' : 'grid-cols-2')}>
           {phone ? null : cancel}
           <button
@@ -335,22 +233,6 @@ function CleanupBody({
   )
 }
 
-/** The confirmation's title: `Retire 3 worktrees`, `Delete 23 old branches`, or both counts. */
-const titleOf = (worktrees: number, branches: number) =>
-  branches === 0
-    ? `Retire ${plural(worktrees, 'worktree', 'worktrees')}`
-    : worktrees === 0
-      ? `Delete ${plural(branches, 'old branch', 'old branches')}`
-      : `Clean up ${plural(worktrees, 'worktree', 'worktrees')}, ${plural(branches, 'branch', 'branches')}`
-
-/** The desktop dialog's line under the title. */
-const descriptionOf = (worktrees: number, branches: number) =>
-  [
-    ...(worktrees === 0 ? [] : ['Merged or closed, nothing running there.']),
-    ...(branches === 0 ? [] : ['Old branches: no worktree, commits on GitHub.']),
-    'Untick any to keep.'
-  ].join(' ')
-
 /**
  * The Clean up box, only while the project has merged or closed worktrees or old branches: how
  * many (`cleanupHeadline`), and how many worktrees stay and why (`keptText`), when any; then
@@ -366,7 +248,7 @@ export function CleanupBox({
 }) {
   const [open, setOpen] = useState(false)
   const { stages, toRetire, oldBranches: branches } = project.counts
-  const title = titleOf(toRetire, branches)
+  const title = cleanupTitle(toRetire, branches)
   const total = toRetire + branches
 
   if (stages.merged === 0 && branches === 0) return null
@@ -442,7 +324,7 @@ export function CleanupBox({
         <AlertDialogContent className="font-mono sm:max-w-md">
           <AlertDialogTitle className="text-base font-semibold">{title}</AlertDialogTitle>
           <AlertDialogDescription className="text-xs">
-            {descriptionOf(toRetire, branches)}
+            {cleanupDescription(toRetire, branches)}
           </AlertDialogDescription>
           {open ? (
             <div className="flex min-h-0 flex-col">
@@ -466,11 +348,6 @@ export function CleanupBox({
   )
 }
 
-const retireAllNote: Readonly<Record<'idle' | 'review', string>> = {
-  idle: 'No PR, nothing running there.',
-  review: 'An open PR; the PR stays open on GitHub.'
-}
-
 /**
  * `Retire all N…` under a stage's rows (idle, in review: what Clean up leaves alone) when it holds
  * two or more worktrees Vltra can retire: the same confirmation as Clean up, those worktrees ticked,
@@ -492,8 +369,7 @@ export function RetireAll({
   // Merged ones are Clean up's; in progress ones are busy.
   if ((stage !== 'idle' && stage !== 'review') || worktrees.length < 2) return null
 
-  const kind = stage === 'idle' ? 'idle' : 'in-review'
-  const title = `Retire ${plural(worktrees.length, `${kind} worktree`, `${kind} worktrees`)}`
+  const title = retireAllTitle(stage, worktrees.length)
 
   const body = (cancel: ReactNode) => (
     <CleanupBody
@@ -551,7 +427,7 @@ export function RetireAll({
         <AlertDialogContent className="font-mono sm:max-w-md">
           <AlertDialogTitle className="text-base font-semibold">{title}</AlertDialogTitle>
           <AlertDialogDescription className="text-xs">
-            {`${retireAllNote[stage]} Untick any to keep.`}
+            {retireAllDescription(stage)}
           </AlertDialogDescription>
           {open ? (
             <div className="flex min-h-0 flex-col">
