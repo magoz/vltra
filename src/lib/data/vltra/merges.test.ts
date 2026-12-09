@@ -317,6 +317,26 @@ describe('fromQueue', () => {
     ).toEqual([['magoz/o-o@31', 'testing']])
   })
 
+  it('reads a gate run the box never picked up (merge-queue#25 `stalled`) as stuck', () => {
+    const merges = fromQueue(
+      status(
+        [gating(7, { stageAt: now - 12 * minute })],
+        [
+          run(71, { state: 'stalled', event: 'gate', pr: 7, entry: 'o-o-7', jobs: [] }),
+          run(72, { state: 'stalled', event: 'gate', branch: 'gate/pr-8', pr: 8, jobs: [] })
+        ]
+      ),
+      now
+    ).items
+
+    expect(merges.map(item => [item.key, item.state, item.since])).toEqual([
+      // Its age from its gate stage's start, the dispatch.
+      ['magoz/o-o#7', 'stuck', now - 12 * minute],
+      // One no entry holds (tm.sh's) too.
+      ['magoz/o-o@72', 'stuck', now - 2 * minute]
+    ])
+  })
+
   it("lists a skipped run only as its merge's", () => {
     expect(
       states(

@@ -59,7 +59,17 @@ const groupStates: ReadonlySet<MergesState> = new Set([
   'smoke-testing'
 ])
 
-const waitingStates: ReadonlySet<MergesState> = new Set(['waiting-slot', 'next-to-merge'])
+/** WAITING's: for a slot, stuck there (in the queue's order still), next to merge. */
+const waitingStates: ReadonlySet<MergesState> = new Set(['waiting-slot', 'stuck', 'next-to-merge'])
+
+/**
+ * A gate run the box has not picked up (merge-queue's `stalled`): red, a failure of the reading's,
+ * with what to do (`stuckHint`).
+ */
+export const isStuck = (item: Pick<MergesItem, 'state'>) => item.state === 'stuck'
+
+/** A stuck item's one line of what to do. */
+export const stuckHint = 'not picked up by box: cancel and queue again'
 
 const mergedStates: ReadonlySet<MergesState> = new Set(['deployed', 'merged'])
 
@@ -452,15 +462,16 @@ export const mergesFacts = (status: MergesStatus, now: number) => {
 export const staleAfter = minute
 
 /**
- * The header's reading: what runs (the groups but failures), what waits, the merges and `main`
- * that failed; idle with none of them; stale past a minute without a fresh read.
+ * The header's reading: what runs (the groups), what waits, the merges and `main` that failed and
+ * the gate runs stuck; idle with none of them; stale past a minute without a fresh read.
  */
 export const mergesReading = (status: MergesStatus, now: number) => {
   const sections = mergesSections(status, now)
-  const failed = sections.failed.filter(isFailure).length
+  // A stuck gate run waits in WAITING's order, but counts as a failure (it needs a hand).
+  const stuck = sections.waiting.filter(isStuck).length
+  const failed = sections.failed.filter(isFailure).length + stuck
   const running = sections.groups.length
-
-  const waiting = sections.waiting.length
+  const waiting = sections.waiting.length - stuck
 
   return {
     running,
@@ -525,13 +536,16 @@ export const stageWords: Readonly<Record<StageStatus, string>> = {
 const isRequeue = (what: string) => / again after /.test(what)
 
 /**
- * A quiet line a hover or the focus shows under a failed or requeued merge: its history's last event
- * once it failed (`failed at gate: … · 3m ago`), else how it was queued again (`queued (normal)
- * again after failed at gate: run gone (404) · 12m ago`); nothing for the others or without one.
+ * A quiet line a hover or the focus shows under a failed, stuck or requeued merge: its history's
+ * last event once it failed or got stuck (`failed at gate: … · 3m ago`, merge-queue's note on a
+ * stalled gate run), else how it was queued again (`queued (normal) again after failed at gate: run
+ * gone (404) · 12m ago`); nothing for the others or without one.
  */
 export const historyNote = (item: MergesItem, now: number) => {
   const history = item.history ?? []
-  const event = item.state === 'failed' ? history.at(-1) : history.find(e => isRequeue(e.what))
+
+  const event =
+    item.state === 'failed' || isStuck(item) ? history.at(-1) : history.find(e => isRequeue(e.what))
 
   return event === undefined ? undefined : `${event.what} · ${sinceText(event.at, now)} ago`
 }

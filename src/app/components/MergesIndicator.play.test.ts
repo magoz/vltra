@@ -80,7 +80,7 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
 
       yield* failing
         .expect(reading)
-        .toHaveAttribute('aria-label', 'Merges: 2 running, 0 waiting, 2 failed')
+        .toHaveAttribute('aria-label', 'Merges: 2 running, 0 waiting, 3 failed')
       yield* failing.expect(reading).toHaveText('Merges 2·0')
       yield* failing
         .expect(within(reading, Locator.className('text-destructive')))
@@ -180,35 +180,46 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
     })
   )
 
-  it.effect('failing: what merges on top, what failed below with its cause, then merged', () =>
-    Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(MergesIndicator, {
-        read: MergesRead.Shown({ merges: failingMerges }),
-        now: failingNow
+  it.effect(
+    'failing: what merges on top, a stuck gate run waiting, what failed with its cause',
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(MergesIndicator, {
+          read: MergesRead.Shown({ merges: failingMerges }),
+          now: failingNow
+        })
+
+        yield* play.click(reading)
+
+        yield* play
+          .expect(region('Box'))
+          .toHaveText(/Slots0 of 16.*Runners1 of 3 · none waitingfull 1\/2light 0\/1/)
+        yield* play
+          .expect(HtmlLocator.role('list', { name: 'Running' }))
+          .toHaveText(
+            /^#849 .*07\/97mo-o · merge · deploying · 2 jobs still queued.*#847 .*6so-o · merge · starting its tests/
+          )
+        // Ended: the failures, newest first, each its state in red and a line of cause.
+        yield* play
+          .expect(region('Failed'))
+          .toHaveText(
+            /^Failed2#848 no zone.* · failed at gate: GitHub 4048sa flake: queue it again#850 kit lows.* · failed at prepare: merge conflict18sthe merge conflicts in docs\/review-findings\.md › merge the base.*$/
+          )
+        yield* play
+          .expect(within(region('Failed'), Locator.text('failed at prepare: merge conflict')))
+          .toHaveAttribute('class', 'text-destructive')
+        // A gate run the box never picked up waits in WAITING, stuck in red, with what to do.
+        yield* play
+          .expect(region('Waiting'))
+          .toHaveText(
+            /^Waiting1#855 the composer keeps its draft across a reload · stuck12mnot picked up by box: cancel and queue again/
+          )
+        yield* play
+          .expect(within(region('Waiting'), Locator.text('stuck', { exact: true })))
+          .toHaveAttribute('class', 'text-destructive')
+        // The popover reads top to bottom: merging, waiting, failed, merged.
+        yield* play.expect(popup).toHaveText(/#849 .*#847 .*Waiting1.*Failed2.*Merged · last hour2/)
       })
-
-      yield* play.click(reading)
-
-      yield* play
-        .expect(region('Box'))
-        .toHaveText(/Slots0 of 16.*Runners1 of 3 · none waitingfull 1\/2light 0\/1/)
-      yield* play
-        .expect(HtmlLocator.role('list', { name: 'Running' }))
-        .toHaveText(
-          /^#849 .*07\/97mo-o · merge · deploying · 2 jobs still queued.*#847 .*6so-o · merge · starting its tests/
-        )
-      // Ended: the failures, newest first, each its state in red and a line of cause.
-      yield* play
-        .expect(region('Failed'))
-        .toHaveText(
-          /^Failed2#848 no zone.* · failed at gate: GitHub 4048sa flake: queue it again#850 kit lows.* · failed at prepare: merge conflict18sthe merge conflicts in docs\/review-findings\.md › merge the base.*$/
-        )
-      yield* play
-        .expect(within(region('Failed'), Locator.text('failed at prepare: merge conflict')))
-        .toHaveAttribute('class', 'text-destructive')
-      // The popover reads top to bottom: merging, failed, merged.
-      yield* play.expect(popup).toHaveText(/#849 .*#847 .*Failed2.*Merged · last hour2/)
-    })
   )
 
   it.effect("waiting stages show faint before any job; a requeue's history on hover", () =>

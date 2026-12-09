@@ -12,8 +12,10 @@ import {
   mergesSections,
   minterNote,
   historyNote,
+  isStuck,
   runCompleted,
   stageWords,
+  stuckHint,
   unreadableNote,
   waitingForSlot
 } from '#domain/MergesView'
@@ -168,8 +170,9 @@ const GroupBlock = <M>(h: Html.H<M>, item: MergesItem, now: number) => {
 }
 
 /**
- * A quiet row: its title and state word (`· waiting for a slot`; a failure's in red), its age; a
- * failure's cause on a line under it, its jobs' squares when it has any.
+ * A quiet row: its title and state word (`· waiting for a slot`; a failure's and a stuck gate
+ * run's in red), its age; a failure's cause or a stuck run's hint on a line under it, its jobs'
+ * squares when it has any.
  */
 const QuietRow = <M>(h: Html.H<M>, item: MergesItem, now: number) =>
   h.li
@@ -187,7 +190,11 @@ const QuietRow = <M>(h: Html.H<M>, item: MergesItem, now: number) =>
               .children(
                 ' · ',
                 h.span
-                  .class(item.state === 'failed' ? 'text-destructive' : 'text-foreground')
+                  .class(
+                    item.state === 'failed' || isStuck(item)
+                      ? 'text-destructive'
+                      : 'text-foreground'
+                  )
                   .children(stateText(item))
               )
           ),
@@ -196,8 +203,9 @@ const QuietRow = <M>(h: Html.H<M>, item: MergesItem, now: number) =>
       item.state === 'failed' && item.cause !== undefined
         ? h.p.attr('title', item.cause).class('truncate pl-6').children(item.cause)
         : null,
+      isStuck(item) ? h.p.class('truncate pl-6').children(stuckHint) : null,
       HistoryLine(h, item, now, 'pl-6'),
-      item.state === 'failed' ? null : Stages(h, item, 'pl-6 opacity-75')
+      item.state === 'failed' || isStuck(item) ? null : Stages(h, item, 'pl-6 opacity-75')
     )
 
 /** A quiet section: its label and count over its rows (`WAITING 2`, `MERGED · LAST HOUR 5`). */
