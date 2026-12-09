@@ -571,25 +571,27 @@ once it was live: `Merges 3·2`).
   unreachable and coming back, and the count of items left out changing, are logged once each, not
   every read.
 - **The states:** `testing` (its jobs run on the box), `waiting for a slot` (GitHub started it, the
-  box has not admitted it), `next to merge, after #850` (queued, after the one it waits for,
-  `merge-queue`'s `detail`), `starting its tests`, `checking`, `landing`, `deploying`,
-  `smoke-testing`, `deployed` (or `merged` when its deploy is not watched), `failed at <stage>`
-  (`prepare: merge conflict`, `gate`, `land`, `deploy`, `smoke`; `main`'s failure at its failed job,
-  for an hour unless `main` tests again). A cancelled merge and a dry run are not listed. A pull
-  request's own run is `pr`, a push to `main` is `main` (`after #848 merged`: its squash's `(#N)`,
-  else the merged entry its cut title begins), anything else a run.
+  box has not admitted it), `stuck` (a gate run the box has not picked up ten minutes after its
+  dispatch while a slot was free, `merge-queue`'s `stalled`: in red in WAITING, with `not picked up
+  by box: cancel and queue again`, a failure of the reading's), `next to merge, after #850` (queued,
+  after the one it waits for, `merge-queue`'s `detail`), `starting its tests`, `checking`,
+  `landing`, `deploying`, `smoke-testing`, `deployed` (or `merged` when its deploy is not watched),
+  `failed at <stage>` (`prepare: merge conflict`, `gate`, `land`, `deploy`, `smoke`; `main`'s
+  failure at its failed job, for an hour unless `main` tests again). A cancelled merge and a dry run
+  are not listed. A pull request's own run is `pr`, a push to `main` is `main` (`after #848 merged`:
+  its squash's `(#N)`, else the merged entry its cut title begins), anything else a run.
 - **The reading** (desktop: the header's right, between the usage line and the host's load, a
   hairline on each side; beside it the usage line leaves under 91rem instead of 84rem): `Merges
   3·2`, the word muted (as `CPU`), what runs in ink, what waits muted, at the usage line's and the
-  CPU's size; the figures red while a merge or `main` failed (a pull request's own failure is not
-  the reading's); `Merges` alone, muted, when nothing runs, waits or failed; nothing in ink after a
-  minute without a fresh read. Its name: `Merges: 3 running, 2 waiting, 1 failed` (`Merges: idle`;
-  `, no fresh read for over a minute`). While `merge-queue` does not answer (and no read has),
-  `Merges` alone, muted, named `Merges: merge-queue unreachable`; its popover says so. The form is
-  one component (`MergesReading.ts`). At 1440px (90rem, the width the header is laid out for) the
-  usage line has left, so a typical count line (`6 need you · 17 working (5 waiting, 7 subagents) ·
-  2 stuck`) sits centred, whole; beside the usage line it needs about 108rem (measured 2026-12-08:
-  usage, Merges and CPU take 579px).
+  CPU's size; the figures red while a merge or `main` failed or a gate run is stuck (counted as
+  failed, not waiting; a pull request's own failure is not the reading's); `Merges` alone, muted,
+  when nothing runs, waits or failed; nothing in ink after a minute without a fresh read. Its name:
+  `Merges: 3 running, 2 waiting, 1 failed` (`Merges: idle`; `, no fresh read for over a minute`).
+  While `merge-queue` does not answer (and no read has), `Merges` alone, muted, named `Merges:
+  merge-queue unreachable`; its popover says so. The form is one component (`MergesReading.ts`). At
+  1440px (90rem, the width the header is laid out for) the usage line has left, so a typical count
+  line (`6 need you · 17 working (5 waiting, 7 subagents) · 2 stuck`) sits centred, whole; beside
+  the usage line it needs about 108rem (measured 2026-12-08: usage, Merges and CPU take 579px).
 - **The popover** is a sibling of the host's (`HostLoad`, `HostPanel`, whose pieces it reuses): the
   same popup, a non-modal dialog named `Merges` (a press, the mouse resting or the keyboard's focus
   arriving opens it, the focus inside; the focus it gives back as it closes does not open it again;

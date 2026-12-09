@@ -34,13 +34,15 @@ export type MergesKind = typeof MergesKind.Type
 
 /**
  * Its one state: running its tests on the box, waiting for a slot (GitHub started it, the box has
- * not admitted it), next to merge (queued, not started), starting (its merge prepared, its run
+ * not admitted it), stuck (a gate run the box has not picked up ten minutes after its dispatch while
+ * a slot was free: cancel the merge, queue it again), next to merge (queued, not started), starting (its merge prepared, its run
  * dispatched), checking (the gate's checks), landing, deploying, smoke-testing, deployed (or merged,
  * when its deploy is not watched), failed. A cancelled merge or a dry run is not listed.
  */
 export const MergesState = Schema.Literals([
   'testing',
   'waiting-slot',
+  'stuck',
   'next-to-merge',
   'starting',
   'checking',

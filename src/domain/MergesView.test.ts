@@ -17,6 +17,8 @@ import {
   runCompleted,
   runEnded,
   mergesSections,
+  stateText,
+  stuckHint,
   minterNote,
   unreadableNote,
   waitingForSlot
@@ -295,6 +297,20 @@ describe('stage squares', () => {
   })
 })
 
+describe('stuck', () => {
+  it("a gate run the box never picked up: WAITING's order, red, what to do, merge-queue's note", () => {
+    const stuck = item('magoz/o-o#855', failingMerges.items)
+    const sections = mergesSections(failingMerges, failingNow)
+
+    expect(sections.waiting.map(entry => entry.pr)).toEqual([855])
+    expect(stateText(stuck)).toBe('stuck')
+    expect(stuckHint).toBe('not picked up by box: cancel and queue again')
+    expect(historyNote(stuck, failingNow)).toBe(
+      'gate run 48379123023 not picked up by box in 10 min: cancel it and queue it again · 2m ago'
+    )
+  })
+})
+
 describe('history', () => {
   it('a requeued merge says how it came back; a failed one its last event', () => {
     expect(historyNote(item('magoz/o-o#847', failingMerges.items), failingNow)).toBe(
@@ -395,14 +411,15 @@ describe('the header', () => {
     expect(mergesReading(failingMerges, failingNow)).toMatchObject({
       running: 2,
       waiting: 0,
-      failed: 2
+      // Two failed merges and one stuck gate run (it waits in WAITING, but needs a hand).
+      failed: 3
     })
     expect(mergesReading(idleMerges, mergesNow)).toMatchObject({ idle: true })
     expect(mergesReading(busyMerges, mergesNow + 61_000).stale).toBe(true)
 
     expect(readingLabel(mergesReading(busyMerges, mergesNow))).toBe('Merges: 3 running, 2 waiting')
     expect(readingLabel(mergesReading(failingMerges, failingNow))).toBe(
-      'Merges: 2 running, 0 waiting, 2 failed'
+      'Merges: 2 running, 0 waiting, 3 failed'
     )
     expect(readingLabel(mergesReading(idleMerges, mergesNow + 2 * minute))).toBe(
       'Merges: idle, no fresh read for over a minute'

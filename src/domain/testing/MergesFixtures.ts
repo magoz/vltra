@@ -146,7 +146,10 @@ export const busyMerges: MergesStatus = {
 
 export const failingNow = Date.UTC(2026, 11, 8, 20, 36)
 
-/** Failing: two merges failed (a conflict, GitHub's 404), one deploying, one starting again. */
+/**
+ * Failing: two merges failed (a conflict, GitHub's 404), one stuck (its gate run never picked up),
+ * one deploying, one starting again.
+ */
 export const failingMerges: MergesStatus = {
   at: failingNow,
   polledAt: failingNow - 3 * second,
@@ -191,6 +194,19 @@ export const failingMerges: MergesStatus = {
       failedAt: 'gate',
       failure: 'GitHub 404',
       cause: 'a flake: queue it again'
+    }),
+    // Its gate run never picked up by the box (merge-queue's `stalled`).
+    merge(855, 'fix(chat): the composer keeps its draft across a reload', {
+      state: 'stuck',
+      since: failingNow - 12 * minute,
+      run: { id: 48379123023, class: 'full', admitted: false, jobs: [], status: 'queued' },
+      history: [
+        { at: failingNow - 12 * minute, what: 'gate run 48379123023' },
+        {
+          at: failingNow - 2 * minute,
+          what: 'gate run 48379123023 not picked up by box in 10 min: cancel it and queue it again'
+        }
+      ]
     }),
     merge(847, 'test(sessions): lock tests await their holder through awaitHeld', {
       state: 'starting',

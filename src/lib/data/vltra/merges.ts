@@ -33,6 +33,12 @@ const pullUrl = (repo: string, pr: number) => `https://github.com/${repo}/pull/$
 /** Whether a run holds the box or needs none of it: not waiting for a slot. */
 const isAdmitted = (run: QueueRun) => run.state === 'admitted' || run.state === 'skipped'
 
+/**
+ * A gate run the box has not picked up ten minutes after its dispatch while the minter polled with
+ * a slot free (merge-queue#25's `stalled`): stuck.
+ */
+const isStalled = (run: QueueRun) => run.state === 'stalled'
+
 const isJobState = Schema.is(MergesJobState)
 
 /** A job's state; one Vltra does not know is `other` (shown as finished). */
@@ -126,6 +132,8 @@ const mergedStanding = (entry: QueueEntry): Standing => {
 /** Its gate run's place: testing once admitted, waiting for a slot, else still starting. */
 const gatingStanding = (entry: StatusEntry, run: QueueRun | undefined): Standing => {
   if (run === undefined) return { state: 'starting', since: entry.stageAt }
+
+  if (isStalled(run)) return { state: 'stuck', since: entry.stageAt }
 
   return isAdmitted(run)
     ? { state: 'testing', since: run.runningSince ?? run.startedAt ?? entry.stageAt }
@@ -296,7 +304,9 @@ const runItem = (run: QueueRun, merged: ReadonlyArray<StatusEntry>, now: number)
       ? main && isSmoke(run.workflow)
         ? 'smoke-testing'
         : 'testing'
-      : 'waiting-slot',
+      : isStalled(run)
+        ? 'stuck'
+        : 'waiting-slot',
     since: (admitted ? run.runningSince : undefined) ?? run.startedAt ?? now,
     run: toRun(run),
     mergeOf: main ? mergeOf(run.repo, run.title, merged) : undefined
