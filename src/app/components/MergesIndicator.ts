@@ -1,6 +1,12 @@
 import { MergesStatus } from '#domain/Merges'
 import type { MergeQueueUnreachable } from '#domain/Merges'
-import { mergesFacts, mergesReading, readingLabel, unreachableLabel } from '#domain/MergesView'
+import {
+  listenerWarning,
+  mergesFacts,
+  mergesReading,
+  readingLabel,
+  unreachableLabel
+} from '#domain/MergesView'
 import { Duration, Effect, Option, Predicate, Schema, Stream } from 'effect'
 import { AsyncResult } from 'effect/reactivity'
 import { Subscription, UiSchema } from 'effect/ui'
@@ -53,6 +59,15 @@ export const readLabel = (read: MergesRead, now: number) =>
 /** Beside `Merges` in the popover's and the sheet's header. */
 const readFacts = (read: MergesRead, now: number) =>
   Predicate.isTagged(read, 'Shown') ? mergesFacts(read.merges, now) : 'merge-queue unreachable'
+
+/** The box's listener stopped: one line in the destructive colour (`listenerWarning`). */
+const ListenerWarning = <M>(h: Html.H<M>, merges: MergesStatus, className: string) => {
+  const warning = listenerWarning(merges)
+
+  return warning === undefined
+    ? null
+    : h.p.class(cn('text-destructive text-[11px] leading-none', className)).children(warning)
+}
 
 /** Closes after which the focus comes back to the reading (the popover's final focus). */
 const refocusing: ReadonlySet<PopoverDismissReason> = new Set([
@@ -163,15 +178,25 @@ export const MergesIndicator = Html.component({
                       h.div
                         .class(
                           cn(
-                            'flex shrink-0 items-baseline justify-between gap-4 leading-none',
+                            'shrink-0',
                             Predicate.isTagged(read, 'Shown') && 'border-hairline border-b pb-2'
                           )
                         )
                         .children(
-                          popover.title(h.h2).class('text-[13px] font-semibold').children('Merges'),
-                          h.span
-                            .class('text-muted-foreground truncate text-[11px]')
-                            .children(readFacts(read, now))
+                          h.div
+                            .class('flex items-baseline justify-between gap-4 leading-none')
+                            .children(
+                              popover
+                                .title(h.h2)
+                                .class('text-[13px] font-semibold')
+                                .children('Merges'),
+                              h.span
+                                .class('text-muted-foreground truncate text-[11px]')
+                                .children(readFacts(read, now))
+                            ),
+                          Predicate.isTagged(read, 'Shown')
+                            ? ListenerWarning(h, read.merges, 'mt-1.5')
+                            : null
                         ),
                     model.open && Predicate.isTagged(read, 'Shown')
                       ? MergesPanel(h, read.merges, { now, className: 'pt-2' })
@@ -208,6 +233,8 @@ export const MergesSheet = <M>(
       options.open && Predicate.isTagged(read, 'Shown')
         ? MergesPanel(h, read.merges, {
             now: options.now,
+            // The sheet's header holds a title and a line: the warning heads its body instead.
+            before: ListenerWarning(h, read.merges, 'pb-2'),
             className: 'px-4 pt-0 pb-3 text-xs leading-[1.4]'
           })
         : null

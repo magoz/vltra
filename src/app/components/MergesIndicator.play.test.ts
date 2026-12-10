@@ -217,6 +217,13 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
         yield* play
           .expect(within(region('Waiting'), Locator.text('stuck', { exact: true })))
           .toHaveAttribute('class', 'text-destructive')
+        // Its hint titled; read once: merge-queue's note in its history line says it already.
+        const hint = Locator.text('not picked up by box: cancel and queue again', { exact: true })
+
+        yield* play
+          .expect(hint)
+          .toHaveAttribute('title', 'not picked up by box: cancel and queue again')
+        yield* play.expect(hint).toHaveAttribute('aria-hidden', 'true')
         // The popover reads top to bottom: merging, waiting, failed, merged.
         yield* play.expect(popup).toHaveText(/#849 .*#847 .*Waiting1.*Failed2.*Merged · last hour2/)
       })
@@ -255,6 +262,36 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
         .expect(note)
         .toHaveAttribute('class', 'sr-only group-focus-within:not-sr-only group-hover:not-sr-only')
     })
+  )
+
+  it.effect(
+    'a stopped box listener: a red line in the header; the figures red while merges wait',
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(MergesIndicator, {
+          read: MergesRead.Shown({
+            merges: { ...busyMerges, listener: { state: 'stopped', at: mergesNow - 3 * 60_000 } }
+          }),
+          now: mergesNow
+        })
+
+        yield* play
+          .expect(reading)
+          .toHaveAttribute('aria-label', 'Merges: 3 running, 2 waiting, box listener stopped')
+        yield* play.expect(within(reading, Locator.className('text-destructive'))).toHaveText('3·2')
+
+        yield* play.click(reading)
+
+        const warning = Locator.text('box listener stopped: merges wait')
+
+        yield* play.expect(warning).toHaveAttribute('class', /\btext-destructive\b/)
+        // In the header: the title, its facts, the warning; the bars after.
+        yield* play
+          .expect(popup)
+          .toHaveText(
+            /^Mergeso-o · prata · 5 merged this hourbox listener stopped: merges waitSlots/
+          )
+      })
   )
 
   it.effect('opens on the keyboard focus, as on a press or the mouse resting', () =>

@@ -1,3 +1,4 @@
+import { isAlarming } from '#domain/MergesView'
 import type { MergesReading as Reading } from '#domain/MergesView'
 import type { Html } from 'effect/ui/html'
 import { cn } from '../kit/ClassNames.ts'
@@ -13,7 +14,7 @@ import { cn } from '../kit/ClassNames.ts'
 export const MergesReading = <M>(h: Html.H<M>, reading: Reading) => {
   if (reading.idle) return ['Merges']
 
-  const failing = reading.failed > 0
+  const failing = isAlarming(reading)
 
   return [
     'Merges\u00a0',

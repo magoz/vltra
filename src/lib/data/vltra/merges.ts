@@ -297,8 +297,10 @@ const runItem = (run: QueueRun, merged: ReadonlyArray<StatusEntry>, now: number)
     repo: run.repo,
     kind,
     pr: kind === 'pr' || kind === 'merge' ? run.pr : undefined,
-    // Before GitHub's title is read: its branch (`main` and a PR's number say themselves).
-    title: run.title ?? (main || run.pr !== undefined ? undefined : run.branch),
+    // Before GitHub's title is read: its branch (`main` and a PR's number say themselves; a
+    // listener's run may come with neither, `run`).
+    title:
+      run.title ?? (main || run.pr !== undefined || run.branch === '' ? undefined : run.branch),
     url: run.url,
     state: admitted
       ? main && isSmoke(run.workflow)
@@ -441,6 +443,7 @@ export const fromQueue = (status: Status, now: number): MergesStatus => {
     at: status.updatedAt,
     polledAt: status.queue?.asOf,
     minter: status.queue?.minter,
+    listener: status.queue?.listener,
     unreadable: status.unreadable === 0 ? undefined : status.unreadable,
     slots: box?.box.slots,
     full: box?.box.full,

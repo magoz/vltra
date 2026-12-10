@@ -1,7 +1,7 @@
 import { Array as Arr, Option, Schema, SchemaGetter } from 'effect'
 
 // The part of `merge-queue`'s `GET /api/status` Vltra reads (magoz/merge-queue `src/api/status.ts`,
-// `src/api/box.ts` and `src/api/queue.ts` at 23abeae), copied: a field Vltra does not read is left
+// `src/api/box.ts` and `src/api/queue.ts` at e904626), copied: a field Vltra does not read is left
 // out (a decode keeps what it knows). Tolerant: a field Vltra only puts into words, or only compares
 // with a value it knows, is any string (a new one gets a fallback word); each queue entry, queue item
 // and the latest failure is read on its own, and one Vltra cannot read is left out and counted
@@ -267,6 +267,11 @@ export const QueueItem = Schema.Union([QueueRun, QueueMerge])
 
 export type QueueItem = typeof QueueItem.Type
 
+/** The box's scale-set listener: its state (`running`, `stopped`, or another) and last write. */
+export const Listener = Schema.Struct({ state: Schema.String, at: Schema.Number })
+
+export type Listener = typeof Listener.Type
+
 /**
  * `GET /api/status` as it arrives: the shape around the items, each item still unread. Its priority
  * classes (`order`, an item's `class`) are not read: the list keeps the queue's order.
@@ -296,6 +301,12 @@ export const StatusWire = Schema.Struct({
       asOf: Schema.optionalKey(Schema.Number),
       /** The minter: `polling`, `busy` (every slot busy, no poll runs), `stopped`, or another. */
       minter: Schema.optionalKey(Schema.String),
+      /**
+       * The box's scale-set listener, where one runs (merge-queue#29): `running` while its queue is
+       * under a minute old, else `stopped` (its runs no longer shown, their gates stall), or another;
+       * `at`, its queue's last write, epoch ms. Read leniently: a malformed one is absent.
+       */
+      listener: lenient(Listener),
       /** Admitted, then waiting (unseen runs and merges among them), then skipped. */
       items: Schema.Array(Schema.Unknown)
     })
@@ -321,6 +332,7 @@ export type Status = {
     | {
         readonly asOf?: number | undefined
         readonly minter?: string | undefined
+        readonly listener?: Listener | undefined
         readonly items: ReadonlyArray<QueueItem>
       }
     | undefined
@@ -364,7 +376,12 @@ export const readStatus = (wire: StatusWire): Status => {
     queue:
       wire.queue === undefined
         ? undefined
-        : { asOf: wire.queue.asOf, minter: wire.queue.minter, items: items.ok },
+        : {
+            asOf: wire.queue.asOf,
+            minter: wire.queue.minter,
+            listener: wire.queue.listener,
+            items: items.ok
+          },
     unreadable:
       queues.reduce((total, queue) => total + queue.failed, 0) + failure.failed + items.failed
   }

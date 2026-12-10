@@ -34,10 +34,11 @@ export type MergesKind = typeof MergesKind.Type
 
 /**
  * Its one state: running its tests on the box, waiting for a slot (GitHub started it, the box has
- * not admitted it), stuck (a gate run the box has not picked up ten minutes after its dispatch while
- * a slot was free: cancel the merge, queue it again), next to merge (queued, not started), starting (its merge prepared, its run
- * dispatched), checking (the gate's checks), landing, deploying, smoke-testing, deployed (or merged,
- * when its deploy is not watched), failed. A cancelled merge or a dry run is not listed.
+ * not admitted it), stuck (a gate run the box has not picked up ten minutes after its dispatch
+ * while a slot was free: cancel the merge, queue it again), next to merge (queued, not started),
+ * starting (its merge prepared, its run dispatched), checking (the gate's checks), landing,
+ * deploying, smoke-testing, deployed (or merged, when its deploy is not watched), failed. A
+ * cancelled merge or a dry run is not listed.
  */
 export const MergesState = Schema.Literals([
   'testing',
@@ -129,6 +130,11 @@ export const MergesStatus = Schema.Struct({
   polledAt: Schema.optional(Schema.Number),
   /** The minter: `polling`, `busy` (every slot busy, no poll runs), `stopped`, or another. */
   minter: Schema.optional(Schema.String),
+  /**
+   * The box's scale-set listener, where one runs: `running`, `stopped` (its runs no longer shown,
+   * their gates stall), or another; `at`, its queue's last write, epoch ms.
+   */
+  listener: Schema.optional(Schema.Struct({ state: Schema.String, at: Schema.Number })),
   /** Items `merge-queue` sent that Vltra could not read, left out of the list. */
   unreadable: Schema.optional(Schema.Number),
   /** Absent where no minter runs (no slots or runners to show). */

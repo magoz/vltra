@@ -1,4 +1,4 @@
-import { mergesReading } from '#domain/MergesView'
+import { isAlarming, mergesReading } from '#domain/MergesView'
 import { cpuOverloaded, cpuPercent, memoryHeadline } from '#domain/HostView'
 import {
   accountCount,
@@ -135,7 +135,7 @@ const MergesMeter = <M>(h: Html.H<M>, read: MergesRead, now: number, narrow: boo
           .class(
             cn(
               figureClass(narrow),
-              reading !== undefined && reading.failed > 0
+              reading !== undefined && isAlarming(reading)
                 ? 'text-destructive'
                 : (reading === undefined || reading.idle || reading.stale) &&
                     'text-muted-foreground'
