@@ -1,7 +1,7 @@
 import { Array as Arr, Option, Schema, SchemaGetter } from 'effect'
 
 // The part of `merge-queue`'s `GET /api/status` Vltra reads (magoz/merge-queue `src/api/status.ts`,
-// `src/api/box.ts` and `src/api/queue.ts` at 6d130f4), copied: a field Vltra does not read is left
+// `src/api/box.ts` and `src/api/queue.ts` at 510ae6c), copied: a field Vltra does not read is left
 // out (a decode keeps what it knows). Tolerant: a field Vltra only puts into words, or only compares
 // with a value it knows, is any string (a new one gets a fallback word); each queue entry, queue item
 // and the latest failure is read on its own, and one Vltra cannot read is left out and counted
@@ -188,8 +188,31 @@ export type BoxFailure = typeof BoxFailure.Type
 /** Used out of a cap. */
 export const BoxCount = Schema.Struct({ used: Schema.Number, cap: Schema.Number })
 
-/** The box's slots running a job, and its full and light runs admitted, each of its cap. */
-export const BoxCounts = Schema.Struct({ slots: BoxCount, full: BoxCount, light: BoxCount })
+/**
+ * The box's scale-set listener's classes against their budgets, while it runs (merge-queue#36):
+ * heavy (gate and normal runs together) and its gate reserve (normal runs at most heavy's budget
+ * less it), light, tail.
+ */
+export const ListenerBudgets = Schema.Struct({
+  heavy: BoxCount,
+  reserve: Schema.Number,
+  light: BoxCount,
+  tail: BoxCount
+})
+
+export type ListenerBudgets = typeof ListenerBudgets.Type
+
+/**
+ * The box's slots running a job; the minter's full and light runs admitted, each of its cap (zero
+ * caps once every slot is the listener's; optional, as the minter goes); the listener's budgets,
+ * read leniently (a malformed one is absent).
+ */
+export const BoxCounts = Schema.Struct({
+  slots: BoxCount,
+  full: Schema.optionalKey(BoxCount),
+  light: Schema.optionalKey(BoxCount),
+  listener: lenient(ListenerBudgets)
+})
 
 export type BoxCounts = typeof BoxCounts.Type
 
@@ -308,7 +331,10 @@ export const StatusWire = Schema.Struct({
   queue: Schema.optionalKey(
     Schema.Struct({
       asOf: Schema.optionalKey(Schema.Number),
-      /** The minter: `polling`, `busy` (every slot busy, no poll runs), `stopped`, or another. */
+      /**
+       * The minter: `polling`, `busy` (every slot busy, no poll runs), `no-slots` (every slot the
+       * listener's, merge-queue#36), `stopped`, or another.
+       */
       minter: Schema.optionalKey(Schema.String),
       /**
        * The box's scale-set listener, where one runs (merge-queue#29): `running` while its queue is

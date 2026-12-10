@@ -448,6 +448,7 @@ export const fromQueue = (status: Status, now: number): MergesStatus => {
     slots: box?.box.slots,
     full: box?.box.full,
     light: box?.box.light,
+    budgets: box?.box.listener,
     items: [...queued, ...rest, ...mainFailure(box?.latestFailure, runs, merged, now)]
   }
 }

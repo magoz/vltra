@@ -128,7 +128,10 @@ export const MergesStatus = Schema.Struct({
   at: Schema.Number,
   /** When the minter last looked at GitHub (what the runs say), epoch ms. */
   polledAt: Schema.optional(Schema.Number),
-  /** The minter: `polling`, `busy` (every slot busy, no poll runs), `stopped`, or another. */
+  /**
+   * The minter: `polling`, `busy` (every slot busy, no poll runs), `no-slots` (every slot the
+   * listener's), `stopped`, or another.
+   */
   minter: Schema.optional(Schema.String),
   /**
    * The box's scale-set listener, where one runs: `running`, `stopped` (its runs no longer shown,
@@ -148,8 +151,21 @@ export const MergesStatus = Schema.Struct({
   unreadable: Schema.optional(Schema.Number),
   /** Absent where no minter runs (no slots or runners to show). */
   slots: Schema.optional(MergesCount),
+  /** The minter's full and light runs of their caps; RUNNERS's without `budgets`. */
   full: Schema.optional(MergesCount),
   light: Schema.optional(MergesCount),
+  /**
+   * The listener's classes against their budgets, while it runs: heavy (gate and normal runs) and
+   * its gate reserve (normal runs at most heavy's budget less it), light, tail. RUNNERS's when read.
+   */
+  budgets: Schema.optional(
+    Schema.Struct({
+      heavy: MergesCount,
+      reserve: Schema.Number,
+      light: MergesCount,
+      tail: MergesCount
+    })
+  ),
   /** Every pull request and run once, in the queues' and the admission's order. */
   items: Schema.Array(MergesItem)
 })

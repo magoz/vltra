@@ -6,6 +6,7 @@ import {
   itemTitle,
   metaParts,
   readingLabel,
+  runnerClasses,
   runnerParts,
   runnersFigure,
   slotParts,
@@ -381,6 +382,19 @@ describe('the box listener', () => {
       'box left eat out: scale set eat-gate: not found (404 Not Found)',
       'box left prata out: no runner group'
     ])
+    // A stopped listener's last list no longer holds: only the stopped line.
+    expect(
+      listenerWarnings(
+        {
+          listener: {
+            state: 'stopped',
+            at: mergesNow - 3 * minute,
+            skipped: [{ repo: 'magoz/eat', why: 'not found' }]
+          }
+        },
+        mergesNow
+      )
+    ).toEqual(['box listener stopped 3m ago: merges wait'])
     // Left out, not stopped: the reading stays as it is.
     expect(
       mergesReading(
@@ -460,22 +474,54 @@ describe('the bar blocks', () => {
     ])
   })
 
-  it('RUNNERS: full and light runs of their caps, what waits for a slot', () => {
-    const full = { used: 2, cap: 2 }
-    const light = { used: 1, cap: 1 }
+  it("RUNNERS: the minter's full and light runs of their caps, what waits for a slot", () => {
+    const classes = runnerClasses({ full: { used: 2, cap: 2 }, light: { used: 1, cap: 1 } })
 
-    expect(runnersFigure(full, light, waitingForSlot(busyMerges))).toEqual({
+    expect(classes).toBeDefined()
+    expect(runnersFigure(classes ?? [], waitingForSlot(busyMerges))).toEqual({
       figure: { value: '3', rest: ' of 3', bad: false },
       note: ' · 1 waiting for a slot'
     })
-    expect(runnersFigure({ used: 1, cap: 2 }, { used: 0, cap: 1 }, 0).note).toBe(' · none waiting')
-    expect(runnerParts({ used: 1, cap: 2 }, { used: 0, cap: 1 }).parts).toEqual([
+    expect(runnerParts(classes ?? []).legend.map(entry => `${entry.name} ${entry.figure}`)).toEqual(
+      ['full 2/2', 'light 1/1']
+    )
+
+    const half = runnerClasses({ full: { used: 1, cap: 2 }, light: { used: 0, cap: 1 } }) ?? []
+
+    expect(runnersFigure(half, 0).note).toBe(' · none waiting')
+    expect(runnerParts(half).parts).toEqual([
       { key: 'full', value: 1, tone: 1 },
       { key: 'empty', value: 2, tone: 'empty' }
     ])
-    expect(runnerParts(full, light).legend.map(entry => `${entry.name} ${entry.figure}`)).toEqual([
-      'full 2/2',
-      'light 1/1'
+    // Neither the minter's caps nor the listener's budgets: no RUNNERS.
+    expect(runnerClasses({ full: { used: 0, cap: 1 } })).toBeUndefined()
+  })
+
+  it("RUNNERS: the listener's budgets once read, not the minter's caps (merge-queue#36)", () => {
+    const classes =
+      runnerClasses({
+        // The minter with no slots: its caps say nothing of the box.
+        full: { used: 0, cap: 1 },
+        light: { used: 0, cap: 1 },
+        budgets: {
+          heavy: { used: 5, cap: 11 },
+          reserve: 6,
+          light: { used: 2, cap: 3 },
+          tail: { used: 0, cap: 2 }
+        }
+      }) ?? []
+
+    expect(runnersFigure(classes, 1).figure).toEqual({ value: '7', rest: ' of 16', bad: false })
+    expect(runnerParts(classes).parts).toEqual([
+      { key: 'heavy', value: 5, tone: 1 },
+      { key: 'light', value: 2, tone: 2 },
+      { key: 'empty', value: 9, tone: 'empty' }
+    ])
+    // Heavy's gate reserve said in its legend.
+    expect(runnerParts(classes).legend.map(entry => `${entry.name} ${entry.figure}`)).toEqual([
+      'heavy 5/11 (reserve 6)',
+      'light 2/3',
+      'tail 0/2'
     ])
   })
 })
@@ -539,6 +585,9 @@ describe('quiet lines', () => {
     expect(polled('polling', 10_000)).toBeUndefined()
     expect(polled('polling', 3 * minute)).toBe('box last polled 3m ago')
     expect(polled('busy', 3 * minute)).toBeUndefined()
+    // Every slot the listener's (merge-queue#36): the minter polls for nothing.
+    expect(polled('no-slots', 3 * minute)).toBeUndefined()
+    expect(polled('no-slots', undefined)).toBeUndefined()
     expect(polled('stopped', 10_000)).toBe('box last polled 10s ago')
     expect(polled('stopped', undefined)).toBe('box not polling')
     // No minter: no queue, nothing to say.

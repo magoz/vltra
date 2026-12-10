@@ -264,8 +264,48 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
     })
   )
 
+  it.effect('the box listener stopped: a red line in the header, wrapped; the figures red', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(MergesIndicator, {
+        read: MergesRead.Shown({
+          merges: {
+            ...busyMerges,
+            listener: {
+              state: 'stopped',
+              at: mergesNow - 3 * 60_000,
+              // Its last list, from before it stopped: no longer said.
+              skipped: [{ repo: 'magoz/eat', why: 'scale set eat-gate: not found (404 Not Found)' }]
+            }
+          }
+        }),
+        now: mergesNow
+      })
+
+      yield* play
+        .expect(reading)
+        .toHaveAttribute('aria-label', 'Merges: 3 running, 2 waiting, box listener stopped')
+      yield* play.expect(within(reading, Locator.className('text-destructive'))).toHaveText('3·2')
+
+      yield* play.click(reading)
+
+      const stopped = 'box listener stopped 3m ago: merges wait'
+
+      yield* play
+        .expect(Locator.text(stopped, { exact: true }))
+        .toHaveAttribute('class', /\btext-destructive\b/)
+      // Wrapped, never cut: its whole text read with no hover or focus.
+      yield* play
+        .expect(Locator.text(stopped, { exact: true }))
+        .toHaveAttribute('class', /^(?!.*\btruncate\b).*\bwhitespace-normal\b/)
+      // In the header: the title, its facts, the warning; the bars after.
+      yield* play
+        .expect(popup)
+        .toHaveText(new RegExp(`^Mergeso-o · prata · 5 merged this hour${stopped}Slots`))
+    })
+  )
+
   it.effect(
-    'the box listener stopped, a repository left out: red lines in the header; the figures red',
+    'a repository the running listener left out: a red line, wrapped; not the reading',
     () =>
       Effect.gen(function* () {
         const play = yield* HtmlPlay.make(MergesIndicator, {
@@ -273,8 +313,8 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
             merges: {
               ...busyMerges,
               listener: {
-                state: 'stopped',
-                at: mergesNow - 3 * 60_000,
+                state: 'running',
+                at: mergesNow,
                 skipped: [
                   { repo: 'magoz/eat', why: 'scale set eat-gate: not found (404 Not Found)' }
                 ]
@@ -284,35 +324,55 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
           now: mergesNow
         })
 
-        yield* play
-          .expect(reading)
-          .toHaveAttribute('aria-label', 'Merges: 3 running, 2 waiting, box listener stopped')
-        yield* play.expect(within(reading, Locator.className('text-destructive'))).toHaveText('3·2')
+        yield* play.expect(reading).toHaveAttribute('aria-label', 'Merges: 3 running, 2 waiting')
 
         yield* play.click(reading)
 
-        const stopped = 'box listener stopped 3m ago: merges wait'
         const skipped = 'box left eat out: scale set eat-gate: not found (404 Not Found)'
 
-        for (const warning of [stopped, skipped]) {
-          yield* play
-            .expect(Locator.text(warning, { exact: true }))
-            .toHaveAttribute('class', /\btext-destructive\b/)
-          // Truncated on a narrow popover: its whole text in its title.
-          yield* play
-            .expect(Locator.text(warning, { exact: true }))
-            .toHaveAttribute('title', warning)
-        }
-
-        // In the header: the title, its facts, the warnings; the bars after.
+        yield* play
+          .expect(Locator.text(skipped, { exact: true }))
+          .toHaveAttribute(
+            'class',
+            /^(?!.*\btruncate\b).*\btext-destructive\b.*\bwhitespace-normal\b/
+          )
         yield* play
           .expect(popup)
-          .toHaveText(
-            new RegExp(
-              `^Mergeso-o · prata · 5 merged this hour${stopped}box left eat out: .*\\)Slots`
-            )
-          )
+          .toHaveText(/^Mergeso-o · prata · 5 merged this hourbox left eat out: .*\)Slots/)
       })
+  )
+
+  it.effect("RUNNERS: the listener's budgets, heavy's reserve said; no minter note", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(MergesIndicator, {
+        read: MergesRead.Shown({
+          merges: {
+            ...busyMerges,
+            // Every slot the listener's (merge-queue#36): the minter's caps say nothing.
+            minter: 'no-slots',
+            polledAt: mergesNow - 5 * 60_000,
+            full: { used: 0, cap: 1 },
+            light: { used: 0, cap: 1 },
+            budgets: {
+              heavy: { used: 5, cap: 11 },
+              reserve: 6,
+              light: { used: 2, cap: 3 },
+              tail: { used: 0, cap: 2 }
+            }
+          }
+        }),
+        now: mergesNow
+      })
+
+      yield* play.click(reading)
+
+      yield* play
+        .expect(region('Box'))
+        .toHaveText(
+          /Runners7 of 16 · 1 waiting for a slotheavy 5\/11 \(reserve 6\)light 2\/3tail 0\/2$/
+        )
+      yield* play.expect(popup).toHaveText(/^(?!.*box last polled).*$/)
+    })
   )
 
   it.effect('opens on the keyboard focus, as on a press or the mouse resting', () =>
