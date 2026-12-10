@@ -1,4 +1,4 @@
-# Effect 4.2 (effect/ui ships in it). @opencode/client 2.2.6 (the live OpenCode's version) peers
+# Effect 4.2 (effect/ui ships in it). @opencode/client 2.5.1 (the live OpenCode's version) peers
 # on effect 4.1.0 exactly; it is allowed on 4.2 and the override keeps one Effect instance.
 overrides:
   effect: 4.2.1
@@ -22,6 +22,9 @@ minimumReleaseAgeExclude:
   - '@effect/platform-node@4.2.1'
   - '@effect/vitest@4.2.1'
   - effect@4.2.1
+  - '@opencode/client@2.5.1'
+  - '@opencode/protocol@2.5.1'
+  - '@opencode/schema@2.5.1'
 
 # o-o's patch of effect's ui-kit Toast and VirtualList (patches/README.md).
 patchedDependencies:

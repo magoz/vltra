@@ -11,7 +11,7 @@ parts that need more than a line.
 At a glance:
 
 - No auth and no database; OpenCode is the only source of truth.
-- Effect `4.2.1` with `@opencode/client@2.2.6`, which peers on `4.1.0` exactly: allowed, and an
+- Effect `4.2.1` with `@opencode/client@2.5.1`, which peers on `4.1.0` exactly: allowed, and an
   override in `pnpm-workspace.yaml` keeps one Effect instance; `@effect/vitest` 4.2.1, Vitest 5.
 - Boundaries (routes, actions, the page) call `runVltra` on the shared runtime; nothing redirects.
 - Server actions return `VltraActionResult` through the shared `toActionResult` tail
