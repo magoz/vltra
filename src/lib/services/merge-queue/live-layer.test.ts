@@ -245,6 +245,59 @@ describe('MergeQueueLive', () => {
     })
   )
 
+  it.effect("reads the listener's budgets and a minter with no slots (merge-queue#36)", () =>
+    Effect.gen(function* () {
+      const budgets = {
+        heavy: { used: 5, cap: 11 },
+        reserve: 6,
+        light: { used: 2, cap: 3 },
+        tail: { used: 0, cap: 2 }
+      }
+
+      // The minter with no slots: every slot is the listener's.
+      const queue = { ...contract, minter: 'no-slots' }
+      const slots = { used: 7, cap: 16 }
+
+      answer(
+        200,
+        JSON.stringify({
+          ...live,
+          box: {
+            box: {
+              slots,
+              full: { used: 0, cap: 1 },
+              light: { used: 0, cap: 1 },
+              minterSlots: 0,
+              listener: budgets
+            }
+          },
+          queue
+        })
+      )
+
+      const merges = yield* makeMergeQueue(base)
+      const read = yield* merges.status
+
+      expect(read.box?.box.listener).toEqual(budgets)
+      expect(read.queue?.minter).toBe('no-slots')
+      expect(read.unreadable).toBe(0)
+
+      // A malformed listener is absent, the box kept; the minter's full and light may go.
+      answer(
+        200,
+        JSON.stringify({
+          ...live,
+          box: { box: { slots, listener: { ...budgets, reserve: 'six' } } },
+          queue
+        })
+      )
+
+      const odd = yield* merges.status
+
+      expect(odd.box?.box).toEqual({ slots })
+    })
+  )
+
   it.effect('leaves out and counts what it cannot read: one odd item never blanks the rest', () =>
     Effect.gen(function* () {
       answer(

@@ -405,36 +405,75 @@ export const slotParts = (status: MergesStatus, slots: MergesCount) => {
 export const waitingForSlot = (status: MergesStatus) =>
   status.items.filter(item => item.state === 'waiting-slot').length
 
+/** A class of RUNNERS: its runs of its cap, its tone, what its legend adds (heavy's reserve). */
+export type RunnerClass = {
+  readonly name: string
+  readonly tone: 1 | 2 | 3
+  readonly count: MergesCount
+  readonly extra?: string
+}
+
+/**
+ * RUNNERS's classes: the listener's against their budgets once read (heavy, its gate reserve said,
+ * light, tail; merge-queue#36: every slot is the listener's), else the minter's full and light;
+ * none without either.
+ */
+export const runnerClasses = (
+  status: Pick<MergesStatus, 'budgets' | 'full' | 'light'>
+): ReadonlyArray<RunnerClass> | undefined => {
+  const { budgets, full, light } = status
+
+  if (budgets !== undefined)
+    return [
+      { name: 'heavy', tone: 1, count: budgets.heavy, extra: ` (reserve ${budgets.reserve})` },
+      { name: 'light', tone: 2, count: budgets.light },
+      { name: 'tail', tone: 3, count: budgets.tail }
+    ]
+
+  return full === undefined || light === undefined
+    ? undefined
+    : [
+        { name: 'full', tone: 1, count: full },
+        { name: 'light', tone: 2, count: light }
+      ]
+}
+
 /** RUNNERS's figure: `3` ` of 3`, then ` · 1 waiting for a slot` or ` · none waiting`. */
-export const runnersFigure = (full: MergesCount, light: MergesCount, waiting: number) => ({
+export const runnersFigure = (classes: ReadonlyArray<RunnerClass>, waiting: number) => ({
   figure: {
-    value: String(full.used + light.used),
-    rest: ` of ${full.cap + light.cap}`,
+    value: String(classes.reduce((total, runner) => total + runner.count.used, 0)),
+    rest: ` of ${classes.reduce((total, runner) => total + runner.count.cap, 0)}`,
     bad: false
   } satisfies BlockFigure,
   note: waiting === 0 ? ' · none waiting' : ` · ${waiting} waiting for a slot`
 })
 
-/** RUNNERS's bar (full runs, light runs, the free runners) and legend (`full 2/2`, `light 1/1`). */
-export const runnerParts = (full: MergesCount, light: MergesCount) => {
-  const free = Math.max(0, full.cap + light.cap - full.used - light.used)
+/**
+ * RUNNERS's bar (each class's runs, the free runners) and legend (`full 2/2`, `light 1/1`; `heavy
+ * 5/11 (reserve 6)`, `light 2/3`, `tail 0/2`).
+ */
+export const runnerParts = (classes: ReadonlyArray<RunnerClass>) => {
+  const free = Math.max(
+    0,
+    classes.reduce((total, runner) => total + runner.count.cap - runner.count.used, 0)
+  )
 
   const parts: ReadonlyArray<BarPart> = [
-    ...(full.used > 0 ? [{ key: 'full', value: full.used, tone: 1 as const }] : []),
-    ...(light.used > 0 ? [{ key: 'light', value: light.used, tone: 2 as const }] : []),
+    ...classes.flatMap(runner =>
+      runner.count.used > 0
+        ? [{ key: runner.name, value: runner.count.used, tone: runner.tone }]
+        : []
+    ),
     ...(free > 0 ? [{ key: 'empty', value: free, tone: 'empty' as const }] : [])
   ]
 
-  const legend: ReadonlyArray<LegendEntry & { readonly figure: string }> = [
-    { key: 'full', tone: 1, name: 'full', value: full.used, figure: `${full.used}/${full.cap}` },
-    {
-      key: 'light',
-      tone: 2,
-      name: 'light',
-      value: light.used,
-      figure: `${light.used}/${light.cap}`
-    }
-  ]
+  const legend = classes.map((runner): LegendEntry & { readonly figure: string } => ({
+    key: runner.name,
+    tone: runner.tone,
+    name: runner.name,
+    value: runner.count.used,
+    figure: `${runner.count.used}/${runner.count.cap}${runner.extra ?? ''}`
+  }))
 
   return { parts, legend }
 }
@@ -468,7 +507,8 @@ const listenerStoppedAt = (status: Pick<MergesStatus, 'listener'>) =>
 /**
  * The popover's warnings about the box's scale-set listener: stopped (`box listener stopped 3m ago:
  * merges wait`, since its last write), and each repository it left out while running (`box left
- * eat out: scale set eat-gate: not found (404 Not Found)`, merge-queue#32).
+ * eat out: scale set eat-gate: not found (404 Not Found)`, merge-queue#32; a list from a listener
+ * not running is not said: it no longer holds).
  */
 export const listenerWarnings = (
   status: Pick<MergesStatus, 'listener'>,
@@ -480,7 +520,7 @@ export const listenerWarnings = (
     ...(stoppedAt === undefined
       ? []
       : [`box listener stopped ${sinceText(stoppedAt, now)} ago: merges wait`]),
-    ...(status.listener?.skipped ?? []).map(
+    ...(status.listener?.state === 'running' ? (status.listener.skipped ?? []) : []).map(
       skipped => `box left ${repoName(skipped.repo)} out: ${skipped.why}`
     )
   ]
@@ -541,10 +581,14 @@ export const readingLabel = (reading: MergesReading) =>
 /** The reading's name while `merge-queue` does not answer (`Merges` alone, muted). */
 export const unreachableLabel = 'Merges: merge-queue unreachable'
 
+/** The minter's states with no poll to run: every slot busy, or none of them its own. */
+const quietMinter: ReadonlySet<string> = new Set(['busy', 'no-slots'])
+
 /**
  * A quiet line when the box's queue is old: `box last polled 3m ago` (or `box not polling`, never
  * polled) once the minter stopped, or while it should poll (not `busy`, when every slot is busy and
- * no poll runs) and its last poll is over a minute old; nothing where no minter runs.
+ * no poll runs, nor `no-slots`, every slot the listener's) and its last poll is over a minute old;
+ * nothing where no minter runs.
  */
 export const minterNote = (status: MergesStatus) => {
   if (status.minter === undefined) return undefined
@@ -552,7 +596,7 @@ export const minterNote = (status: MergesStatus) => {
   const polled = status.polledAt
   const old = polled === undefined || status.at - polled > staleAfter
 
-  if (status.minter !== 'stopped' && (status.minter === 'busy' || !old)) return undefined
+  if (status.minter !== 'stopped' && (quietMinter.has(status.minter) || !old)) return undefined
 
   return polled === undefined
     ? 'box not polling'

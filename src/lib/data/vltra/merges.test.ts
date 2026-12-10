@@ -112,6 +112,22 @@ const status = (
 const states = (input: Status) => fromQueue(input, now).items.map(item => [item.key, item.state])
 
 describe('fromQueue', () => {
+  it("the listener's budgets, as RUNNERS reads them (merge-queue#36)", () => {
+    const budgets = {
+      heavy: { used: 5, cap: 11 },
+      reserve: 6,
+      light: { used: 2, cap: 3 },
+      tail: { used: 0, cap: 2 }
+    }
+
+    const input = status([])
+
+    expect(fromQueue(input, now).budgets).toBeUndefined()
+    expect(
+      fromQueue({ ...input, box: { box: { ...counts, listener: budgets } } }, now)
+    ).toMatchObject({ budgets, full: counts.full, light: counts.light })
+  })
+
   it.effect("lists merge-queue's answer on the box (21:32 UTC, 2026-12-08), nothing queued", () =>
     Effect.gen(function* () {
       const live = yield* liveStatus

@@ -62,15 +62,15 @@ const readFacts = (read: MergesRead, now: number) =>
 
 /**
  * The box's listener stopped, a repository it left out: a line each in the destructive colour
- * (`listenerWarnings`), its whole text in its title (the popover truncates it; the phone's sheet,
- * with no hover, wraps it).
+ * (`listenerWarnings`), wrapped, never cut: its whole text read with no hover or focus.
  */
 const ListenerWarning = <M>(h: Html.H<M>, merges: MergesStatus, now: number, className: string) =>
   listenerWarnings(merges, now).map(warning =>
     h.p
       .key(warning)
-      .class(cn('text-destructive text-[11px] leading-snug', className))
-      .attr('title', warning)
+      .class(
+        cn('text-destructive text-[11px] leading-snug break-words whitespace-normal', className)
+      )
       .children(warning)
   )
 
@@ -200,7 +200,7 @@ export const MergesIndicator = Html.component({
                                 .children(readFacts(read, now))
                             ),
                           Predicate.isTagged(read, 'Shown')
-                            ? ListenerWarning(h, read.merges, now, 'mt-1.5 truncate')
+                            ? ListenerWarning(h, read.merges, now, 'mt-1.5')
                             : null
                         ),
                     model.open && Predicate.isTagged(read, 'Shown')

@@ -3,6 +3,7 @@ import {
   itemFigures,
   itemTitle,
   metaParts,
+  runnerClasses,
   runnerParts,
   runnersFigure,
   slotParts,
@@ -243,21 +244,22 @@ const QuietSection = <M>(
       options.more > 0 && h.p.class('mt-1 text-[11px]').children(`${options.more} more`)
     )
 
-/** SLOTS (by run) and RUNNERS (full and light), each a title row, a bar and its legend. */
+/**
+ * SLOTS (by run) and RUNNERS (the listener's heavy, light and tail, else the minter's full and
+ * light), each a title row, a bar and its legend.
+ */
 const Bars = <M>(h: Html.H<M>, status: MergesStatus) => {
-  const { slots, full, light } = status
+  const { slots } = status
 
   if (slots === undefined) return null
 
   const bySlot = slotParts(status, slots)
+  const classes = runnerClasses(status)
 
   const runners =
-    full === undefined || light === undefined
+    classes === undefined
       ? undefined
-      : {
-          ...runnersFigure(full, light, waitingForSlot(status)),
-          ...runnerParts(full, light)
-        }
+      : { ...runnersFigure(classes, waitingForSlot(status)), ...runnerParts(classes) }
 
   return h.section
     .attr('aria-label', 'Box')
