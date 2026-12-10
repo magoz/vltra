@@ -3,7 +3,13 @@
   "minter": "polling",
   "listener": {
     "state": "running",
-    "at": 1796764660000
+    "at": 1796764660000,
+    "skipped": [
+      {
+        "repo": "magoz/eat",
+        "why": "scale set eat-gate: not found (404 Not Found)"
+      }
+    ]
   },
   "checkedAt": 1796764660000,
   "waitingSlots": 7,
@@ -256,8 +262,24 @@
       "entry": "prata-854-mxf6abcd"
     },
     {
-      "kind": "merge",
+      "kind": "run",
       "position": 12,
+      "state": "stalled",
+      "repo": "magoz/eat",
+      "id": 48180000000,
+      "url": "https://github.com/magoz/eat/actions/runs/48180000000",
+      "lane": "full",
+      "class": "release",
+      "event": "gate",
+      "branch": "gate/pr-862",
+      "pr": 862,
+      "title": "PR 862's title",
+      "jobs": [],
+      "entry": "eat-862-mxf6abcd"
+    },
+    {
+      "kind": "merge",
+      "position": 13,
       "state": "waiting",
       "repo": "magoz/o-o",
       "pr": 850,
@@ -281,7 +303,7 @@
     },
     {
       "kind": "merge",
-      "position": 13,
+      "position": 14,
       "state": "waiting",
       "repo": "magoz/o-o",
       "pr": 857,

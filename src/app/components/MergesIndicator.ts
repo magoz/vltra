@@ -1,7 +1,7 @@
 import { MergesStatus } from '#domain/Merges'
 import type { MergeQueueUnreachable } from '#domain/Merges'
 import {
-  listenerWarning,
+  listenerWarnings,
   mergesFacts,
   mergesReading,
   readingLabel,
@@ -60,14 +60,19 @@ export const readLabel = (read: MergesRead, now: number) =>
 const readFacts = (read: MergesRead, now: number) =>
   Predicate.isTagged(read, 'Shown') ? mergesFacts(read.merges, now) : 'merge-queue unreachable'
 
-/** The box's listener stopped: one line in the destructive colour (`listenerWarning`). */
-const ListenerWarning = <M>(h: Html.H<M>, merges: MergesStatus, className: string) => {
-  const warning = listenerWarning(merges)
-
-  return warning === undefined
-    ? null
-    : h.p.class(cn('text-destructive text-[11px] leading-none', className)).children(warning)
-}
+/**
+ * The box's listener stopped, a repository it left out: a line each in the destructive colour
+ * (`listenerWarnings`), its whole text in its title (the popover truncates it; the phone's sheet,
+ * with no hover, wraps it).
+ */
+const ListenerWarning = <M>(h: Html.H<M>, merges: MergesStatus, now: number, className: string) =>
+  listenerWarnings(merges, now).map(warning =>
+    h.p
+      .key(warning)
+      .class(cn('text-destructive text-[11px] leading-snug', className))
+      .attr('title', warning)
+      .children(warning)
+  )
 
 /** Closes after which the focus comes back to the reading (the popover's final focus). */
 const refocusing: ReadonlySet<PopoverDismissReason> = new Set([
@@ -195,7 +200,7 @@ export const MergesIndicator = Html.component({
                                 .children(readFacts(read, now))
                             ),
                           Predicate.isTagged(read, 'Shown')
-                            ? ListenerWarning(h, read.merges, 'mt-1.5')
+                            ? ListenerWarning(h, read.merges, now, 'mt-1.5 truncate')
                             : null
                         ),
                     model.open && Predicate.isTagged(read, 'Shown')
@@ -234,7 +239,7 @@ export const MergesSheet = <M>(
         ? MergesPanel(h, read.merges, {
             now: options.now,
             // The sheet's header holds a title and a line: the warning heads its body instead.
-            before: ListenerWarning(h, read.merges, 'pb-2'),
+            before: ListenerWarning(h, read.merges, options.now, 'pb-2'),
             className: 'px-4 pt-0 pb-3 text-xs leading-[1.4]'
           })
         : null

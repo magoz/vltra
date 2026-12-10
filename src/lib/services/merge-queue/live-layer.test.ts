@@ -99,11 +99,16 @@ describe('MergeQueueLive', () => {
         ['run', 9, 'waiting'],
         ['run', 10, 'stalled'],
         ['run', 11, 'unseen'],
-        ['merge', 12, 'waiting'],
-        ['merge', 13, 'waiting']
+        ['run', 12, 'stalled'],
+        ['merge', 13, 'waiting'],
+        ['merge', 14, 'waiting']
       ])
-      // merge-queue#29's: the box's scale-set listener.
-      expect(queue?.listener).toEqual({ state: 'running', at: 1796764660000 })
+      // merge-queue#29's: the box's scale-set listener; #32's: a repository it left out, and why.
+      expect(queue?.listener).toEqual({
+        state: 'running',
+        at: 1796764660000,
+        skipped: [{ repo: 'magoz/eat', why: 'scale set eat-gate: not found (404 Not Found)' }]
+      })
       // merge-queue#20's fields: a run's workflow, its file's stages, its entry's history.
       expect(queue?.items[0]).toMatchObject({
         workflow: 'verify',
@@ -114,18 +119,18 @@ describe('MergeQueueLive', () => {
         ],
         history: [{ what: 'queued (normal) again after failed at gate: run gone (404)' }, {}, {}]
       })
-      expect(queue?.items[12]).toMatchObject({ pr: 857, history: [{ what: 'queued (urgent)' }] })
+      expect(queue?.items[13]).toMatchObject({ pr: 857, history: [{ what: 'queued (urgent)' }] })
       // merge-queue#21's: a run's GitHub status (its conclusion once completed), a merge's stages.
       expect(queue?.items[0]).toMatchObject({ status: 'in_progress' })
       expect(queue?.items[0]?.kind === 'run' && queue.items[0].conclusion).toBeUndefined()
-      expect(queue?.items[11]).toMatchObject({
+      expect(queue?.items[12]).toMatchObject({
         kind: 'merge',
         stages: [
           { job: 'static', name: 'static' },
           { job: 'test', name: 'test', needs: ['static'] }
         ]
       })
-      expect(queue?.items[11]).toMatchObject({
+      expect(queue?.items[12]).toMatchObject({
         entry: 'o-o-850-mxf6abcd',
         detail: "waits for #813's gate in magoz/o-o"
       })
@@ -220,6 +225,26 @@ describe('MergeQueueLive', () => {
       })
   )
 
+  it.effect("reads a malformed listener's skipped as absent, the listener kept", () =>
+    Effect.gen(function* () {
+      answer(
+        200,
+        JSON.stringify({
+          ...live,
+          queue: {
+            ...contract,
+            listener: { state: 'running', at: 1796764660000, skipped: [{ repo: 'magoz/eat' }] }
+          }
+        })
+      )
+
+      const status = yield* (yield* makeMergeQueue(base)).status
+
+      expect(status.queue?.listener).toEqual({ state: 'running', at: 1796764660000 })
+      expect(status.unreadable).toBe(0)
+    })
+  )
+
   it.effect('leaves out and counts what it cannot read: one odd item never blanks the rest', () =>
     Effect.gen(function* () {
       answer(
@@ -234,7 +259,7 @@ describe('MergeQueueLive', () => {
       const status = yield* (yield* makeMergeQueue(base)).status
 
       expect(status.queues[0]?.entries.map(entry => entry.pr)).toEqual([813, 850])
-      expect(status.queue?.items).toHaveLength(13)
+      expect(status.queue?.items).toHaveLength(14)
       expect(status.box?.latestFailure).toBeUndefined()
       expect(status.unreadable).toBe(3)
     })
