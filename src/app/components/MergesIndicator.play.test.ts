@@ -265,12 +265,21 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
   )
 
   it.effect(
-    'a stopped box listener: a red line in the header; the figures red while merges wait',
+    'the box listener stopped, a repository left out: red lines in the header; the figures red',
     () =>
       Effect.gen(function* () {
         const play = yield* HtmlPlay.make(MergesIndicator, {
           read: MergesRead.Shown({
-            merges: { ...busyMerges, listener: { state: 'stopped', at: mergesNow - 3 * 60_000 } }
+            merges: {
+              ...busyMerges,
+              listener: {
+                state: 'stopped',
+                at: mergesNow - 3 * 60_000,
+                skipped: [
+                  { repo: 'magoz/eat', why: 'scale set eat-gate: not found (404 Not Found)' }
+                ]
+              }
+            }
           }),
           now: mergesNow
         })
@@ -282,14 +291,26 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
 
         yield* play.click(reading)
 
-        const warning = Locator.text('box listener stopped: merges wait')
+        const stopped = 'box listener stopped 3m ago: merges wait'
+        const skipped = 'box left eat out: scale set eat-gate: not found (404 Not Found)'
 
-        yield* play.expect(warning).toHaveAttribute('class', /\btext-destructive\b/)
-        // In the header: the title, its facts, the warning; the bars after.
+        for (const warning of [stopped, skipped]) {
+          yield* play
+            .expect(Locator.text(warning, { exact: true }))
+            .toHaveAttribute('class', /\btext-destructive\b/)
+          // Truncated on a narrow popover: its whole text in its title.
+          yield* play
+            .expect(Locator.text(warning, { exact: true }))
+            .toHaveAttribute('title', warning)
+        }
+
+        // In the header: the title, its facts, the warnings; the bars after.
         yield* play
           .expect(popup)
           .toHaveText(
-            /^Mergeso-o · prata · 5 merged this hourbox listener stopped: merges waitSlots/
+            new RegExp(
+              `^Mergeso-o · prata · 5 merged this hour${stopped}box left eat out: .*\\)Slots`
+            )
           )
       })
   )

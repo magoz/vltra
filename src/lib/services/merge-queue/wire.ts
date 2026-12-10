@@ -1,7 +1,7 @@
 import { Array as Arr, Option, Schema, SchemaGetter } from 'effect'
 
 // The part of `merge-queue`'s `GET /api/status` Vltra reads (magoz/merge-queue `src/api/status.ts`,
-// `src/api/box.ts` and `src/api/queue.ts` at e904626), copied: a field Vltra does not read is left
+// `src/api/box.ts` and `src/api/queue.ts` at 6d130f4), copied: a field Vltra does not read is left
 // out (a decode keeps what it knows). Tolerant: a field Vltra only puts into words, or only compares
 // with a value it knows, is any string (a new one gets a fallback word); each queue entry, queue item
 // and the latest failure is read on its own, and one Vltra cannot read is left out and counted
@@ -70,14 +70,15 @@ export type EntryEvent = typeof EntryEvent.Type
 
 /**
  * An optional extra (a run's workflow and stages, an entry's history: what Vltra only shows), read
- * leniently: a value `schema` cannot read is taken as absent, its item kept.
+ * leniently: a value `schema` cannot read is taken as absent, its item kept. `schema` may hold
+ * lenient extras itself (the listener's `skipped`): what it read is kept as read.
  */
-const lenient = <A>(schema: Schema.Codec<A, A>) => {
+const lenient = <A, I>(schema: Schema.Codec<A, I>) => {
   const read = Schema.decodeUnknownOption(schema)
 
   return Schema.optionalKey(
     Schema.Unknown.pipe(
-      Schema.decodeTo(Schema.UndefinedOr(schema), {
+      Schema.decodeTo(Schema.toType(Schema.UndefinedOr(schema)), {
         decode: SchemaGetter.transform(value => Option.getOrUndefined(read(value))),
         encode: SchemaGetter.transform(value => value)
       })
@@ -267,8 +268,16 @@ export const QueueItem = Schema.Union([QueueRun, QueueMerge])
 
 export type QueueItem = typeof QueueItem.Type
 
-/** The box's scale-set listener: its state (`running`, `stopped`, or another) and last write. */
-export const Listener = Schema.Struct({ state: Schema.String, at: Schema.Number })
+/**
+ * The box's scale-set listener: its state (`running`, `stopped`, or another), its last write and,
+ * while it runs, the repositories it left out and why (merge-queue#32; read leniently on its own,
+ * so a malformed list never hides the state).
+ */
+export const Listener = Schema.Struct({
+  state: Schema.String,
+  at: Schema.Number,
+  skipped: lenient(Schema.Array(Schema.Struct({ repo: Schema.String, why: Schema.String })))
+})
 
 export type Listener = typeof Listener.Type
 

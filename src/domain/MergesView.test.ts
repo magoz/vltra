@@ -17,7 +17,7 @@ import {
   runCompleted,
   runEnded,
   isAlarming,
-  listenerWarning,
+  listenerWarnings,
   mergesSections,
   stateText,
   stuckHint,
@@ -316,10 +316,14 @@ describe('stuck', () => {
 describe('the box listener', () => {
   const stopped = { state: 'stopped', at: mergesNow - 3 * minute }
 
-  it('a stopped listener: a warning; red only while a merge waits', () => {
-    expect(listenerWarning(busyMerges)).toBeUndefined()
-    expect(listenerWarning({ listener: { state: 'running', at: mergesNow } })).toBeUndefined()
-    expect(listenerWarning({ listener: stopped })).toBe('box listener stopped: merges wait')
+  it('a stopped listener: a warning, since its last write; red only while a merge waits', () => {
+    expect(listenerWarnings(busyMerges, mergesNow)).toEqual([])
+    expect(listenerWarnings({ listener: { state: 'running', at: mergesNow } }, mergesNow)).toEqual(
+      []
+    )
+    expect(listenerWarnings({ listener: stopped }, mergesNow)).toEqual([
+      'box listener stopped 3m ago: merges wait'
+    ])
 
     // #813 waits to merge: blocked, red, said.
     const blocked = mergesReading({ ...busyMerges, listener: stopped }, mergesNow)
@@ -340,6 +344,57 @@ describe('the box listener', () => {
 
     expect(quiet.listenerStopped).toBe(false)
     expect(isAlarming(quiet)).toBe(false)
+  })
+
+  it('a merge starting (its gate run dispatched, never picked up) is blocked too: red', () => {
+    const starting = mergesReading(
+      {
+        ...busyMerges,
+        listener: stopped,
+        items: busyMerges.items.map((entry): MergesItem =>
+          entry.key === 'magoz/o-o#813' ? { ...entry, state: 'starting' } : entry
+        )
+      },
+      mergesNow
+    )
+
+    expect(starting.listenerStopped).toBe(true)
+    expect(isAlarming(starting)).toBe(true)
+  })
+
+  it('a repository the running listener left out: a warning each, with why (merge-queue#32)', () => {
+    expect(
+      listenerWarnings(
+        {
+          listener: {
+            state: 'running',
+            at: mergesNow,
+            skipped: [
+              { repo: 'magoz/eat', why: 'scale set eat-gate: not found (404 Not Found)' },
+              { repo: 'magoz/prata', why: 'no runner group' }
+            ]
+          }
+        },
+        mergesNow
+      )
+    ).toEqual([
+      'box left eat out: scale set eat-gate: not found (404 Not Found)',
+      'box left prata out: no runner group'
+    ])
+    // Left out, not stopped: the reading stays as it is.
+    expect(
+      mergesReading(
+        {
+          ...busyMerges,
+          listener: {
+            state: 'running',
+            at: mergesNow,
+            skipped: [{ repo: 'magoz/eat', why: 'not found' }]
+          }
+        },
+        mergesNow
+      ).listenerStopped
+    ).toBe(false)
   })
 })
 

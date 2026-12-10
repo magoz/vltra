@@ -134,7 +134,16 @@ export const MergesStatus = Schema.Struct({
    * The box's scale-set listener, where one runs: `running`, `stopped` (its runs no longer shown,
    * their gates stall), or another; `at`, its queue's last write, epoch ms.
    */
-  listener: Schema.optional(Schema.Struct({ state: Schema.String, at: Schema.Number })),
+  listener: Schema.optional(
+    Schema.Struct({
+      state: Schema.String,
+      at: Schema.Number,
+      /** While it runs, the repositories it left out (their scale sets cannot be made) and why. */
+      skipped: Schema.optional(
+        Schema.Array(Schema.Struct({ repo: Schema.String, why: Schema.String }))
+      )
+    })
+  ),
   /** Items `merge-queue` sent that Vltra could not read, left out of the list. */
   unreadable: Schema.optional(Schema.Number),
   /** Absent where no minter runs (no slots or runners to show). */

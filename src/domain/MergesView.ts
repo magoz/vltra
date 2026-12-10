@@ -461,14 +461,36 @@ export const mergesFacts = (status: MergesStatus, now: number) => {
 /** A read older than this dims the reading: `merge-queue` or Vltra's link has gone quiet. */
 export const staleAfter = minute
 
-/** The popover's warning while the box's scale-set listener is stopped (merge-queue#29). */
-export const listenerWarning = (status: Pick<MergesStatus, 'listener'>) =>
-  status.listener?.state === 'stopped' ? 'box listener stopped: merges wait' : undefined
+/** Whether the box's scale-set listener is stopped (merge-queue#29). */
+const listenerStoppedAt = (status: Pick<MergesStatus, 'listener'>) =>
+  status.listener?.state === 'stopped' ? status.listener.at : undefined
+
+/**
+ * The popover's warnings about the box's scale-set listener: stopped (`box listener stopped 3m ago:
+ * merges wait`, since its last write), and each repository it left out while running (`box left
+ * eat out: scale set eat-gate: not found (404 Not Found)`, merge-queue#32).
+ */
+export const listenerWarnings = (
+  status: Pick<MergesStatus, 'listener'>,
+  now: number
+): ReadonlyArray<string> => {
+  const stoppedAt = listenerStoppedAt(status)
+
+  return [
+    ...(stoppedAt === undefined
+      ? []
+      : [`box listener stopped ${sinceText(stoppedAt, now)} ago: merges wait`]),
+    ...(status.listener?.skipped ?? []).map(
+      skipped => `box left ${repoName(skipped.repo)} out: ${skipped.why}`
+    )
+  ]
+}
 
 /**
  * The header's reading: what runs (the groups), what waits, the merges and `main` that failed and
  * the gate runs stuck; idle with none of them; stale past a minute without a fresh read;
- * `listenerStopped` while the box's listener is stopped and a merge waits (red, as a failure).
+ * `listenerStopped` while the box's listener is stopped and a merge waits or is starting (red, as
+ * a failure).
  */
 export const mergesReading = (status: MergesStatus, now: number) => {
   const sections = mergesSections(status, now)
@@ -478,9 +500,13 @@ export const mergesReading = (status: MergesStatus, now: number) => {
   const running = sections.groups.length
   const waiting = sections.waiting.length - stuck
 
-  // The listener stopped blocks the merges waiting (their gates never start): red, said in words.
+  // The listener stopped blocks the merges waiting or starting (their gates never start): red, said
+  // in words.
   const listenerStopped =
-    listenerWarning(status) !== undefined && sections.waiting.some(item => item.kind === 'merge')
+    listenerStoppedAt(status) !== undefined &&
+    status.items.some(
+      item => item.kind === 'merge' && (waitingStates.has(item.state) || item.state === 'starting')
+    )
 
   return {
     running,

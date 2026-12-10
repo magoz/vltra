@@ -584,63 +584,67 @@ once it was live: `Merges 3·2`).
   hairline on each side; beside it the usage line leaves under 91rem instead of 84rem): `Merges
   3·2`, the word muted (as `CPU`), what runs in ink, what waits muted, at the usage line's and the
   CPU's size; the figures red while a merge or `main` failed, a gate run is stuck (counted as
-  failed, not waiting; a pull request's own failure is not the reading's) or a merge waits on a
-  stopped box listener (`, box listener stopped` in its name); `Merges` alone, muted, when nothing
-  runs, waits or failed; nothing in ink after a minute without a fresh read. Its name: `Merges: 3
-  running, 2 waiting, 1 failed` (`Merges: idle`; `, no fresh read for over a minute`). While
-  `merge-queue` does not answer (and no read has), `Merges` alone, muted, named `Merges: merge-queue
-  unreachable`; its popover says so. The form is one component (`MergesReading.ts`). At 1440px
-  (90rem, the width the header is laid out for) the usage line has left, so a typical count line (`6
-  need you · 17 working (5 waiting, 7 subagents) · 2 stuck`) sits centred, whole; beside the usage
-  line it needs about 108rem (measured 2026-12-08: usage, Merges and CPU take 579px).
+  failed, not waiting; a pull request's own failure is not the reading's) or a merge waits or is
+  starting on a stopped box listener (`, box listener stopped` in its name); `Merges` alone, muted,
+  when nothing runs, waits or failed; nothing in ink after a minute without a fresh read. Its name:
+  `Merges: 3 running, 2 waiting, 1 failed` (`Merges: idle`; `, no fresh read for over a minute`).
+  While `merge-queue` does not answer (and no read has), `Merges` alone, muted, named `Merges:
+  merge-queue unreachable`; its popover says so. The form is one component (`MergesReading.ts`). At
+  1440px (90rem, the width the header is laid out for) the usage line has left, so a typical count
+  line (`6 need you · 17 working (5 waiting, 7 subagents) · 2 stuck`) sits centred, whole; beside
+  the usage line it needs about 108rem (measured 2026-12-08: usage, Merges and CPU take 579px).
 - **The popover** is a sibling of the host's (`HostLoad`, `HostPanel`, whose pieces it reuses): the
   same popup, a non-modal dialog named `Merges` (a press, the mouse resting or the keyboard's focus
   arriving opens it, the focus inside; the focus it gives back as it closes does not open it again;
   Escape, a press outside or the focus leaving closes it; at most 70% of the window, scrolling), its
   header (`Merges` at 13px semibold, beside it `o-o · prata · 5 merged this hour`: the repositories
-  with something going, the merges of the hour; `idle`). Under the title, in red, `box listener
-  stopped: merges wait` while the box's scale-set listener is stopped (the phone's sheet: atop its
-  body). Top to bottom: a quiet line when the box's queue is old (`box last polled 3m ago` once the
-  minter stopped, or while it should poll and has not for a minute; `box not polling` when it never
-  did; not while every slot is busy, when no poll runs) and when items were left out unread;
-  **SLOTS** (`8 of 16 · a job each`, a bar by run, the largest first, the legend `o-o #850 5`),
-  **RUNNERS** (`3 of 3 · 1 waiting for a slot`, full and light, the legend `full 2/2`), then under
-  the column heads **SLOTS · DONE · AGE**, top to bottom (the owner's order, 2026-12-08: what
-  merges, then what waits, then what ended), the groups, what is merging (testing, starting,
-  checking, landing, deploying, smoke-testing, in the list's order), each a 12.5px semibold title
-  row (`#850 kit lows…`, `main · no zone's wall date…`; a conventional-commit prefix and a squash's
-  `(#N)` dropped; linked to its pull request or run, never underlined, a hover inks it) with its
-  jobs running, its jobs done of those not skipped, its age; an 11px meta line `repo · kind · state
-  · what follows` (the state in ink; a run's own workflow, `o-o · main · smoke-testing · dev-smoke ·
-  after #848 merged`); its stage squares in the CPU legend's style (8px: ink running, grey done, an
-  outline not started, red failed, each status in words for a screen reader). The stages are its
-  workflow file's jobs, in the file's order, once `merge-queue` has read the file (`stages`): each
-  stage its jobs by status (a matrix's `unit (…)` its `unit (1/3)`…, a called workflow's `<stage> /
-  <job>`), a stage no job is yet an outline (a run waiting for a slot shows them all, before GitHub
-  lists a job; a merge with no run yet its gate workflow's, at the base's tip), and once GitHub says
-  the run `completed` (its `status`; without it, its merge past its gate run) a stage no job is did
-  not run (an `if:` kept it out: folded into `+N not run`); jobs of no stage after; a stage named by
-  an expression alone (`…`) takes only the jobs the named ones leave, shown by their own names.
-  Without them, its jobs in GitHub's order. One name and status as one, `e2e ×2`; a matrix's `(…)`
-  dropped; the skipped folded into `+3 skipped`. A failed or requeued merge's history (`history`,
-  from `merge-queue`) gives a quiet line a hover or the focus on its row shows (a screen reader
-  reads it all along): the last event once it failed, else how it was queued again (`queued (normal)
-  again after failed at gate: run gone (404) · 12m ago`). Below, quiet 11px sections: **WAITING**
-  (its count, in the queue's order; each row its title and state, its age, its stages, faint),
-  **FAILED** (its count, newest first; each row its state in red, `failed at prepare: merge
-  conflict`, then a line of cause) and **MERGED · LAST HOUR** (its count; three, newest first, then
-  `N more`). Nothing at all: `Nothing running, waiting, failed or merged this hour`.
+  with something going, the merges of the hour; `idle`). Under the title, in red, a line each
+  (truncated, whole in its title; the phone's sheet wraps it): `box listener stopped 3m ago: merges
+  wait` while the box's scale-set listener is stopped (since its last write), and `box left eat out:
+  scale set eat-gate: not found (404 Not Found)` for each repository the running listener left out
+  (the phone's sheet: atop its body). Top to bottom: a quiet line when the box's queue is old (`box
+  last polled 3m ago` once the minter stopped, or while it should poll and has not for a minute;
+  `box not polling` when it never did; not while every slot is busy, when no poll runs) and when
+  items were left out unread; **SLOTS** (`8 of 16 · a job each`, a bar by run, the largest first,
+  the legend `o-o #850 5`), **RUNNERS** (`3 of 3 · 1 waiting for a slot`, full and light, the legend
+  `full 2/2`), then under the column heads **SLOTS · DONE · AGE**, top to bottom (the owner's order,
+  2026-12-08: what merges, then what waits, then what ended), the groups, what is merging (testing,
+  starting, checking, landing, deploying, smoke-testing, in the list's order), each a 12.5px
+  semibold title row (`#850 kit lows…`, `main · no zone's wall date…`; a conventional-commit prefix
+  and a squash's `(#N)` dropped; linked to its pull request or run, never underlined, a hover inks
+  it) with its jobs running, its jobs done of those not skipped, its age; an 11px meta line `repo ·
+  kind · state · what follows` (the state in ink; a run's own workflow, `o-o · main · smoke-testing
+  · dev-smoke · after #848 merged`); its stage squares in the CPU legend's style (8px: ink running,
+  grey done, an outline not started, red failed, each status in words for a screen reader). The
+  stages are its workflow file's jobs, in the file's order, once `merge-queue` has read the file
+  (`stages`): each stage its jobs by status (a matrix's `unit (…)` its `unit (1/3)`…, a called
+  workflow's `<stage> / <job>`), a stage no job is yet an outline (a run waiting for a slot shows
+  them all, before GitHub lists a job; a merge with no run yet its gate workflow's, at the base's
+  tip), and once GitHub says the run `completed` (its `status`; without it, its merge past its gate
+  run) a stage no job is did not run (an `if:` kept it out: folded into `+N not run`); jobs of no
+  stage after; a stage named by an expression alone (`…`) takes only the jobs the named ones leave,
+  shown by their own names. Without them, its jobs in GitHub's order. One name and status as one,
+  `e2e ×2`; a matrix's `(…)` dropped; the skipped folded into `+3 skipped`. A failed or requeued
+  merge's history (`history`, from `merge-queue`) gives a quiet line a hover or the focus on its row
+  shows (a screen reader reads it all along): the last event once it failed, else how it was queued
+  again (`queued (normal) again after failed at gate: run gone (404) · 12m ago`). Below, quiet 11px
+  sections: **WAITING** (its count, in the queue's order; each row its title and state, its age, its
+  stages, faint), **FAILED** (its count, newest first; each row its state in red, `failed at
+  prepare: merge conflict`, then a line of cause) and **MERGED · LAST HOUR** (its count; three,
+  newest first, then `N more`). Nothing at all: `Nothing running, waiting, failed or merged this
+  hour`.
 - **Phone:** the reading is a column of Agents' meter box, between the quotas and the CPU: `MERGES`,
   `3·2` (red after a failure; `idle`, muted; `—`, muted, while `merge-queue` does not answer), ten
   cells of the slots running a job. A tap opens the popover's body as a sheet (`Merges`, the facts
   beside it).
-- **From `merge-queue` since its #20, #21, #25 and #29:** a run's `workflow` (a push to `main` by a
-  workflow named with the word `smoke`, not inside another word, is `smoke-testing`), its `stages`,
-  its GitHub `status` and `conclusion`; a merge with no run yet, its gate workflow's `stages`; an
-  entry's `history`; a gate run never picked up, `stalled`; the box's scale-set `listener`
-  (`running`, `stopped`; its runs are the queue's as any run, a branch or title not always read: a
-  row then says `run`). Each is optional: an older entry or a run not read yet goes without, and a
-  malformed one is read as absent (its item kept).
+- **From `merge-queue` since its #20, #21, #25, #29 and #32:** a run's `workflow` (a push to `main`
+  by a workflow named with the word `smoke`, not inside another word, is `smoke-testing`), its
+  `stages`, its GitHub `status` and `conclusion`; a merge with no run yet, its gate workflow's
+  `stages`; an entry's `history`; a gate run never picked up, `stalled`; the box's scale-set
+  `listener` (`running`, `stopped`; while it runs, the repositories it `skipped` and why; its runs
+  are the queue's as any run, a branch or title not always read: a row then says `run`). Each is
+  optional: an older entry or a run not read yet goes without, and a malformed one is read as absent
+  (its item kept).
 - **The contract:** `merge-queue`'s tests decode `/api/status` with a copy of `wire.ts`; a change to
   it is told to its owner, to copy it again.
 

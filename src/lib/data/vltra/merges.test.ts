@@ -192,12 +192,18 @@ describe('fromQueue', () => {
         ['magoz/geoplan-neo@48150000000', 'merge', 'stuck', 861, "PR 861's title"],
         // Not listed by the minter yet: among the waiting.
         ['magoz/prata#854', 'merge', 'waiting-slot', 854, 'feat: change 854'],
+        // A gate run stalled on the listener, its repository left out (merge-queue#32).
+        ['magoz/eat@48180000000', 'merge', 'stuck', 862, "PR 862's title"],
         ['magoz/o-o#850', 'merge', 'next-to-merge', 850, "PR 850's title"],
         // An urgent merge with no run yet.
         ['magoz/o-o#857', 'merge', 'next-to-merge', 857, "PR 857's title"]
       ])
-      // The box's listener, running (merge-queue#29).
-      expect(merges.listener).toEqual({ state: 'running', at: 1796764660000 })
+      // The box's listener, running (merge-queue#29), a repository it left out (#32).
+      expect(merges.listener).toEqual({
+        state: 'running',
+        at: 1796764660000,
+        skipped: [{ repo: 'magoz/eat', why: 'scale set eat-gate: not found (404 Not Found)' }]
+      })
       // Its workflow, its file's stages, its jobs; its entry's history from the queue's run.
       expect(merges.items[0]?.run).toEqual({
         id: 48161925457,
@@ -212,19 +218,19 @@ describe('fromQueue', () => {
         stages: ['static', 'unit (…)', 'test']
       })
       // A merge with no run yet: its gate workflow's stages at the base's tip (merge-queue#21).
-      expect(merges.items[11]?.stages).toEqual(['static', 'test'])
-      expect(merges.items[12]?.stages).toBeUndefined()
+      expect(merges.items[12]?.stages).toEqual(['static', 'test'])
+      expect(merges.items[13]?.stages).toBeUndefined()
       expect(merges.items[0]?.history?.map(event => event.what)).toEqual([
         'queued (normal) again after failed at gate: run gone (404)',
         'its turn: gating',
         'gate run 48161925457'
       ])
-      expect(merges.items[12]?.history).toEqual([{ at: 1796764000857, what: 'queued (urgent)' }])
+      expect(merges.items[13]?.history).toEqual([{ at: 1796764000857, what: 'queued (urgent)' }])
       // Older items (and entries) carry neither: absent.
       expect(merges.items[1]?.run?.stages).toBeUndefined()
-      expect(merges.items[11]?.history).toBeUndefined()
+      expect(merges.items[12]?.history).toBeUndefined()
       expect(merges.items[1]?.run?.class).toBe('light')
-      expect(merges.items[11]).toMatchObject({ after: 813, since: 1796764000850 })
+      expect(merges.items[12]).toMatchObject({ after: 813, since: 1796764000850 })
       // Admitted, no job started: its age from GitHub's start.
       expect(merges.items[1]?.since).toBe(1796764474000)
     })
