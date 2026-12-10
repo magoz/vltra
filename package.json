@@ -40,7 +40,7 @@
   "dependencies": {
     "@base-ui/react": "^1.8.0",
     "@effect/platform-node": "4.2.1",
-    "@opencode/client": "2.2.6",
+    "@opencode/client": "2.5.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cn": "^0.5.2",
@@ -62,7 +62,7 @@
     "@effect/language-service": "^0.87.2",
     "@effect/ui-devtools": "4.2.1",
     "@effect/vitest": "4.2.1",
-    "@opencode/protocol": "2.2.6",
+    "@opencode/protocol": "2.5.1",
     "@oxlint/plugins": "1.78.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/vite": "4.3.5",

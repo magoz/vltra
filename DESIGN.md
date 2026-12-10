@@ -696,7 +696,7 @@ On purpose:
 - **No database**: all state comes from OpenCode (including "seen"); vltra is stateless (its
   files hold the Web Push keys and devices, "Notifications", the user's settings, "Settings",
   and the host panel's last hour and day, "Host"; never session state).
-- **Effect pinned to `4.2.1`**, overriding `@opencode/client@2.2.6`'s exact `4.1.0` peer, so
+- **Effect pinned to `4.2.1`**, overriding `@opencode/client@2.5.1`'s exact `4.1.0` peer, so
   there is one Effect runtime; each client or Effect bump re-runs the integration suite.
 - **Long-lived watcher inside Next**: `instrumentation.ts` `register()` (Node runtime) starts
   the OpenCode watcher once in a `ManagedRuntime` (guarded against dev reloads); route
