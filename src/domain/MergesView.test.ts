@@ -16,6 +16,8 @@ import {
   isStageJob,
   runCompleted,
   runEnded,
+  isAlarming,
+  listenerWarning,
   mergesSections,
   stateText,
   stuckHint,
@@ -311,6 +313,36 @@ describe('stuck', () => {
   })
 })
 
+describe('the box listener', () => {
+  const stopped = { state: 'stopped', at: mergesNow - 3 * minute }
+
+  it('a stopped listener: a warning; red only while a merge waits', () => {
+    expect(listenerWarning(busyMerges)).toBeUndefined()
+    expect(listenerWarning({ listener: { state: 'running', at: mergesNow } })).toBeUndefined()
+    expect(listenerWarning({ listener: stopped })).toBe('box listener stopped: merges wait')
+
+    // #813 waits to merge: blocked, red, said.
+    const blocked = mergesReading({ ...busyMerges, listener: stopped }, mergesNow)
+
+    expect(blocked).toMatchObject({ failed: 0, listenerStopped: true })
+    expect(isAlarming(blocked)).toBe(true)
+    expect(readingLabel(blocked)).toBe('Merges: 3 running, 2 waiting, box listener stopped')
+
+    // No merge waiting (a pull request's run waits for a slot only): a warning, not red.
+    const quiet = mergesReading(
+      {
+        ...busyMerges,
+        listener: stopped,
+        items: busyMerges.items.filter(entry => entry.key !== 'magoz/o-o#813')
+      },
+      mergesNow
+    )
+
+    expect(quiet.listenerStopped).toBe(false)
+    expect(isAlarming(quiet)).toBe(false)
+  })
+})
+
 describe('history', () => {
   it('a requeued merge says how it came back; a failed one its last event', () => {
     expect(historyNote(item('magoz/o-o#847', failingMerges.items), failingNow)).toBe(
@@ -405,6 +437,7 @@ describe('the header', () => {
       running: 3,
       waiting: 2,
       failed: 0,
+      listenerStopped: false,
       idle: false,
       stale: false
     })

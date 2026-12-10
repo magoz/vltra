@@ -461,9 +461,14 @@ export const mergesFacts = (status: MergesStatus, now: number) => {
 /** A read older than this dims the reading: `merge-queue` or Vltra's link has gone quiet. */
 export const staleAfter = minute
 
+/** The popover's warning while the box's scale-set listener is stopped (merge-queue#29). */
+export const listenerWarning = (status: Pick<MergesStatus, 'listener'>) =>
+  status.listener?.state === 'stopped' ? 'box listener stopped: merges wait' : undefined
+
 /**
  * The header's reading: what runs (the groups), what waits, the merges and `main` that failed and
- * the gate runs stuck; idle with none of them; stale past a minute without a fresh read.
+ * the gate runs stuck; idle with none of them; stale past a minute without a fresh read;
+ * `listenerStopped` while the box's listener is stopped and a merge waits (red, as a failure).
  */
 export const mergesReading = (status: MergesStatus, now: number) => {
   const sections = mergesSections(status, now)
@@ -473,14 +478,23 @@ export const mergesReading = (status: MergesStatus, now: number) => {
   const running = sections.groups.length
   const waiting = sections.waiting.length - stuck
 
+  // The listener stopped blocks the merges waiting (their gates never start): red, said in words.
+  const listenerStopped =
+    listenerWarning(status) !== undefined && sections.waiting.some(item => item.kind === 'merge')
+
   return {
     running,
     waiting,
     failed,
+    listenerStopped,
     idle: running === 0 && waiting === 0 && failed === 0,
     stale: now - status.at > staleAfter
   }
 }
+
+/** Whether the reading's figures are red: a merge or `main` failed, a gate stuck, merges blocked. */
+export const isAlarming = (reading: Pick<MergesReading, 'failed' | 'listenerStopped'>) =>
+  reading.failed > 0 || reading.listenerStopped
 
 export type MergesReading = ReturnType<typeof mergesReading>
 
@@ -494,7 +508,9 @@ export const readingLabel = (reading: MergesReading) =>
           `${reading.waiting} waiting`,
           ...(reading.failed === 0 ? [] : [`${reading.failed} failed`])
         ].join(', ')
-  }${reading.stale ? ', no fresh read for over a minute' : ''}`
+  }${reading.listenerStopped ? ', box listener stopped' : ''}${
+    reading.stale ? ', no fresh read for over a minute' : ''
+  }`
 
 /** The reading's name while `merge-queue` does not answer (`Merges` alone, muted). */
 export const unreachableLabel = 'Merges: merge-queue unreachable'

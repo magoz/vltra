@@ -20,6 +20,7 @@ import {
   waitingForSlot
 } from '#domain/MergesView'
 import type { StageStatus } from '#domain/MergesView'
+import type { View } from 'effect/ui'
 import type { Html } from 'effect/ui/html'
 import { cn } from '../kit/ClassNames.ts'
 import {
@@ -203,7 +204,16 @@ const QuietRow = <M>(h: Html.H<M>, item: MergesItem, now: number) =>
       item.state === 'failed' && item.cause !== undefined
         ? h.p.attr('title', item.cause).class('truncate pl-6').children(item.cause)
         : null,
-      isStuck(item) ? h.p.class('truncate pl-6').children(stuckHint) : null,
+      isStuck(item)
+        ? h.p
+            .attrs({
+              title: stuckHint,
+              // merge-queue's note in the history line says it already: read once.
+              'aria-hidden': historyNote(item, now) === undefined ? undefined : 'true'
+            })
+            .class('truncate pl-6')
+            .children(stuckHint)
+        : null,
       HistoryLine(h, item, now, 'pl-6'),
       item.state === 'failed' || isStuck(item) ? null : Stages(h, item, 'pl-6 opacity-75')
     )
@@ -274,7 +284,12 @@ const Bars = <M>(h: Html.H<M>, status: MergesStatus) => {
 export const MergesPanel = <M>(
   h: Html.H<M>,
   status: MergesStatus,
-  options: { readonly now: number; readonly className?: string }
+  options: {
+    readonly now: number
+    readonly className?: string
+    /** A line above everything (the sheet's listener warning). */
+    readonly before?: View.Input<M>
+  }
 ) => {
   const { now } = options
   const sections = mergesSections(status, now)
@@ -288,6 +303,7 @@ export const MergesPanel = <M>(
   const notes = [minterNote(status), unreadableNote(status)].filter(note => note !== undefined)
 
   return h.div.class(cn('flex flex-col whitespace-normal', options.className)).children(
+    options.before,
     // The box's queue gone old, items left out: a quiet line each, above the bars.
     notes.map(note =>
       h.p.key(note).class('text-muted-foreground pb-2 text-[11px] leading-none').children(note)
