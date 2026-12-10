@@ -21,7 +21,7 @@ import {
 } from '@/lib/services/opencode/testing/opencode-server'
 import type { JsonValue, OpenCodeServer } from '@/lib/services/opencode/testing/opencode-server'
 
-// Runs Vltra against a real, isolated, throwaway `opencode serve` (v2.2.6). No model is ever
+// Runs Vltra against a real, isolated, throwaway `opencode serve` (v2.5.1). No model is ever
 // called: sessions use an unavailable model so prompts fail fast, and outbound HTTP is blocked.
 
 const binary = findOpenCode()

@@ -28,7 +28,7 @@ import { Repos } from '@/lib/services/repos/service'
 import type { Worktrees } from '@/lib/services/worktrees/service'
 import { makeFakeWorktrees } from '@/lib/services/worktrees/testing/fake-worktrees'
 
-// The launcher against a real, isolated, throwaway `opencode serve` (v2.2.6) with OpenCode's
+// The launcher against a real, isolated, throwaway `opencode serve` (v2.5.1) with OpenCode's
 // DEFAULT git worktree strategy: the dotfiles plugin is not loaded there. Temp repositories only;
 // the default model is unavailable, so no prompt ever reaches a model.
 
