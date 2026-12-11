@@ -1,7 +1,7 @@
 import { Array as Arr, Option, Schema, SchemaGetter } from 'effect'
 
 // The part of `merge-queue`'s `GET /api/status` Vltra reads (magoz/merge-queue `src/api/status.ts`,
-// `src/api/box.ts` and `src/api/queue.ts` at 510ae6c), copied: a field Vltra does not read is left
+// `src/api/box.ts` and `src/api/queue.ts` at 5864073), copied: a field Vltra does not read is left
 // out (a decode keeps what it knows). Tolerant: a field Vltra only puts into words, or only compares
 // with a value it knows, is any string (a new one gets a fallback word); each queue entry, queue item
 // and the latest failure is read on its own, and one Vltra cannot read is left out and counted
@@ -24,12 +24,16 @@ export type ViewOutcome = typeof ViewOutcome.Type
 export const EntryStateName = Schema.String
 
 /**
- * The gate's own stage: `queued`, `preparing`, `gate`, `checks`, `landing`, `merged`, `deploy`,
- * `done`, or one Vltra does not know (read from the view's stage and outcome).
+ * The gate's own stage: `queued`, `preparing`, `gate`, `checks`, `required` (waiting for the base's
+ * other required checks, merge-queue#38), `landing`, `merged`, `deploy`, `done`, or one Vltra does
+ * not know (read from the view's stage and outcome).
  */
 export const GateStage = Schema.String
 
-/** Why a request was not gated (`MERGE_CONFLICT`…; one Vltra does not know in its own words). */
+/**
+ * Why a request was not gated (`MERGE_CONFLICT`, `REQUIRED_CHECK_FAILED`…; one Vltra does not know
+ * in its own words).
+ */
 export const RefusalReason = Schema.String
 
 /** How a gate ended (a merge's verification and a dry run's facts left out). */
@@ -89,6 +93,11 @@ const lenient = <A, I>(schema: Schema.Codec<A, I>) => {
 /** An entry's history, oldest first, capped (its first event, then the latest); absent before it. */
 const History = lenient(Schema.Array(EntryEvent))
 
+/** A check the base's rules require, and its state on the head. */
+export const RequiredCheck = Schema.Struct({ name: Schema.String, state: Schema.String })
+
+export type RequiredCheck = typeof RequiredCheck.Type
+
 /** The fields `merge-queue`'s entries and tm.sh's share. */
 const viewFields = {
   pr: Schema.Int,
@@ -119,7 +128,13 @@ export const QueueEntry = Schema.Struct({
   gateStage: GateStage,
   result: Schema.optionalKey(GateOutcome),
   deploy: Schema.optionalKey(DeployWatch),
-  history: History
+  history: History,
+  /**
+   * The checks the base's rules require beyond the gate's own (merge-queue#38), each with its state
+   * on the head when last read (`success`, `pending`, `failure`, `missing`, or another); absent when
+   * none is required. Read leniently: a malformed list is absent, its entry kept.
+   */
+  requiredChecks: lenient(Schema.Array(RequiredCheck))
 })
 
 export type QueueEntry = typeof QueueEntry.Type

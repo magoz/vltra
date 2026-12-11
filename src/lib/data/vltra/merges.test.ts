@@ -330,6 +330,98 @@ describe('fromQueue', () => {
     })
   })
 
+  it("the base's other required checks: waited for, a red one named (merge-queue#38)", () => {
+    const red = [{ name: 'districts-release', state: 'failure' }]
+
+    const refusalDetail = [
+      "the base's rules require districts-release failure on the head, and it failed: fix or",
+      're-run it, then queue it again'
+    ].join(' ')
+
+    const [waiting, refused, unread, gateFailed, neverReported] = fromQueue(
+      status([
+        gating(860, {
+          gateStage: 'required',
+          stageAt: now - 2 * minute,
+          requiredChecks: [{ name: 'districts-release', state: 'pending' }]
+        }),
+        entry(861, {
+          state: 'ended',
+          outcome: 'failed',
+          gateStage: 'done',
+          requiredChecks: red,
+          result: GateOutcome.cases.Refused.make({
+            reason: 'REQUIRED_CHECK_FAILED',
+            detail: refusalDetail
+          })
+        }),
+        // Its checks' states not sent: the reason in words, merge-queue's detail as cause.
+        entry(862, {
+          state: 'ended',
+          outcome: 'failed',
+          gateStage: 'done',
+          result: GateOutcome.cases.Refused.make({
+            reason: 'REQUIRED_CHECK_FAILED',
+            detail: refusalDetail
+          })
+        }),
+        entry(863, {
+          state: 'ended',
+          stage: 'gate',
+          outcome: 'failed',
+          gateStage: 'done',
+          requiredChecks: red,
+          result: failed({
+            stage: 'required',
+            detail: 'required check districts-release failure failed on the head'
+          })
+        }),
+        entry(864, {
+          state: 'ended',
+          stage: 'gate',
+          outcome: 'failed',
+          gateStage: 'done',
+          requiredChecks: [{ name: 'districts-release', state: 'missing' }],
+          result: failed({
+            stage: 'required',
+            detail:
+              'districts-release never reported on the head (a workflow skipped by a paths: …)'
+          })
+        })
+      ]),
+      now
+    ).items
+
+    expect(waiting).toMatchObject({
+      key: 'magoz/o-o#860',
+      state: 'waiting-required',
+      since: now - 2 * minute,
+      requiredChecks: [{ name: 'districts-release', state: 'pending' }]
+    })
+    expect(refused).toMatchObject({
+      failedAt: 'prepare',
+      failure: 'required check',
+      cause: 'districts-release failed on the head › fix or re-run it, then queue it again'
+    })
+    expect(unread).toMatchObject({
+      failedAt: 'prepare',
+      failure: 'required check',
+      cause:
+        "the base's rules require districts-release failure on the head, and it failed › fix or re-run it, then queue it again"
+    })
+    expect(gateFailed).not.toHaveProperty('failure')
+    expect(gateFailed).toMatchObject({
+      failedAt: 'required checks',
+      cause: 'districts-release failed on the head'
+    })
+    // Never reported, not red: merge-queue's words, its hint among them.
+    expect(neverReported).not.toHaveProperty('failure')
+    expect(neverReported).toMatchObject({
+      failedAt: 'required checks',
+      cause: 'districts-release never reported on the head (a workflow skipped by a paths: …)'
+    })
+  })
+
   it('leaves out a cancelled merge and a dry run; their gate runs are listed as they are', () => {
     expect(
       states(

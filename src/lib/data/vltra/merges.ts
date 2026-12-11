@@ -77,6 +77,7 @@ const gateStageWords = new Map([
   ['preparing', 'prepare'],
   ['gate', 'gate'],
   ['checks', 'checks'],
+  ['required', 'required checks'],
   ['landing', 'land'],
   ['merged', 'land'],
   ['deploy', 'deploy'],
@@ -107,6 +108,35 @@ const refusalCause = (detail: string) => {
   const split = detail.indexOf(': ')
 
   return split > 0 ? `${detail.slice(0, split)} › ${detail.slice(split + 2)}` : detail
+}
+
+/** The required checks that failed on its head, by name: `districts-release`. */
+const failedChecks = (entry: QueueEntry) =>
+  (entry.requiredChecks ?? []).filter(check => check.state === 'failure').map(check => check.name)
+
+/** The checks that failed, named on a cause line: `districts-release failed on the head`. */
+const failedOnHead = (failed: ReadonlyArray<string>) => `${failed.join(', ')} failed on the head`
+
+/**
+ * A required check red on the head before the gate run: `required check` (`failed at prepare:
+ * required check`, as short as a merge conflict's), its cause line naming the check, then
+ * merge-queue's advice (`districts-release failed on the head › fix or re-run it, then queue it
+ * again`); without the checks' states, merge-queue's words.
+ */
+const requiredRefusal = (
+  entry: QueueEntry,
+  detail: string
+): Pick<Standing, 'failure' | 'cause'> => {
+  const failed = failedChecks(entry)
+  const advice = detail.lastIndexOf(': ')
+
+  return {
+    failure: 'required check',
+    cause:
+      failed.length === 0 || advice < 0
+        ? refusalCause(detail)
+        : `${failedOnHead(failed)} › ${detail.slice(advice + 2)}`
+  }
 }
 
 /** A merged entry: deploying or smoke-testing while watched, then deployed or failed; else merged. */
@@ -155,17 +185,27 @@ const queueStanding = (entry: QueueEntry, run: QueueRun | undefined): Standing |
         state: 'failed',
         since: entry.updatedAt,
         failedAt: 'prepare',
-        // One Vltra does not know, in its own words: `SOME_REASON` → `some reason`.
-        failure:
-          refusalWords.get(refusal.reason) ?? refusal.reason.toLowerCase().replaceAll('_', ' '),
-        cause: refusalCause(refusal.detail)
+        ...(refusal.reason === 'REQUIRED_CHECK_FAILED'
+          ? requiredRefusal(entry, refusal.detail)
+          : {
+              // One Vltra does not know, in its own words: `SOME_REASON` → `some reason`.
+              failure:
+                refusalWords.get(refusal.reason) ??
+                refusal.reason.toLowerCase().replaceAll('_', ' '),
+              cause: refusalCause(refusal.detail)
+            })
       }),
-      Failed: (failure): Standing => ({
-        state: 'failed',
-        since: entry.updatedAt,
-        failedAt: gateStageWords.get(failure.stage) ?? failure.stage,
-        ...failureOf(failure.detail)
-      }),
+      Failed: (failure): Standing => {
+        const failed = failure.stage === 'required' ? failedChecks(entry) : []
+
+        return {
+          state: 'failed',
+          since: entry.updatedAt,
+          failedAt: gateStageWords.get(failure.stage) ?? failure.stage,
+          // A required check red: named on the cause line; else merge-queue's words.
+          ...(failed.length === 0 ? failureOf(failure.detail) : { cause: failedOnHead(failed) })
+        }
+      },
       Merged: () => mergedStanding(entry)
     })
   }
@@ -178,6 +218,8 @@ const queueStanding = (entry: QueueEntry, run: QueueRun | undefined): Standing |
       return gatingStanding(entry, run)
     case 'checks':
       return { state: 'checking', since: entry.stageAt }
+    case 'required':
+      return { state: 'waiting-required', since: entry.stageAt }
     case 'landing':
       return { state: 'landing', since: entry.stageAt }
     case 'merged':
@@ -274,7 +316,8 @@ const entryItem = (
   url: pullUrl(entry.repo, entry.pr),
   ...standing,
   run: run === undefined ? undefined : toRun(run),
-  history: (entry.source === 'merge-queue' ? entry.history : undefined) ?? run?.history
+  history: (entry.source === 'merge-queue' ? entry.history : undefined) ?? run?.history,
+  requiredChecks: entry.source === 'merge-queue' ? entry.requiredChecks : undefined
 })
 
 /** A box run no merge holds: a pull request's, a push to `main`'s, a gate's (tm.sh's), another. */

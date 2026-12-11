@@ -225,6 +225,34 @@ describe('MergeQueueLive', () => {
       })
   )
 
+  it.effect("reads an entry's required checks (merge-queue#38); a malformed list as absent", () =>
+    Effect.gen(function* () {
+      const [first, second] = liveEntries?.entries ?? []
+      const checks = [{ name: 'districts-release', state: 'pending', detail: 'in_progress' }]
+
+      answer(
+        200,
+        JSON.stringify(
+          withEntries([
+            { ...first, gateStage: 'required', requiredChecks: checks },
+            { ...second, requiredChecks: [{ name: 'districts-release' }] }
+          ])
+        )
+      )
+
+      const status = yield* (yield* makeMergeQueue(base)).status
+      const [waiting, odd] = status.queues[0]?.entries ?? []
+
+      expect(status.unreadable).toBe(0)
+      // Its `detail` is not read.
+      expect(waiting).toMatchObject({
+        gateStage: 'required',
+        requiredChecks: [{ name: 'districts-release', state: 'pending' }]
+      })
+      expect(odd?.source === 'merge-queue' ? odd.requiredChecks : 'not read').toBeUndefined()
+    })
+  )
+
   it.effect("reads a malformed listener's skipped as absent, the listener kept", () =>
     Effect.gen(function* () {
       answer(

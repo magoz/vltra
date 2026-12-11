@@ -160,7 +160,13 @@ const GroupBlock = <M>(h: Html.H<M>, item: MergesItem, now: number) => {
         .class(cn(columns, 'text-[12.5px] font-semibold'))
         .children(ItemLink(h, item), Figures(h, itemFigures(item, now))),
       h.p
-        .class('text-muted-foreground truncate text-[11px]')
+        .class(
+          cn(
+            'text-muted-foreground text-[11px]',
+            // The required checks it waits for, each with its state: whole, wrapped.
+            item.state === 'waiting-required' ? 'whitespace-normal' : 'truncate'
+          )
+        )
         .children(
           meta.lead,
           h.span.class('text-foreground').children(meta.state),

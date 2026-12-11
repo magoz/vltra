@@ -54,6 +54,7 @@ const groupStates: ReadonlySet<MergesState> = new Set([
   'testing',
   'starting',
   'checking',
+  'waiting-required',
   'landing',
   'deploying',
   'smoke-testing'
@@ -82,9 +83,10 @@ export const mergedShown = 3
 
 /**
  * The one list in the popover's parts, top to bottom (the owner's order, 2026-12-08): what is
- * merging (the groups: testing, starting, checking, landing, deploying, smoke-testing, in the
- * list's order), what waits (WAITING: for a slot or next to merge, in the queue's order), then what
- * ended: what failed (newest first) and what merged in the last hour (newest first).
+ * merging (the groups: testing, starting, checking, waiting for required checks, landing,
+ * deploying, smoke-testing, in the list's order), what waits (WAITING: for a slot or next to merge,
+ * in the queue's order), then what ended: what failed (newest first) and what merged in the last
+ * hour (newest first).
  */
 export const mergesSections = (status: MergesStatus, now: number) => {
   const groups = status.items.filter(item => groupStates.has(item.state))
@@ -109,6 +111,15 @@ export const mergesSections = (status: MergesStatus, now: number) => {
 
 export type MergesSections = ReturnType<typeof mergesSections>
 
+/**
+ * Waiting for the base's other required checks, each with its state: `waiting for districts-release
+ * (pending)`; `waiting for required checks` before they are read.
+ */
+const requiredText = (checks: MergesItem['requiredChecks']) =>
+  checks === undefined || checks.length === 0
+    ? 'waiting for required checks'
+    : `waiting for ${checks.map(check => `${check.name} (${check.state})`).join(', ')}`
+
 /** An item's state in words: `testing`, `waiting for a slot`, `next to merge, after #850`… */
 export const stateText = (item: MergesItem): string => {
   switch (item.state) {
@@ -118,6 +129,8 @@ export const stateText = (item: MergesItem): string => {
       return item.after === undefined ? 'next to merge' : `next to merge, after #${item.after}`
     case 'starting':
       return 'starting its tests'
+    case 'waiting-required':
+      return requiredText(item.requiredChecks)
     case 'failed':
       return `failed at ${item.failedAt ?? 'a step'}${item.failure === undefined ? '' : `: ${item.failure}`}`
     default:
@@ -156,6 +169,7 @@ export const metaTail = (item: MergesItem, now: number): string | undefined => {
     case 'testing':
       return 'then checks › land › deploy › smoke'
     case 'checking':
+    case 'waiting-required':
       return 'then land › deploy › smoke'
     case 'landing':
       return 'then deploy › smoke'
@@ -256,6 +270,7 @@ const isOnlyExpression = (stage: string) => stage.replace(/[…\s()/,-]/g, '') =
 /** The states past a merge's gate run: its run has ended (merge-queue sends no run status yet). */
 const endedStates: ReadonlySet<MergesState> = new Set([
   'checking',
+  'waiting-required',
   'landing',
   'deploying',
   'smoke-testing',
