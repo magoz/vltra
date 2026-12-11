@@ -132,6 +132,34 @@ describe('meta lines', () => {
   })
 })
 
+describe('required checks', () => {
+  it("waiting for the base's other required checks: merging, each check with its state", () => {
+    const base = item('magoz/o-o#850')
+
+    const waiting: MergesItem = {
+      ...base,
+      state: 'waiting-required',
+      requiredChecks: [
+        { name: 'districts-release', state: 'pending' },
+        { name: 'lint', state: 'success' }
+      ]
+    }
+
+    expect(Object.values(metaParts(waiting, mergesNow)).filter(Boolean).join('')).toBe(
+      'o-o · merge · waiting for districts-release (pending), lint (success)then land › deploy › smoke'
+    )
+    // Before merge-queue sends their states.
+    expect(stateText({ ...waiting, requiredChecks: undefined })).toBe('waiting for required checks')
+    // Merging, past its gate run.
+    expect(
+      mergesSections({ ...busyMerges, items: [waiting] }, mergesNow).groups.map(
+        entry => entry.state
+      )
+    ).toEqual(['waiting-required'])
+    expect(runEnded(waiting)).toBe(true)
+  })
+})
+
 describe('stage squares', () => {
   it("in GitHub's order, same name and status as one, the skipped counted", () => {
     expect(stageLegend(run('magoz/o-o#850'))).toEqual({

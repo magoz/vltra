@@ -36,9 +36,9 @@ export type MergesKind = typeof MergesKind.Type
  * Its one state: running its tests on the box, waiting for a slot (GitHub started it, the box has
  * not admitted it), stuck (a gate run the box has not picked up ten minutes after its dispatch
  * while a slot was free: cancel the merge, queue it again), next to merge (queued, not started),
- * starting (its merge prepared, its run dispatched), checking (the gate's checks), landing,
- * deploying, smoke-testing, deployed (or merged, when its deploy is not watched), failed. A
- * cancelled merge or a dry run is not listed.
+ * starting (its merge prepared, its run dispatched), checking (the gate's checks), waiting for the
+ * base's other required checks (`requiredChecks`), landing, deploying, smoke-testing, deployed (or
+ * merged, when its deploy is not watched), failed. A cancelled merge or a dry run is not listed.
  */
 export const MergesState = Schema.Literals([
   'testing',
@@ -47,6 +47,7 @@ export const MergesState = Schema.Literals([
   'next-to-merge',
   'starting',
   'checking',
+  'waiting-required',
   'landing',
   'deploying',
   'smoke-testing',
@@ -113,7 +114,14 @@ export const MergesItem = Schema.Struct({
   /** A merge with no run yet: what its gate run will run (its gate workflow's jobs), once read. */
   stages: Schema.optional(Schema.Array(Schema.String)),
   /** A merge's history, oldest first (`queued (normal) again after failed at gate: …`), capped. */
-  history: Schema.optional(Schema.Array(MergesEvent))
+  history: Schema.optional(Schema.Array(MergesEvent)),
+  /**
+   * The checks the base's rules require beyond the gate's own, each with its state on the head
+   * (`success`, `pending`, `failure`, `missing`, or another): what `waiting-required` waits for.
+   */
+  requiredChecks: Schema.optional(
+    Schema.Array(Schema.Struct({ name: Schema.String, state: Schema.String }))
+  )
 })
 
 export type MergesItem = typeof MergesItem.Type

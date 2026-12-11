@@ -559,9 +559,9 @@ once it was live: `Merges 3·2`).
   entry: one item; a merge with no run yet sits where its run will go; a run not listed by the
   minter yet, `unseen`, waits among the waiting; a `skipped` run, which takes no runner, shows only
   as its merge's), then the merges of `queues` that `queue` does not hold (past their gate run:
-  checking, landing, deploying, deployed, failed; every merge where no minter runs), then `main`'s
-  failure from `box`, whose counts draw SLOTS and RUNNERS. The priority classes (`order`, an item's
-  `class`) are not read: the list keeps the queue's order.
+  checking, waiting for required checks, landing, deploying, deployed, failed; every merge where no
+  minter runs), then `main`'s failure from `box`, whose counts draw SLOTS and RUNNERS. The priority
+  classes (`order`, an item's `class`) are not read: the list keeps the queue's order.
 - **Tolerant reading:** a value `merge-queue` adds never blanks the reading. What Vltra only puts
   into words or compares with values it knows is any string (a refusal it does not know in its own
   words, `NEW_REASON` → `new reason`; a gate stage it does not know read from the view's stage; a
@@ -574,12 +574,18 @@ once it was live: `Merges 3·2`).
   box has not admitted it), `stuck` (a gate run the box has not picked up ten minutes after its
   dispatch while a slot was free, `merge-queue`'s `stalled`: in red in WAITING, with `not picked up
   by box: cancel and queue again`, a failure of the reading's), `next to merge, after #850` (queued,
-  after the one it waits for, `merge-queue`'s `detail`), `starting its tests`, `checking`,
-  `landing`, `deploying`, `smoke-testing`, `deployed` (or `merged` when its deploy is not watched),
-  `failed at <stage>` (`prepare: merge conflict`, `gate`, `land`, `deploy`, `smoke`; `main`'s
-  failure at its failed job, for an hour unless `main` tests again). A cancelled merge and a dry run
-  are not listed. A pull request's own run is `pr`, a push to `main` is `main` (`after #848 merged`:
-  its squash's `(#N)`, else the merged entry its cut title begins), anything else a run.
+  after the one it waits for, `merge-queue`'s `detail`), `starting its tests`, `checking`, `waiting
+  for districts-release (pending)` (the base's other required checks, each with its state, waited
+  for before the landing: merging, its meta line wrapped, never cut; `waiting for required checks`
+  before their states are read), `landing`, `deploying`, `smoke-testing`, `deployed` (or `merged`
+  when its deploy is not watched), `failed at <stage>` (`prepare: merge conflict`, `prepare:
+  required check` (a required check red before the gate run; its cause line names it, then
+  merge-queue's advice: `districts-release failed on the head › fix or re-run it, then queue it
+  again`), `gate`, `required checks` (its cause line `districts-release failed on the head`, or
+  merge-queue's words), `land`, `deploy`, `smoke`; `main`'s failure at its failed job, for an hour
+  unless `main` tests again). A cancelled merge and a dry run are not listed. A pull request's own
+  run is `pr`, a push to `main` is `main` (`after #848 merged`: its squash's `(#N)`, else the merged
+  entry its cut title begins), anything else a run.
 - **The reading** (desktop: the header's right, between the usage line and the host's load, a
   hairline on each side; beside it the usage line leaves under 91rem instead of 84rem): `Merges
   3·2`, the word muted (as `CPU`), what runs in ink, what waits muted, at the usage line's and the
@@ -640,15 +646,16 @@ once it was live: `Merges 3·2`).
   `3·2` (red after a failure; `idle`, muted; `—`, muted, while `merge-queue` does not answer), ten
   cells of the slots running a job. A tap opens the popover's body as a sheet (`Merges`, the facts
   beside it).
-- **From `merge-queue` since its #20, #21, #25, #29, #32 and #36:** a run's `workflow` (a push to
-  `main` by a workflow named with the word `smoke`, not inside another word, is `smoke-testing`),
+- **From `merge-queue` since its #20, #21, #25, #29, #32, #36 and #38:** a run's `workflow` (a push
+  to `main` by a workflow named with the word `smoke`, not inside another word, is `smoke-testing`),
   its `stages`, its GitHub `status` and `conclusion`; a merge with no run yet, its gate workflow's
   `stages`; an entry's `history`; a gate run never picked up, `stalled`; the box's scale-set
   `listener` (`running`, `stopped`; while it runs, the repositories it `skipped` and why; its runs
   are the queue's as any run, a branch or title not always read: a row then says `run`); the box's
   `listener` budgets (heavy and its reserve, light, tail; the minter's `full` and `light` optional
-  too) and the minter's `no-slots`. Each is optional: an older entry or a run not read yet goes
-  without, and a malformed one is read as absent (its item kept).
+  too) and the minter's `no-slots`; an entry's `requiredChecks` (`name`, `state`), the gate stage
+  `required` and the refusal `REQUIRED_CHECK_FAILED`. Each is optional: an older entry or a run not
+  read yet goes without, and a malformed one is read as absent (its item kept).
 - **The contract:** `merge-queue`'s tests decode `/api/status` with a copy of `wire.ts`; a change to
   it is told to its owner, to copy it again.
 

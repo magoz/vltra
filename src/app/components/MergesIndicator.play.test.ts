@@ -5,12 +5,14 @@ import {
   idleMerges,
   mergesNow
 } from '#domain/testing/MergesFixtures'
-import { layer } from '@effect/vitest'
-import { Effect, Layer } from 'effect'
+import { assert, layer } from '@effect/vitest'
+import { Effect, Layer, Predicate } from 'effect'
 import { TestClock } from 'effect/testing'
 import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing'
 import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing'
 import { Locator, TestHost } from 'effect/ui/testing'
+import type { TestNode } from 'effect/ui/testing/TestHost'
+import type { MergesItem } from '#domain/Merges'
 import { MergesIndicator, MergesRead } from './MergesIndicator.ts'
 
 // The box's merges and test runs in the desktop header: the reading (`Merges 3·2`), and the popover a
@@ -342,23 +344,89 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
       })
   )
 
-  it.effect("RUNNERS: the listener's budgets, heavy's reserve said; no minter note", () =>
+  it.effect(
+    "RUNNERS: the listener's budgets, heavy's reserve said, tail in its tone; no minter note",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(MergesIndicator, {
+          read: MergesRead.Shown({
+            merges: {
+              ...busyMerges,
+              // Every slot the listener's (merge-queue#36): the minter's caps say nothing.
+              minter: 'no-slots',
+              polledAt: mergesNow - 5 * 60_000,
+              full: { used: 0, cap: 1 },
+              light: { used: 0, cap: 1 },
+              budgets: {
+                heavy: { used: 5, cap: 11 },
+                reserve: 6,
+                light: { used: 2, cap: 3 },
+                tail: { used: 1, cap: 2 }
+              }
+            }
+          }),
+          now: mergesNow
+        })
+
+        yield* play.click(reading)
+
+        yield* play
+          .expect(region('Box'))
+          .toHaveText(
+            /Runners8 of 16 · 1 waiting for a slotheavy 5\/11 \(reserve 6\)light 2\/3tail 1\/2$/
+          )
+
+        // Each class in its own ink step on the bar, the tail's (tone 3) as the legend's swatch.
+        const parts = play.root
+          .all(within(region('Box'), HtmlLocator.role('img', { name: 'Runners by queue' })))
+          .flatMap(bar => (Predicate.isTagged(bar, 'Element') ? bar.children : []))
+          .flatMap(part =>
+            Predicate.isTagged(part, 'Element')
+              ? [[part.attrs['data-tone'], part.attrs.style ?? ''] as const]
+              : []
+          )
+
+        assert.deepStrictEqual(
+          parts.map(([tone]) => tone),
+          ['1', '2', '3', 'empty']
+        )
+        assert.match(parts[2]?.[1] ?? '', /background:\s*var\(--chart-3\)/)
+
+        // The legend's swatches, in its order: heavy, light, tail.
+        const swatches = (node: TestNode): ReadonlyArray<string> =>
+          Predicate.isTagged(node, 'Element')
+            ? node.tag === 'i'
+              ? [node.attrs.style ?? '']
+              : node.children.flatMap(swatches)
+            : []
+
+        const legend = play.root.get(
+          within(
+            region('Box'),
+            Locator.attr('title', 'heavy 5/11 (reserve 6) · light 2/3 · tail 1/2')
+          )
+        )
+
+        assert.match(swatches(legend)[2] ?? '', /background:\s*var\(--chart-3\)/)
+        yield* play.expect(popup).toHaveText(/^(?!.*box last polled).*$/)
+      })
+  )
+
+  it.effect("a merge waiting for the base's other required checks: each check, wrapped", () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(MergesIndicator, {
         read: MergesRead.Shown({
           merges: {
             ...busyMerges,
-            // Every slot the listener's (merge-queue#36): the minter's caps say nothing.
-            minter: 'no-slots',
-            polledAt: mergesNow - 5 * 60_000,
-            full: { used: 0, cap: 1 },
-            light: { used: 0, cap: 1 },
-            budgets: {
-              heavy: { used: 5, cap: 11 },
-              reserve: 6,
-              light: { used: 2, cap: 3 },
-              tail: { used: 0, cap: 2 }
-            }
+            items: busyMerges.items.map((item): MergesItem =>
+              item.key === 'magoz/o-o#850'
+                ? {
+                    ...item,
+                    state: 'waiting-required',
+                    requiredChecks: [{ name: 'districts-release', state: 'pending' }]
+                  }
+                : item
+            )
           }
         }),
         now: mergesNow
@@ -366,12 +434,16 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
 
       yield* play.click(reading)
 
+      const meta = Locator.text(
+        'o-o · merge · waiting for districts-release (pending) · then land › deploy › smoke',
+        { exact: true }
+      )
+
+      yield* play.expect(within(HtmlLocator.role('list', { name: 'Running' }), meta)).toExist()
+      // Never cut: the checks' states read whole.
       yield* play
-        .expect(region('Box'))
-        .toHaveText(
-          /Runners7 of 16 · 1 waiting for a slotheavy 5\/11 \(reserve 6\)light 2\/3tail 0\/2$/
-        )
-      yield* play.expect(popup).toHaveText(/^(?!.*box last polled).*$/)
+        .expect(meta)
+        .toHaveAttribute('class', /^(?!.*\btruncate\b).*\bwhitespace-normal\b/)
     })
   )
 
