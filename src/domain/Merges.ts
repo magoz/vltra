@@ -159,6 +159,14 @@ export const MergesStatus = Schema.Struct({
   unreadable: Schema.optional(Schema.Number),
   /** Absent where no minter runs (no slots or runners to show). */
   slots: Schema.optional(MergesCount),
+  history: Schema.optional(
+    Schema.Struct({
+      jobs: Schema.Int,
+      meanWaitSeconds: Schema.Int,
+      hostedMinutes: Schema.Int,
+      apiCachePercent: Schema.optionalKey(Schema.Int)
+    })
+  ),
   /** The minter's full and light runs of their caps; RUNNERS's without `budgets`. */
   full: Schema.optional(MergesCount),
   light: Schema.optional(MergesCount),

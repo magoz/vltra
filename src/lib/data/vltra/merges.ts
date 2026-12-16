@@ -489,6 +489,7 @@ export const fromQueue = (status: Status, now: number): MergesStatus => {
     listener: status.queue?.listener,
     unreadable: status.unreadable === 0 ? undefined : status.unreadable,
     slots: box?.box.slots,
+    history: box?.box.history,
     full: box?.box.full,
     light: box?.box.light,
     budgets: box?.box.listener,

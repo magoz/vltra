@@ -274,6 +274,15 @@ const Bars = <M>(h: Html.H<M>, status: MergesStatus) => {
       TitleRow(h, 'Slots', slotsFigure(slots), ' · a job each'),
       StackBar(h, 'Slots by run', bySlot.parts),
       Legend(h, bySlot.legend, value => String(value)),
+      status.history !== undefined &&
+        h.p
+          .class('text-muted-foreground mt-2 text-[11px] tabular-nums')
+          .children(
+            `Last ${status.history.jobs} jobs · ${status.history.meanWaitSeconds}s avg wait · ~${status.history.hostedMinutes} hosted min saved`,
+            status.history.apiCachePercent === undefined
+              ? null
+              : ` · ${status.history.apiCachePercent}% API cache hits`
+          ),
       runners !== undefined &&
         h.div.class(sectionRule).children(
           TitleRow(h, 'Runners', runners.figure, runners.note),

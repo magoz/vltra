@@ -354,6 +354,7 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
               ...busyMerges,
               // Every slot the listener's (merge-queue#36): the minter's caps say nothing.
               minter: 'no-slots',
+              history: { jobs: 32, meanWaitSeconds: 14, hostedMinutes: 81, apiCachePercent: 72 },
               polledAt: mergesNow - 5 * 60_000,
               full: { used: 0, cap: 1 },
               light: { used: 0, cap: 1 },
@@ -375,6 +376,10 @@ layer(platform, { buildPerTest: true })('MergesIndicator', it => {
           .toHaveText(
             /Runners8 of 16 · 1 waiting for a slotheavy 5\/11 \(reserve 6\)light 2\/3tail 1\/2$/
           )
+
+        yield* play
+          .expect(region('Box'))
+          .toHaveText(/Last 32 jobs · 14s avg wait · ~81 hosted min saved · 72% API cache hits/)
 
         // Each class in its own ink step on the bar, the tail's (tone 3) as the legend's swatch.
         const parts = play.root

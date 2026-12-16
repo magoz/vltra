@@ -223,6 +223,14 @@ export type ListenerBudgets = typeof ListenerBudgets.Type
  * read leniently (a malformed one is absent).
  */
 export const BoxCounts = Schema.Struct({
+  history: lenient(
+    Schema.Struct({
+      jobs: Schema.Int,
+      meanWaitSeconds: Schema.Int,
+      hostedMinutes: Schema.Int,
+      apiCachePercent: Schema.optionalKey(Schema.Int)
+    })
+  ),
   slots: BoxCount,
   full: Schema.optionalKey(BoxCount),
   light: Schema.optionalKey(BoxCount),
