@@ -455,8 +455,11 @@ export const cleanupCandidates = (summary: ProjectSummary): ReadonlyArray<Worktr
  * Clean up's old branches: the repository's leftover branches (checked out nowhere, not the
  * default) whose commits GitHub has, as the list last saw them; deleting checks again.
  */
+export const oldBranchesOf = (entry: LauncherEntry | undefined): ReadonlyArray<LeftoverBranch> =>
+  leftoversOf(entry).filter(branch => branch.onGitHub === true)
+
 export const oldBranches = (summary: ProjectSummary): ReadonlyArray<LeftoverBranch> =>
-  summary.other ? [] : leftoversOf(summary.entry).filter(branch => branch.onGitHub === true)
+  summary.other ? [] : oldBranchesOf(summary.entry)
 
 /**
  * The leftover branches only on this machine (their commits on no origin branch and in no PR's

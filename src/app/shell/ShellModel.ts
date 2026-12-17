@@ -239,6 +239,7 @@ export const ShellMessage = UiSchema.TaggedEnum({
   PickedProjectMenu: { value: Schema.Literals(['agents', 'delete']) },
   ClickedRetireWorktree: { directory: Schema.String },
   ClickedCleanUp: {},
+  ClickedCleanUpOldBranches: {},
   ClickedRetireAll: { stage: Schema.Literals(['idle', 'review']) },
   ClickedDeleteLocalBranches: {},
   ToggledProjectCheck: { key: Schema.String },

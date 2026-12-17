@@ -72,6 +72,7 @@ import { statsSampleOf, StatsTab } from '../stats/StatsTab.ts'
 import { StatsPeriod, steppedPreset } from '#domain/StatsPeriod'
 import { projectsInit } from '../projects/ProjectsModel.ts'
 import {
+  CleanUpOldBranches,
   CleanUpProject,
   DeleteLocalBranches,
   DeleteProjectSessions,
@@ -79,6 +80,8 @@ import {
   StartProjectSession
 } from '../projects/Projects.ts'
 import { ProjectsTab } from '../projects/ProjectsTab.ts'
+import { BranchCleanupDialog } from '../projects/ProjectDialogs.ts'
+import { branchCount, branchGroups } from '../projects/ProjectsState.ts'
 import { projectsKey, projectsUpdate } from '../projects/ProjectsUpdate.ts'
 import { Projects } from '../projects/services/Projects.ts'
 import { CloseToast, ReloadLauncherList, ShowToast } from './ShellCommands.ts'
@@ -658,18 +661,27 @@ const TabBody = ShellDef.fragment(
       case 'agents':
         return AgentsTab(h, model, state, meters)
       case 'settings':
-        return (
-          state.now !== undefined &&
+        if (state.now === undefined) return null
+
+        return [
           SettingsPageLazy(h, {
             key: 'settings',
-            props: { now: state.now },
+            props: {
+              now: state.now,
+              oldBranches:
+                state.launcherList === undefined
+                  ? null
+                  : branchCount(branchGroups(state.launcherList))
+            },
             onEmit: {
+              RequestedBranchCleanup: () => ShellMessage.ClickedCleanUpOldBranches(),
               Toasted: toast => ShellMessage.RequestedToast(toast),
               ChangedRecording: ({ recording }) => ShellMessage.ChangedRecordingKey({ recording })
             },
             fallback: () => h.span.attr('hidden', '')
-          })
-        )
+          }),
+          BranchCleanupDialog(h, model, state.now)
+        ]
       case 'projects':
         return ProjectsTab(h, model, state)
       case 'stats':
@@ -923,8 +935,10 @@ export const ShellNoDeps = ShellDef.make({
         // Another project's page (or none) closes the one's confirmation; the list ends a push.
         projectDialog: dialog =>
           dialog !== null &&
-          screenOf(route) === 'projects' &&
-          (route.search.project ?? dialog.project) === dialog.project
+          (dialog.kind === 'allBranches'
+            ? screenOf(route) === 'settings'
+            : screenOf(route) === 'projects' &&
+              (route.search.project ?? dialog.project) === dialog.project)
             ? dialog
             : null,
         projectPushed: pushed => pushed && route.search.project !== undefined
@@ -1483,6 +1497,7 @@ export const shellLayer = <E, R>(
     StartProjectSession.layer,
     RetireProjectWorktree.layer,
     CleanUpProject.layer,
+    CleanUpOldBranches.layer,
     DeleteLocalBranches.layer,
     DeleteProjectSessions.layer
   ).pipe(Layer.provideMerge(Layer.merge(services, OpenChat.layer)))

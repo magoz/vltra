@@ -1,6 +1,7 @@
 import { cleanupReport, localDeletionReport, retiredText } from '#domain/ProjectActions'
 import type { RetireOutcome } from '#domain/ProjectActions'
 import type { BranchOutcome } from '#domain/Vltra'
+import { plural } from '#domain/VltraFormat'
 import { Effect, Schema } from 'effect'
 import { Command } from 'effect/ui'
 import { Launches } from '../launches/services/Launches.ts'
@@ -140,6 +141,65 @@ export class CleanUpProject extends Command.Service<CleanUpProject>()('projects/
           const report = cleanupReport(retired, deletion.outcomes, deletion.failure)
 
           return ShellMessage.FinishedProjectWrite(report)
+        })
+    })
+  )
+}
+
+/** One checked deletion per repository. A refusal in one must not skip the others. */
+export class CleanUpOldBranches extends Command.Service<CleanUpOldBranches>()(
+  'projects/CleanUpOldBranches',
+  {
+    args: {
+      groups: Schema.Array(
+        Schema.Struct({
+          repo: Schema.String,
+          name: Schema.String,
+          branches: Schema.Array(Schema.String)
+        })
+      )
+    },
+    success: ShellMessage
+  }
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const projects = yield* Projects
+
+      return ({ groups }) =>
+        Effect.gen(function* () {
+          const results = yield* Effect.forEach(
+            groups,
+            ({ repo, name, branches }) =>
+              projects
+                .deleteBranches({
+                  repo,
+                  branches: branches.map(branch => ({ kind: 'github', name: branch }))
+                })
+                .pipe(
+                  Effect.match({
+                    onFailure: ({ message }) => ({ deleted: 0, problems: [`${name}: ${message}`] }),
+                    onSuccess: ({ branches: outcomes }) => ({
+                      deleted: outcomes.filter(outcome => outcome.outcome === 'deleted').length,
+                      problems: outcomes.flatMap(outcome =>
+                        outcome.outcome === 'kept'
+                          ? [`${name}: kept ${outcome.name} (${outcome.reason})`]
+                          : []
+                      )
+                    })
+                  })
+                ),
+            { concurrency: 3 }
+          )
+
+          const deleted = results.reduce((sum, result) => sum + result.deleted, 0)
+          const problems = results.flatMap(result => result.problems)
+          const summary = `Deleted ${plural(deleted, 'branch', 'branches')}`
+
+          return ShellMessage.FinishedProjectWrite({
+            text: [summary, ...problems].join('; '),
+            ok: problems.length === 0
+          })
         })
     })
   )

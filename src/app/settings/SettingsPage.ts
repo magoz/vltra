@@ -16,7 +16,7 @@ import type { Keymap, ShortcutAction } from '#domain/Keymap'
 import { defaultWakeTime, formatWakeTime, parseWakeTime } from '#domain/SnoozeTime'
 import { defaultSettings } from '#domain/Vltra'
 import type { PushSettings, VltraSettings } from '#domain/Vltra'
-import { relativeTime } from '#domain/VltraFormat'
+import { plural, relativeTime } from '#domain/VltraFormat'
 import { Data, Predicate, Schema } from 'effect'
 import { AsyncResult } from 'effect/reactivity'
 import { Html, HtmlSubscription } from 'effect/ui/html'
@@ -33,6 +33,7 @@ import {
   SendTestPush,
   SettingsPageEvents,
   SettingsPageMessage,
+  SettingsSection,
   ShortcutActionSchema,
   TurnPushOff,
   TurnPushOn
@@ -43,6 +44,7 @@ import {
 // device that gets them, when snoozed sessions come back, and the keyboard shortcuts.
 
 const SettingsPageModel = Schema.Struct({
+  section: SettingsSection,
   /** This browser's notifications; `null` while checking. */
   push: Schema.NullOr(PushStatus),
   /** A notifications change is running (the buttons wait). */
@@ -143,7 +145,7 @@ const onDevice = (status: PushStatus | null) =>
 
 export const SettingsPage = Html.component({
   name: 'SettingsPage',
-  props: Schema.Struct({ now: Schema.Number }),
+  props: Schema.Struct({ now: Schema.Number, oldBranches: Schema.NullOr(Schema.Number) }),
   model: SettingsPageModel,
   message: SettingsPageMessage,
   events: SettingsPageEvents,
@@ -154,10 +156,26 @@ export const SettingsPage = Html.component({
   restore: false
 }).make({
   init: $ =>
-    $.set({ push: null, busy: false, recording: null, note: null, wakeDraft: null }).run(
-      LoadPush.make({})
-    ),
+    $.set({
+      section: 'Notifications',
+      push: null,
+      busy: false,
+      recording: null,
+      note: null,
+      wakeDraft: null
+    }).run(LoadPush.make({})),
   update: {
+    PickedSection: ($, { section }) => {
+      if (section === $.model.section) return $.model
+
+      const step = $.evolve({ section, recording: null, note: null, wakeDraft: null })
+
+      return $.model.recording === null
+        ? step
+        : step.emit(SettingsPageEvents.ChangedRecording({ recording: false }))
+    },
+    ClickedCleanUpOldBranches: $ =>
+      $.set($.model).emit(SettingsPageEvents.RequestedBranchCleanup()),
     LoadedPush: ($, { status }) => $.evolve({ push: status }),
     ClickedTurnOn: $ => {
       const loaded = notificationsOf($.queries)
@@ -323,18 +341,51 @@ export const SettingsPage = Html.component({
     const settings = settingsOf(h.queries) ?? defaultSettings
     const notifications = notificationsOf(h.queries)
 
-    return h.div
-      .class('min-h-0 flex-1 lg:overflow-y-auto')
-      .children(
-        h.h2.class('sr-only').children('Settings'),
-        h.div
-          .class('flex max-w-2xl flex-col gap-3 p-3 lg:p-4')
-          .children(
-            Notifications(h, model, notifications, h.props.now),
-            SnoozeTime(h, model, settings),
-            Shortcuts(h, model, settings)
+    const panel = () => {
+      switch (model.section) {
+        case 'Notifications':
+          return Notifications(h, model, notifications, h.props.now)
+        case 'Snooze':
+          return SnoozeTime(h, model, settings)
+        case 'Keyboard shortcuts':
+          return Shortcuts(h, model, settings)
+        case 'Maintenance':
+          return Maintenance(h, h.props.oldBranches)
+      }
+    }
+
+    return h.div.class('flex min-h-0 flex-1 flex-col lg:flex-row').children(
+      h.h2.class('sr-only').children('Settings'),
+      h.nav
+        .attr('aria-label', 'Settings sections')
+        .class(
+          'grid shrink-0 grid-cols-[auto_1fr] border-b sm:grid-cols-4 lg:flex lg:w-60 lg:flex-col lg:overflow-y-auto lg:border-r lg:border-b-0 lg:py-3'
+        )
+        .children(
+          SettingsSection.literals.map(section =>
+            h.button
+              .key(section)
+              .attrs({
+                type: 'button',
+                'aria-current': model.section === section ? 'true' : undefined
+              })
+              .class(
+                cn(
+                  'focus-visible:ring-ring/50 min-h-11 shrink-0 border-l-2 px-3 text-left text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-inset lg:min-h-10 lg:px-4 lg:text-[13px]',
+                  model.section === section
+                    ? 'border-l-attention bg-card font-semibold'
+                    : 'text-muted-foreground hover:bg-accent/40 hover:text-foreground border-l-transparent'
+                )
+              )
+              .on('click', SettingsPageMessage.PickedSection({ section }))
+              .children(section)
           )
-      )
+        ),
+      h.div
+        .key(model.section)
+        .class('min-h-0 min-w-0 flex-1 lg:overflow-y-auto')
+        .children(h.div.class('max-w-3xl p-4 lg:px-8 lg:py-6').children(panel()))
+    )
   }
 })
 
@@ -376,9 +427,9 @@ const rebound = (
     })
   })
 
-const sectionClass = 'bg-background border'
+const sectionClass = 'bg-background'
 
-const sectionTitleClass = 'border-b px-3 py-2 font-semibold'
+const sectionTitleClass = 'border-b pb-3 text-lg font-semibold'
 
 /** This browser: its status and the buttons for it. */
 const ThisDevice = (h: H, model: SettingsPageModel, ready: boolean) => {
@@ -489,7 +540,7 @@ const Notifications = (
     .children(
       h.h3.attr('id', 'settings-notifications').class(sectionTitleClass).children('Notifications'),
       h.div
-        .class('flex flex-col gap-5 p-3')
+        .class('flex flex-col gap-5 py-4')
         .children(
           ThisDevice(h, model, notifications !== undefined && !model.busy),
           h.p
@@ -523,7 +574,7 @@ const SnoozeTime = (h: H, model: SettingsPageModel, settings: VltraSettings) => 
     .class(sectionClass)
     .children(
       h.h3.attr('id', 'settings-snooze').class(sectionTitleClass).children('Snooze'),
-      h.div.class('flex flex-col gap-3 p-3').children(
+      h.div.class('flex flex-col gap-3 py-4').children(
         h.div.class('flex items-center gap-3').children(
           h.span.children('Back at'),
           h.input
@@ -549,6 +600,35 @@ const SnoozeTime = (h: H, model: SettingsPageModel, settings: VltraSettings) => 
     )
 }
 
+const maintenanceDetail = (count: number | null) => {
+  if (count === null) return 'Waiting for the repository list…'
+
+  if (count === 0) return 'No old branches to clean up.'
+
+  return 'Review local branches across all projects. Only branches with no worktree and all commits on GitHub qualify.'
+}
+
+const Maintenance = (h: H, count: number | null) =>
+  h.section
+    .attr('aria-labelledby', 'settings-maintenance')
+    .class(sectionClass)
+    .children(
+      h.h3.attr('id', 'settings-maintenance').class(sectionTitleClass).children('Maintenance'),
+      h.div.class('flex flex-col items-start gap-3 py-4').children(
+        h.button
+          .attrs({ type: 'button', 'aria-haspopup': 'dialog' })
+          .disabled(count === null || count === 0)
+          .class(buttonClass({ variant: 'outline', className: 'max-lg:h-11' }))
+          .on('click', SettingsPageMessage.ClickedCleanUpOldBranches())
+          .children(
+            count === null || count === 0
+              ? 'Clean up old branches…'
+              : `Clean up ${plural(count, 'old branch', 'old branches')}…`
+          ),
+        h.p.class('text-muted-foreground text-xs').children(maintenanceDetail(count))
+      )
+    )
+
 /** One action: its name, Reset when changed, and its key (a press records a new one). */
 const ShortcutRow = (h: H, keymap: Keymap, action: ShortcutAction, recording: boolean) => {
   const label = shortcutLabel(keymap, action)
@@ -557,7 +637,7 @@ const ShortcutRow = (h: H, keymap: Keymap, action: ShortcutAction, recording: bo
   return h.li
     .key(action)
     .attr('data-action', action)
-    .class('flex items-center gap-3 border-b px-3 py-1.5 last:border-b-0')
+    .class('flex items-center gap-3 border-b py-1.5 last:border-b-0')
     .children(
       h.span.key('name').class('min-w-0 flex-1 truncate').children(shortcutLabels[action]),
       // Keyed: Reset appearing before the key must not take the key's element (and its focus).
@@ -596,14 +676,17 @@ const Shortcuts = (h: H, model: SettingsPageModel, settings: VltraSettings) => {
   const keymap = resolveKeymap(settings.keymap)
   const changed = Object.keys(settings.keymap).length > 0
   const row = (action: ShortcutAction) => ShortcutRow(h, keymap, action, model.recording === action)
-  const subheadClass = 'text-muted-foreground border-t px-3 pt-2 pb-1 text-xs'
+  const subheadClass = 'text-muted-foreground border-t pt-2 pb-1 text-xs'
 
   return h.section
     .attr('aria-labelledby', 'settings-shortcuts')
     .class(sectionClass)
     .children(
-      h.div.class('flex items-center justify-between border-b px-3 py-2').children(
-        h.h3.attr('id', 'settings-shortcuts').class('font-semibold').children('Keyboard shortcuts'),
+      h.div.class('flex items-center justify-between border-b pb-3').children(
+        h.h3
+          .attr('id', 'settings-shortcuts')
+          .class('text-lg font-semibold')
+          .children('Keyboard shortcuts'),
         changed &&
           h.button
             .attr('type', 'button')
@@ -613,7 +696,7 @@ const Shortcuts = (h: H, model: SettingsPageModel, settings: VltraSettings) => {
       ),
       h.p
         .attr('role', 'status')
-        .class('text-muted-foreground min-h-8 px-3 py-2 text-xs')
+        .class('text-muted-foreground min-h-8 py-2 text-xs')
         .children(
           model.note ??
             (model.recording === null
@@ -625,7 +708,7 @@ const Shortcuts = (h: H, model: SettingsPageModel, settings: VltraSettings) => {
       h.h4.class(subheadClass).children('With ⌘ (or Ctrl)'),
       h.ul.attr('aria-label', 'With ⌘').children(chordActions.map(row)),
       h.p
-        .class('text-muted-foreground border-t px-3 py-2 text-xs')
+        .class('text-muted-foreground border-t py-2 text-xs')
         .children(
           "Fixed: ↵ open, esc close, arrows move, the leader then 1–9 the Nth session. ⌘1–9 stay the browser's tabs."
         )

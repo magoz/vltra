@@ -13,7 +13,8 @@ export type ProjectCall =
 /**
  * `Projects` in memory: records every call; a retirement answers `retired(input)` (nothing to
  * say by default) unless `refusals` holds a message for its directory; branch deletions answer
- * `deleted(input)` (every branch deleted by default); while `refusing` is set, every call fails.
+ * `deleted(input)` (every branch deleted by default) unless refused for the repo; while
+ * `refusing` is set, every call fails.
  */
 export const makeMemoryProjects = Effect.gen(function* () {
   const calls = yield* Ref.make<ReadonlyArray<ProjectCall>>([])
@@ -48,7 +49,8 @@ export const makeMemoryProjects = Effect.gen(function* () {
         }),
       deleteBranches: input =>
         Effect.gen(function* () {
-          yield* record({ action: 'deleteBranches', input }, undefined)
+          const refusal = (yield* Ref.get(refusals)).get(input.repo)
+          yield* record({ action: 'deleteBranches', input }, refusal)
 
           return (yield* Ref.get(deleted))(input)
         }),

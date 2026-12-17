@@ -94,6 +94,16 @@ const notifications = HtmlLocator.role('region', { name: 'Notifications' })
 
 const shortcuts = HtmlLocator.role('region', { name: 'Keyboard shortcuts' })
 
+const sectionButton = (name: string) =>
+  Locator.inside(
+    HtmlLocator.role('navigation', { name: 'Settings sections' }),
+    HtmlLocator.role('button', { name })
+  )
+
+const openSnooze = (play: Play) => play.click(sectionButton('Snooze'))
+
+const openShortcuts = (play: Play) => play.click(sectionButton('Keyboard shortcuts'))
+
 const inSection = (section: Locator.Locator, locator: Locator.Locator) =>
   Locator.inside(section, locator)
 
@@ -132,6 +142,27 @@ const phone: PushDevice = { id: 'phone', label: 'iPhone · app', createdAt: now 
 const toast = (play: Play, text: string) => play.expect(Locator.text(text)).toExist()
 
 layer(shellPlatform('/?view=settings'), { buildPerTest: true })('Settings', it => {
+  it.effect('shows one section at a time and releases the shortcut recorder on navigation', () =>
+    Effect.gen(function* () {
+      const { start } = yield* mountSettings()
+      const play = yield* start
+
+      yield* play.expect(sectionButton('Notifications')).toHaveAttribute('aria-current', 'true')
+      yield* play.expect(shortcuts).toBeAbsent()
+      yield* openShortcuts(play)
+      yield* play.expect(HtmlLocator.role('heading', { name: 'Notifications' })).toBeAbsent()
+      yield* play.click(keyButton('Snooze'))
+      yield* play.click(sectionButton('Maintenance'))
+      yield* play.expect(sectionButton('Maintenance')).toHaveAttribute('aria-current', 'true')
+      yield* play
+        .expect(HtmlLocator.role('button', { name: 'Clean up old branches…' }))
+        .toBeDisabled()
+      yield* play.expect(Locator.text('No old branches to clean up.')).toExist()
+      yield* play.press('a')
+      assert.strictEqual(yield* currentUrl, '/')
+    })
+  )
+
   it.effect('turns notifications on from a click, then sends a test and turns them off', () =>
     Effect.gen(function* () {
       const { push, start } = yield* mountSettings()
@@ -236,6 +267,7 @@ layer(shellPlatform('/?view=settings'), { buildPerTest: true })('Settings', it =
       const { userSettings, start } = yield* mountSettings()
       const play = yield* start
 
+      yield* openSnooze(play)
       yield* play.expect(wakeField).toHaveValue('09:00')
       yield* play.focus(wakeField)
       yield* play.type(wakeField, '7:3')
@@ -252,6 +284,7 @@ layer(shellPlatform('/?view=settings'), { buildPerTest: true })('Settings', it =
       const { start } = yield* mountSettings(withSettings({ keymap: {}, wakeTime: '06:15' }))
       const play = yield* start
 
+      yield* openSnooze(play)
       yield* play.expect(wakeField).toHaveValue('06:15')
     })
   )
@@ -261,6 +294,7 @@ layer(shellPlatform('/?view=settings'), { buildPerTest: true })('Settings', it =
       const { userSettings, start } = yield* mountSettings()
       const play = yield* start
 
+      yield* openSnooze(play)
       yield* Ref.set(userSettings.refusing, Option.some('Vltra could not save the settings'))
       yield* play.focus(wakeField)
       yield* play.type(wakeField, '07:30')
@@ -279,6 +313,7 @@ layer(shellPlatform('/?view=settings'), { buildPerTest: true })('Settings', it =
       const { userSettings, start } = yield* mountSettings()
       const play = yield* start
 
+      yield* openSnooze(play)
       yield* play.expect(wakeField).toHaveValue('08:45')
       assert.deepStrictEqual(yield* saves(userSettings), [{ keymap: {}, wakeTime: '08:45' }])
       assert.isUndefined(yield* store.get(legacyWakeTimeKey))
@@ -297,6 +332,7 @@ layer(shellPlatform('/?view=settings'), { buildPerTest: true })('Settings', it =
 
       const play = yield* start
 
+      yield* openSnooze(play)
       yield* play.expect(wakeField).toHaveValue('06:15')
       assert.deepStrictEqual(yield* saves(userSettings), [])
       assert.isUndefined(yield* store.get(legacyWakeTimeKey))
@@ -308,6 +344,7 @@ layer(shellPlatform('/?view=settings'), { buildPerTest: true })('Settings', it =
       const { start } = yield* mountSettings()
       const play = yield* start
 
+      yield* openShortcuts(play)
       yield* play
         .expect(HtmlLocator.role('heading', { name: 'Keys (while typing, after ⌘G)' }))
         .toExist()
@@ -325,6 +362,7 @@ layer(shellPlatform('/?view=settings'), { buildPerTest: true })('Settings', it =
       const { userSettings, start } = yield* mountSettings()
       const play = yield* start
 
+      yield* openShortcuts(play)
       yield* play.click(keyButton('Stats tab'))
       yield* play.expect(keyButton('Stats tab')).toHaveText('Press a key…')
       yield* play.press('s')
@@ -347,6 +385,7 @@ layer(shellPlatform('/?view=settings'), { buildPerTest: true })('Settings', it =
       const play = yield* start
       const launcher = Locator.attr('aria-label', 'Launcher')
 
+      yield* openShortcuts(play)
       yield* play.click(keyButton('Move down'))
       // Taken by the recorder: `c` does not open the launcher meanwhile.
       yield* play.press('c')
@@ -371,6 +410,7 @@ layer(shellPlatform('/?view=settings'), { buildPerTest: true })('Settings', it =
       const { userSettings, start } = yield* mountSettings()
       const play = yield* start
 
+      yield* openShortcuts(play)
       yield* play.click(chordButton('New session'))
       yield* play.press('o')
       yield* play.expect(note).toHaveText('Hold ⌘ (or Ctrl) with the key')
@@ -387,6 +427,7 @@ layer(shellPlatform('/?view=settings'), { buildPerTest: true })('Settings', it =
       const { userSettings, start } = yield* mountSettings()
       const play = yield* start
 
+      yield* openShortcuts(play)
       yield* play.click(keyButton('Snooze'))
       yield* play.press('Escape')
       yield* play.expect(keyButton('Snooze')).toHaveText('s')
@@ -408,6 +449,7 @@ layer(shellPlatform('/?view=settings'), { buildPerTest: true })('Settings', it =
       const resetSnooze = inSection(shortcuts, HtmlLocator.role('button', { name: 'Reset Snooze' }))
       const resetAll = inSection(shortcuts, HtmlLocator.role('button', { name: 'Reset all' }))
 
+      yield* openShortcuts(play)
       yield* play.expect(keyButton('Snooze')).toHaveText('z')
       yield* play.click(resetSnooze)
       yield* play.expect(keyButton('Snooze')).toHaveText('s')

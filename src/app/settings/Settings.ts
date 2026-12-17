@@ -15,7 +15,15 @@ import { UserSettings } from './services/UserSettings.ts'
 
 export const ShortcutActionSchema = Schema.Literals([...keyActions, ...chordActions])
 
+export const SettingsSection = Schema.Literals([
+  'Notifications',
+  'Snooze',
+  'Keyboard shortcuts',
+  'Maintenance'
+])
+
 export const SettingsPageEvents = UiSchema.TaggedEnum({
+  RequestedBranchCleanup: {},
   /** A toast for the shell to show (a failure, `Test sent`). */
   Toasted: {
     type: Schema.Literals(['message', 'error']),
@@ -27,6 +35,8 @@ export const SettingsPageEvents = UiSchema.TaggedEnum({
 })
 
 export const SettingsPageMessage = UiSchema.TaggedEnum({
+  PickedSection: { section: SettingsSection },
+  ClickedCleanUpOldBranches: {},
   LoadedPush: { status: PushStatus },
   ClickedTurnOn: {},
   TurnedOn: { status: PushStatus },

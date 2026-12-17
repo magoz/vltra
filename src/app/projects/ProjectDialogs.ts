@@ -39,7 +39,8 @@ import { ShellMessage } from '../shell/ShellModel.ts'
 import type { ShellModel } from '../shell/ShellModel.ts'
 import type { ShellState } from '../shell/ShellState.ts'
 import { checkKey } from './ProjectsModel.ts'
-import type { CheckList, ProjectDialog } from './ProjectsModel.ts'
+import type { BranchCleanup, CheckList, ProjectDialog, ProjectsDialog } from './ProjectsModel.ts'
+import { branchCount, selectedBranches } from './ProjectsState.ts'
 
 // A project page's confirmations (the Next app's `retire-worktree.tsx`, `delete-project.tsx`,
 // `project-cleanup.tsx`, `local-branches.tsx`, `check-list.tsx`): Retire one worktree, Delete
@@ -73,7 +74,14 @@ type CheckItem = {
 }
 
 /** A row's checkbox: a native checkbox (keyboard, screen readers) drawn as a 14px box. */
-const CheckRow = (h: H, item: CheckItem, ticked: boolean, inset: boolean, key: string) =>
+const CheckRow = (
+  h: H,
+  item: CheckItem,
+  ticked: boolean,
+  inset: boolean,
+  key: string,
+  pending: boolean
+) =>
   h.li.key(item.key).children(
     h.label
       .class(
@@ -86,6 +94,7 @@ const CheckRow = (h: H, item: CheckItem, ticked: boolean, inset: boolean, key: s
         h.input
           .attrs({ type: 'checkbox', 'aria-label': item.name })
           .checked(ticked)
+          .disabled(pending)
           .class('peer sr-only')
           .on('change', ShellMessage.ToggledProjectCheck({ key })),
         h.span
@@ -109,7 +118,7 @@ const CheckRow = (h: H, item: CheckItem, ticked: boolean, inset: boolean, key: s
  */
 const CheckListRows = (
   h: H,
-  dialog: ProjectDialog,
+  dialog: ProjectsDialog,
   options: {
     readonly list: CheckList
     readonly label: string
@@ -132,6 +141,8 @@ const CheckListRows = (
         .class(
           cn(
             'border-hairline text-muted-foreground border-b pt-3 pb-1.5 text-[11px] tracking-wider uppercase',
+            dialog.kind === 'allBranches' &&
+              'bg-popover sticky top-0 z-10 font-semibold break-all normal-case',
             phone && 'px-4'
           )
         )
@@ -140,7 +151,9 @@ const CheckListRows = (
       .key(list)
       .attr('aria-label', options.label)
       .children(
-        shown.map(item => CheckRow(h, item, ticked(item), phone, checkKey(list, item.key))),
+        shown.map(item =>
+          CheckRow(h, item, ticked(item), phone, checkKey(list, item.key), dialog.pending)
+        ),
         more.length > 0 &&
           h.li.key('more').children(
             h.button
@@ -223,28 +236,30 @@ const noteClass = (phone: boolean, warning: boolean) =>
     phone ? 'mx-4 my-3' : 'mt-1'
   )
 
-/**
- * A checklist confirmation's body: the lists (scrolling within half the screen on the desktop),
- * then the note with Cancel (desktop) and the main button, `label` while it runs.
- */
+type Checklist = {
+  readonly title: string
+  readonly description: string
+  readonly lists: Kids
+  readonly note: Kids
+  readonly warning: boolean
+  readonly action: string
+  readonly running: string
+  readonly ready: boolean
+}
+
+/** The scrolling lists, then the note and actions. */
 const ChecklistBody = (
   h: H,
-  dialog: ProjectDialog,
-  options: {
-    readonly lists: Kids
-    readonly note: Kids
-    readonly warning: boolean
-    readonly action: string
-    readonly running: string
-    readonly ready: boolean
-    readonly phone: boolean
-    readonly cancel: Kids
-  }
+  dialog: ProjectsDialog,
+  options: Checklist & { readonly phone: boolean; readonly cancel: Kids }
 ) => {
   const { phone } = options
 
   return [
-    h.div.key('lists').class(scrollClass(phone)).children(options.lists),
+    h.div
+      .key('lists')
+      .class(cn(scrollClass(phone), dialog.kind === 'allBranches' && 'scroll-pt-10'))
+      .children(options.lists),
     h.div
       .key('note')
       .class(noteClass(phone, options.warning))
@@ -349,15 +364,33 @@ const checklistOf = (
   }
 }
 
+const allBranchesChecklist = (h: H, dialog: BranchCleanup, phone: boolean, now: number) => {
+  const count = branchCount(selectedBranches(dialog))
+
+  return {
+    title: cleanupTitle(0, branchCount(dialog.groups)),
+    description: `${plural(dialog.groups.length, 'project', 'projects')}. Untick any branch to keep it.`,
+    lists: dialog.groups.map(({ repo, name, branches }) =>
+      h.div.key(repo).children(
+        CheckListRows(h, dialog, {
+          list: `repo:${repo}`,
+          label: `Old branches in ${name}`,
+          heading: `${name} · ${branches.length}`,
+          items: branches.map(branch => oldBranchItem(h, branch, now)),
+          phone
+        })
+      )
+    ),
+    note: 'Vltra deletes a local branch only if GitHub still has its commits. Remote branches and worktrees stay.',
+    warning: false,
+    action: `Delete ${count}`,
+    running: 'Deleting…',
+    ready: count > 0
+  }
+}
+
 /** A checklist confirmation: a dialog on the desktop, a bottom sheet on the phone. */
-const ChecklistDialog = (
-  h: H,
-  dialog: ProjectDialog,
-  project: ProjectSummary,
-  phone: boolean,
-  now: number
-) => {
-  const shown = checklistOf(h, dialog, project, phone, now)
+const ChecklistDialog = (h: H, dialog: ProjectsDialog, phone: boolean, shown: Checklist) => {
   const body = (cancel: Kids) => ChecklistBody(h, dialog, { ...shown, phone, cancel })
 
   if (phone) {
@@ -535,12 +568,23 @@ const MenuSheet = (h: H, project: ProjectSummary) => {
   })
 }
 
+/** Settings → Maintenance uses the same checklist and deletion flow as a project. */
+export const BranchCleanupDialog = ShellDef.fragment((h, model: ShellModel, now: number) => {
+  const dialog = model.projectDialog
+
+  return (
+    dialog?.kind === 'allBranches' &&
+    ChecklistDialog(h, dialog, model.phone, allBranchesChecklist(h, dialog, model.phone, now))
+  )
+})
+
 /** The confirmation (or the phone's menu) that shows on `project`'s page, if any. */
 export const ProjectDialogs = ShellDef.fragment(
   (h, model: ShellModel, state: ShellState, project: ProjectSummary, now: number) => {
     const dialog = model.projectDialog
 
-    if (dialog === null || dialog.project !== project.id) return null
+    if (dialog === null || dialog.kind === 'allBranches' || dialog.project !== project.id)
+      return null
 
     switch (dialog.kind) {
       case 'menu':
@@ -552,7 +596,12 @@ export const ProjectDialogs = ShellDef.fragment(
       case 'cleanup':
       case 'retireAll':
       case 'local':
-        return ChecklistDialog(h, dialog, project, model.phone, now)
+        return ChecklistDialog(
+          h,
+          dialog,
+          model.phone,
+          checklistOf(h, dialog, project, model.phone, now)
+        )
     }
   }
 )

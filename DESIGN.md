@@ -390,9 +390,10 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   the chat. Every key above can be changed in Settings; Enter, Esc, the arrows and `1`–`9` are
   fixed.
 
-**Settings (web, `?view=settings`):** notifications (per device, "Notifications"), then the
-user's settings, one set for every device since I use several computers: snooze's wake time and
-the keyboard shortcuts. They live in `$XDG_STATE_HOME/vltra/settings.json`
+**Settings (web, `?view=settings`):** a sidebar (on phones, a compact menu above the content)
+shows one section at a time: Notifications (per device, open first), Snooze, Keyboard shortcuts
+and Maintenance. Snooze's wake time and the keyboard shortcuts apply to every device.
+They live in `$XDG_STATE_HOME/vltra/settings.json`
 (`VLTRA_SETTINGS_FILE`; `settings.dev.json` under `next dev`; mode 0600): only the shortcuts
 that differ from the defaults (action → the character for keys, the physical key for
 `⌘` chords) and `wakeTime` (`HH:MM`). Missing means the defaults; an unreadable file is kept
@@ -400,6 +401,10 @@ aside (`.broken`) and the defaults start over. The page gets them with the snaps
 keys are already mine) and reads them again whenever it comes back to the front (another device
 may have changed them); a change saves the whole set at once (put back, with a toast, if the save
 fails). A wake time a browser kept before moved to the server on its next open.
+- **Maintenance**: `Clean up N old branches…` covers every repository, including quiet projects.
+  Review by repository in a dialog (phone: a sheet); untick branches to keep. The list is fixed
+  when opened. Each repo checks GitHub again before deleting local branches. Worktrees, branches
+  only on this machine and remote branches stay.
 - **Keyboard shortcuts**: a list of actions with their keys, then the
   `⌘` chords (the leader among them). `1`–`9` cannot be an action's (they open sessions). Click a
   key, press the new one (Esc cancels); a key another action has swaps the two, and a note says

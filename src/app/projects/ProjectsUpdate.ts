@@ -11,6 +11,7 @@ import type { ShellModel } from '../shell/ShellModel.ts'
 import { shellState } from '../shell/ShellState.ts'
 import type { ShellResults } from '../shell/ShellState.ts'
 import {
+  CleanUpOldBranches,
   CleanUpProject,
   DeleteLocalBranches,
   DeleteProjectSessions,
@@ -19,7 +20,7 @@ import {
 } from './Projects.ts'
 import { checkKey } from './ProjectsModel.ts'
 import type { ProjectDialog, ProjectDialogKind } from './ProjectsModel.ts'
-import { doneOf, steppedProject } from './ProjectsState.ts'
+import { branchGroups, doneOf, selectedBranches, steppedProject } from './ProjectsState.ts'
 
 // The Projects tab's messages in the shell's `update` (`shell/Shell.ts` spreads them): the list
 // and its keys, a project's page, its confirmations and their writes.
@@ -243,6 +244,22 @@ export const projectsUpdate = {
 
     return shown === undefined ? $.model : $.evolve({ projectDialog: dialogFor(shown, 'cleanup') })
   }),
+  ClickedCleanUpOldBranches: ShellDef.update('ClickedCleanUpOldBranches', $ => {
+    const list = shellState($.model, $.queries).launcherList
+    const groups = list === undefined ? [] : branchGroups(list)
+
+    return groups.length === 0 || $.model.projectDialog !== null
+      ? $.model
+      : $.evolve({
+          projectDialog: {
+            kind: 'allBranches',
+            groups,
+            unticked: new Set(),
+            unfolded: new Set(),
+            pending: false
+          }
+        })
+  }),
   ClickedRetireAll: ShellDef.update('ClickedRetireAll', ($, { stage }) => {
     const shown = shownOf($.model, $.queries)
 
@@ -258,7 +275,9 @@ export const projectsUpdate = {
   ToggledProjectCheck: ShellDef.update('ToggledProjectCheck', ($, { key }) =>
     $.evolve({
       projectDialog: dialog =>
-        dialog === null ? null : { ...dialog, unticked: toggled(dialog.unticked, key) }
+        dialog === null || dialog.pending
+          ? dialog
+          : { ...dialog, unticked: toggled(dialog.unticked, key) }
     })
   ),
   UnfoldedProjectChecks: ShellDef.update('UnfoldedProjectChecks', ($, { list }) =>
@@ -275,11 +294,22 @@ export const projectsUpdate = {
   ),
   ConfirmedProjectDialog: ShellDef.update('ConfirmedProjectDialog', $ => {
     const dialog = $.model.projectDialog
+
+    if (dialog === null || dialog.pending) return $.model
+
+    if (dialog.kind === 'allBranches') {
+      const groups = selectedBranches(dialog)
+
+      return groups.length === 0
+        ? $.model
+        : $.evolve({ projectDialog: { ...dialog, pending: true } }).run(
+            CleanUpOldBranches.make({ groups })
+          )
+    }
+
     const shown = shownOf($.model, $.queries)
 
-    if (dialog === null || dialog.pending || shown === undefined || shown.id !== dialog.project) {
-      return $.model
-    }
+    if (shown === undefined || shown.id !== dialog.project) return $.model
 
     const command = confirmed(dialog, shown)
 

@@ -1,9 +1,17 @@
 import type { LiveVltra } from '#domain/Board'
-import { buildProjectList, defaultStage, findProjects, listedProjects } from '#domain/ProjectsView'
+import {
+  buildProjectList,
+  defaultStage,
+  findProjects,
+  homePath,
+  listedProjects,
+  oldBranchesOf
+} from '#domain/ProjectsView'
 import type { ProjectList, ProjectSummary, WorktreeStage } from '#domain/ProjectsView'
 import { donePage } from '#domain/ProjectActions'
 import type { LauncherList } from '#domain/Vltra'
-import type { ProjectDone } from './ProjectsModel.ts'
+import { checkKey } from './ProjectsModel.ts'
+import type { BranchCleanup, ProjectDone } from './ProjectsModel.ts'
 
 // What the Projects tab derives from the shell's Model, the live vltra and the launcher's list
 // (the Next app's `projects-tab.tsx`): the list, its rows as they show, the project whose page
@@ -23,6 +31,37 @@ export type ProjectsState = {
    */
   readonly shown: ProjectSummary | undefined
 }
+
+/** Maintenance covers every launcher repository, including those without sessions. */
+export const branchGroups = ({ entries }: LauncherList): BranchCleanup['groups'] => {
+  const seen = new Set<string>()
+
+  return entries.flatMap(entry => {
+    const repo = entry.directory
+    const branches = oldBranchesOf(entry)
+
+    if (branches.length === 0 || seen.has(repo)) return []
+
+    seen.add(repo)
+    const duplicate = entries.some(other => other.name === entry.name && other.directory !== repo)
+
+    return [{ repo, name: duplicate ? homePath(repo) : entry.name, branches }]
+  })
+}
+
+export const selectedBranches = (dialog: BranchCleanup) =>
+  dialog.groups.flatMap(({ repo, name, branches }) => {
+    const selected = branches.filter(
+      branch => !dialog.unticked.has(checkKey(`repo:${repo}`, branch.name))
+    )
+
+    return selected.length === 0
+      ? []
+      : [{ repo, name, branches: selected.map(branch => branch.name) }]
+  })
+
+export const branchCount = (groups: ReadonlyArray<{ readonly branches: ReadonlyArray<unknown> }>) =>
+  groups.reduce((count, group) => count + group.branches.length, 0)
 
 type ProjectsModel = {
   readonly projectQuery: string

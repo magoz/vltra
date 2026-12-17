@@ -6,7 +6,7 @@ import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing'
 import { Locator } from 'effect/ui/testing'
 import { makeMemoryLaunches } from '../launches/testing/MemoryLaunches.ts'
 import { makeMemoryPage } from '../page/testing/MemoryPage.ts'
-import { LauncherDialogLazy, SnoozeDialogLazy } from '../Pages.ts'
+import { LauncherDialogLazy, SettingsPageLazy, SnoozeDialogLazy } from '../Pages.ts'
 import { makeMemoryPush } from '../push/testing/MemoryPush.ts'
 import { AppRoute } from '../routes.ts'
 import { makeMemorySessions } from '../sessions/testing/MemorySessions.ts'
@@ -38,7 +38,11 @@ const mountProjects = (list: LauncherList = projectsLauncher(), phone = false) =
   Effect.gen(function* () {
     yield* TestClock.setTime(now)
     yield* Effect.promise(() =>
-      Promise.all([SnoozeDialogLazy.preload(), LauncherDialogLazy.preload()])
+      Promise.all([
+        SnoozeDialogLazy.preload(),
+        LauncherDialogLazy.preload(),
+        SettingsPageLazy.preload()
+      ])
     )
 
     const vltraMemory = yield* makeMemoryVltra(projectsSnapshot())
@@ -73,7 +77,7 @@ const mountProjects = (list: LauncherList = projectsLauncher(), phone = false) =
     yield* Queue.offer(connection, changeOf({ initial: true }))
     yield* play.expect(phone ? listRow('prj_vltra') : article('vltra')).toExist()
 
-    return { play, sessions, launches, projects }
+    return { play, sessions, launches, projects, launcherList: vltraMemory.launcherList }
   })
 
 type Mounted = Effect.Success<ReturnType<typeof mountProjects>>
@@ -113,6 +117,26 @@ const region = (name: string) => HtmlLocator.role('region', { name })
 const toast = (text: string) => Locator.text(text, { exact: true })
 
 const writes = (projects: Mounted['projects']) => Ref.get(projects.calls)
+
+const openMaintenance = (play: Mounted['play']) =>
+  Effect.gen(function* () {
+    yield* play.expect(region('Maintenance')).toBeAbsent()
+    yield* play.press(',')
+    yield* play.click(button('Maintenance'))
+    yield* play.expect(region('Maintenance')).toExist()
+  })
+
+/** Same branch names in the active and quiet repositories. */
+const acrossProjects = (): LauncherList => {
+  const list = projectsLauncher([featOld], leftoverBranches)
+
+  return {
+    ...list,
+    entries: list.entries.map(entry =>
+      entry.directory === anvil ? { ...entry, branches: leftoverBranches } : entry
+    )
+  }
+}
 
 layer(shellPlatform('/?view=projects'), { buildPerTest: true })('Projects', it => {
   it.effect('lists projects by activity with what is there, Other last, quiet ones folded', () =>
@@ -523,6 +547,92 @@ layer(shellPlatform('/?view=projects'), { buildPerTest: true })('Projects', it =
     })
   )
 
+  it.effect(
+    'Settings maintenance includes quiet projects outside search and scopes checks to each repo',
+    () =>
+      Effect.gen(function* () {
+        const { play, projects } = yield* mountProjects(acrossProjects())
+        const find = HtmlLocator.role('textbox', { name: 'Find a project' })
+
+        yield* play.type(find, 'vltra')
+        yield* openMaintenance(play)
+        yield* play.click(button('Clean up 4 old branches…'))
+        yield* play.expect(alert('Delete 4 old branches')).toExist()
+        yield* play.expect(inAlert(checkbox('spike/parser'))).toBeAbsent()
+        yield* play.expect(inAlert(checkbox('feat/pending'))).toBeAbsent()
+        yield* play.expect(inAlert(checkbox('feat/old'))).toBeAbsent()
+
+        const inRepo = (name: string, branch: string) =>
+          Locator.inside(
+            HtmlLocator.role('list', { name: `Old branches in ${name}` }),
+            checkbox(branch)
+          )
+
+        yield* play.click(inRepo('vltra', 'chore/old-a'))
+        yield* play.click(inRepo('anvil', 'fix/merged-bb'))
+        yield* play.click(inAlert(button('Delete 2')))
+        yield* play.expect(toast('Deleted 2 branches')).toExist()
+        assert.sameDeepMembers(Array.from(yield* writes(projects)), [
+          {
+            action: 'deleteBranches',
+            input: { repo: vltra, branches: [{ kind: 'github', name: 'fix/merged-bb' }] }
+          },
+          {
+            action: 'deleteBranches',
+            input: { repo: anvil, branches: [{ kind: 'github', name: 'chore/old-a' }] }
+          }
+        ])
+      })
+  )
+
+  it.effect(
+    'global cleanup reports a failed repo alongside deletions and branches kept after rechecking',
+    () =>
+      Effect.gen(function* () {
+        const { play, projects } = yield* mountProjects(acrossProjects())
+        yield* Ref.set(projects.refusals, new Map([[vltra, 'Repository missing']]))
+        yield* Ref.set(projects.deleted, input => ({
+          branches: input.branches.map(({ name }) =>
+            name === 'chore/old-a'
+              ? { name, outcome: 'kept', reason: 'checked out in old-a' }
+              : { name, outcome: 'deleted' }
+          )
+        }))
+
+        yield* openMaintenance(play)
+        yield* play.click(button('Clean up 4 old branches…'))
+        yield* play.click(inAlert(button('Delete 4')))
+        yield* play
+          .expect(
+            toast(
+              'Deleted 1 branch; vltra: Repository missing; anvil: kept chore/old-a (checked out in old-a)'
+            )
+          )
+          .toExist()
+      })
+  )
+
+  it.effect('a launcher refresh cannot add branches to an open confirmation', () =>
+    Effect.gen(function* () {
+      const { play, projects, launcherList } = yield* mountProjects(
+        projectsLauncher([], leftoverBranches)
+      )
+
+      yield* openMaintenance(play)
+      yield* play.click(button('Clean up 2 old branches…'))
+      yield* Ref.set(launcherList, acrossProjects())
+      yield* TestClock.adjust('5 seconds')
+      yield* play.expect(button('Clean up 4 old branches…')).toExist()
+      yield* play.expect(alert('Delete 2 old branches')).toExist()
+      yield* play.click(inAlert(button('Delete 2')))
+      yield* play.expect(toast('Deleted 2 branches')).toExist()
+      assert.deepStrictEqual(
+        (yield* writes(projects)).map(call => call.action === 'deleteBranches' && call.input.repo),
+        [vltra]
+      )
+    })
+  )
+
   it.effect('branches only on this machine: all ticked, deleted in red with their tips', () =>
     Effect.gen(function* () {
       const { play, projects } = yield* mountProjects(projectsLauncher([], leftoverBranches))
@@ -672,6 +782,23 @@ layer(shellPlatform('/?view=projects'), { buildPerTest: true })('Projects on the
       yield* play.click(button('More for vltra'))
       yield* play.click(Locator.inside(actions, button('Open in Agents')))
       assert.strictEqual(yield* currentUrl, '/?project=prj_vltra')
+    })
+  )
+
+  it.effect('reviews old branches in Settings → Maintenance without opening a project', () =>
+    Effect.gen(function* () {
+      const { play, projects } = yield* phoneProjects(projectsLauncher([], leftoverBranches))
+      yield* openMaintenance(play)
+      yield* play.click(button('Clean up 2 old branches…'))
+      yield* play.click(checkbox('chore/old-a'))
+      yield* play.click(checkbox('fix/merged-bb'))
+      yield* play.expect(button('Delete 0')).toBeDisabled()
+      yield* play.click(button('Cancel'))
+      assert.deepStrictEqual(yield* writes(projects), [])
+      yield* play.click(button('Clean up 2 old branches…'))
+      yield* play.click(button('Delete 2'))
+      yield* play.expect(toast('Deleted 2 branches')).toExist()
+      assert.strictEqual(yield* currentUrl, '/?view=settings')
     })
   )
 
