@@ -28,9 +28,11 @@
       window.opencodeAuthRejected = () => notify('rune-signed-out')
       window.vltraReady = () => queueMicrotask(() => notify('rune-ready'))
       window.vltraNewSession = () => queueMicrotask(() => notify('rune-new'))
-      window.vltraFrame = (id, painted, covered, terminal) => {
+      window.vltraFrame = (id, painted, covered, terminal, question, find) => {
         root.toggleAttribute('data-covered', covered || terminal)
         root.toggleAttribute('data-terminal', terminal)
+        root.toggleAttribute('data-question', question)
+        root.toggleAttribute('data-find', find)
         // The route owns input even while the old transcript is held or the new read has failed.
         const session = painted ? id : undefined
         if (id === root.dataset.route && session === root.dataset.session) return

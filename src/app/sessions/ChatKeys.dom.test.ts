@@ -121,6 +121,27 @@ describe('forwardChatKeys', () => {
     expect(chat).toEqual(['Escape'])
   })
 
+  it('keeps choices and custom answers in Rune only while asking, with Escape and leader intact', () => {
+    const { frameDocument, press, chat, vltra, awaitNextKey, context } = chatFrame
+    const root = frameDocument.documentElement
+    root.dataset['route'] = 'ses_a'
+    root.toggleAttribute('data-question', true)
+    press('2')
+    press('j')
+    press('Enter')
+    expect(press('Escape').defaultPrevented).toBe(true)
+    expect(vltra).toEqual([])
+    press('k', undefined, { code: 'KeyK', metaKey: true })
+    awaitNextKey()
+    press('j')
+    expect(chat).toEqual(['2', 'j', 'Enter'])
+    expect(vltra).toEqual(['k', 'j'])
+
+    context.current = { ...context.current, leader: false }
+    root.toggleAttribute('data-question', false)
+    expect(press('j').defaultPrevented).toBe(true)
+  })
+
   it('keeps shell control keys in the terminal while Cmd+K still opens the launcher', () => {
     const { frameDocument, context, press, chat, vltra } = chatFrame
     context.current = { ...context.current, installed: true, mac: true }
@@ -301,6 +322,44 @@ describe('forwardChatKeys', () => {
     chatFrame.press('g', textarea, { code: 'KeyG', metaKey: true })
 
     expect(chatFrame.vltra).toEqual(['g'])
+  })
+
+  it.each([true, false])(
+    'lets focused Find step and close, then restores the leader (Mac: %s)',
+    mac => {
+      const { frameDocument, context, press, chat, vltra } = chatFrame
+      const field = frameDocument.querySelector('textarea')
+
+      if (!field) throw new Error('missing fixture')
+
+      context.current = { ...context.current, mac, installed: true }
+      const root = frameDocument.documentElement
+      const chord = { code: 'KeyG', metaKey: mac, ctrlKey: !mac }
+      root.dataset['route'] = 'ses_a'
+      root.toggleAttribute('data-find', true)
+      press('g', field, chord)
+      press('G', field, { ...chord, shiftKey: true })
+      press('j', field)
+      press('Escape', field)
+      expect(chat).toEqual(['g', 'G', 'j', 'Escape'])
+      expect(vltra).toEqual([])
+
+      root.toggleAttribute('data-find', false)
+      press('g', field, chord)
+      expect(vltra).toEqual(['g'])
+      expect(press('Escape', field).defaultPrevented).toBe(true)
+      expect(chat.filter(key => key === 'Escape')).toHaveLength(1)
+    }
+  )
+
+  it('keeps Ctrl+G as the Mac leader and lets a pending leader cancel in Find', () => {
+    const { frameDocument, context, press, vltra, awaitNextKey } = chatFrame
+    context.current = { ...context.current, mac: true }
+    frameDocument.documentElement.toggleAttribute('data-find', true)
+    press('g', undefined, { code: 'KeyG', ctrlKey: true })
+    awaitNextKey()
+    press('Escape')
+    expect(vltra).toEqual(['g', 'Escape'])
   })
 
   it("hands Vltra the key after the leader, ahead of OpenCode's own keys, while typing", () => {

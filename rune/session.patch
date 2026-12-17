@@ -60,6 +60,15 @@ index 3b45c9b..bb41fe8 100644
 +    }
 +
      pub fn shows_sidebar(&self) -> bool {
+diff --git a/apps/desktop/src/shell/nav/route.rs b/apps/desktop/src/shell/nav/route.rs
+--- a/apps/desktop/src/shell/nav/route.rs
++++ b/apps/desktop/src/shell/nav/route.rs
+@@ -10,2 +10,5 @@ impl crate::App {
+     pub(crate) fn resolve_landing(&mut self, tx: &mut rune::Tx) -> bool {
++        // Vltra chooses the first route after draft hydration. Selecting the last tab here
++        // would open it empty during hydration and overwrite its stored draft.
++        if cfg!(target_arch = "wasm32") { return false; }
+         if *self.route != Route::Home || self.settings_open() || self.window.is_settings()
 diff --git a/apps/desktop/src/shell/view/header/plugins/context.rs b/apps/desktop/src/shell/view/header/plugins/context.rs
 index 9631e1d..937f970 100644
 --- a/apps/desktop/src/shell/view/header/plugins/context.rs
@@ -96,15 +105,20 @@ diff --git a/apps/desktop/src/shell/web_api.rs b/apps/desktop/src/shell/web_api.
 index e2f47f3..280d202 100644
 --- a/apps/desktop/src/shell/web_api.rs
 +++ b/apps/desktop/src/shell/web_api.rs
-@@ -389,2 +389,38 @@ pub fn dismiss_touch_keyboard_tx(s: &mut App, tx: &mut Tx) -> bool {
+@@ -389,2 +389,43 @@ pub fn dismiss_touch_keyboard_tx(s: &mut App, tx: &mut Tx) -> bool {
 
 +pub fn covers_input(s: &App) -> bool {
 +    crate::shell::input::keys::covers_input(s) || s.settings_open()
++        || crate::popup::modal_open_below_popup(s)
 +        || s.kernel.slots.get(&crate::session_menu::MENUS).renaming().is_some()
 +}
 +
 +pub fn terminal_focused(s: &App) -> bool {
 +    s.terminal_focus().is_some()
++}
++
++pub fn find_focused(s: &App) -> bool {
++    crate::find::is_focused(s)
 +}
 +
 +pub fn focus_prompt(s: &mut App, tx: &mut Tx) {
@@ -186,7 +200,7 @@ index 6dab379..6bf6ca6 100644
 +#[wasm_bindgen]
 +extern "C" {
 +    fn vltraReady();
-+    fn vltraFrame(id: Option<String>, painted: bool, covered: bool, terminal: bool);
++    fn vltraFrame(id: Option<String>, painted: bool, covered: bool, terminal: bool, question: bool, find: bool);
 +}
 
 @@ -174,3 +207,2 @@ pub fn start(server: Option<String>, password: Option<String>) {
@@ -206,7 +220,7 @@ index 6dab379..6bf6ca6 100644
 +        .on_frame_drawn(|rt| {
 +            let s = &rt.state;
 +            let active = web_api::active_session_id(s).filter(|_| !web_api::settings_open(s));
-+            vltraFrame(active.map(str::to_owned), s.painted_session().is_some(), web_api::covers_input(s), web_api::terminal_focused(s));
++            vltraFrame(active.map(str::to_owned), s.painted_session().is_some(), web_api::covers_input(s), web_api::terminal_focused(s), s.question_shown(), web_api::find_focused(s));
 +        })
          .on_rest(web_api::rest)
 @@ -336,3 +372,8 @@ fn poll(s: &mut App, now: f64, tx: &mut rune::Tx) -> bool {

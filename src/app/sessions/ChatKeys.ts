@@ -135,9 +135,18 @@ export const forwardChatKeys = (
 
   const onKey = (event: KeyboardEvent) => {
     const current = context()
+    const root = frameDocument.documentElement
 
     // Shell controls (Ctrl+C, Ctrl+D, Ctrl+K…) win over installed-app shortcuts.
     if (!current.leader && event.ctrlKey && inTerminal(frameDocument)) return
+
+    // Only while the Find field has focus: Escape closes it and Mod+G steps through matches.
+    // The bar can stay visible behind a busy composer, where Escape would stop the turn.
+    if (!current.leader && root.hasAttribute('data-find')) {
+      const mod = current.mac ? event.metaKey : event.ctrlKey
+
+      if (event.key === 'Escape' || (mod && !event.altKey && event.code === 'KeyG')) return
+    }
 
     // In the installed app there are no browser tabs: the digits are Vltra's (`isVltraChord`).
     if (!current.installed && isBrowserTabKey(event)) {
@@ -156,8 +165,10 @@ export const forwardChatKeys = (
       return
     }
 
+    // The question dock takes digits and type-to-answer on the canvas. Unlike a popup,
+    // it must not receive Escape above: Rune would dismiss the pending question.
     if (
-      frameDocument.documentElement.hasAttribute('data-covered') &&
+      (root.hasAttribute('data-covered') || root.hasAttribute('data-question')) &&
       !current.leader &&
       !isVltraChord(event, current)
     )

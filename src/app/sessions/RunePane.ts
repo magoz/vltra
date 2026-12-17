@@ -5,7 +5,12 @@ import { Vltra } from '../vltra/services/Vltra.ts'
 import { ChatEvent, ChatKeysSchema, OpenChat } from './ChatFrame.ts'
 import type { ChatKey } from './ChatFrame.ts'
 import { forwardChatKeys } from './ChatKeys.ts'
-import { holdFocusFromKeyboard, mayAutoFocus, releaseFocus } from './KeyboardFocus.ts'
+import {
+  holdFocusFromKeyboard,
+  mayAutoFocus,
+  releaseFocus,
+  restoreDialogFocus
+} from './KeyboardFocus.ts'
 
 const selection = {
   sessionID: Schema.String,
@@ -50,6 +55,7 @@ export const mountRune = (
   let awaitingChildren = false
   let stopHold = holdFocusFromKeyboard(frame)
   let stopKeys: (() => void) | undefined
+  let stopFocus: (() => void) | undefined
   let timer: number | undefined
   let pendingFocus: 'i' | 'terminal' | undefined
   let state: 'starting' | 'switching' | 'shown' = 'starting'
@@ -137,6 +143,8 @@ export const mountRune = (
     'load',
     () => {
       stopKeys?.()
+      stopFocus?.()
+      stopFocus = restoreDialogFocus(frame)
       stopKeys = forwardChatKeys(frame, () => ({
         ...current.keys,
         descendants: current.descendants,
@@ -203,6 +211,7 @@ export const mountRune = (
       frame.inert = false
       frame.style.opacity = ''
       stopKeys?.()
+      stopFocus?.()
       stopHold()
     }
   }

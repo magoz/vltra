@@ -16,13 +16,20 @@ HTTP, streaming and synchronization. Vltra owns selection, the URL, pairing and 
   complete prompt from the server so the preview cannot leave a broken thumbnail on reload.
 - Replace browser history with a bridge to `App::open`, focus and scrolling. Open the first session
   after IndexedDB hydration: upstream skips loading a draft for an already displayed session.
+  Skip both the saved URL and `resolve_landing`'s fallback to the last visible tab during boot.
   `src/app/sessions/RunePane.ts` reveals the pane on the selected route once `painted_session()`
   is present (it returns only the active route, never a held or loading transcript).
   `/new` opens Vltra's launcher. Follow a listed root immediately, even while loading. Keep its
   descendants in the pane under that root; restore the selection for other routes.
   `i` focuses the editor; `u` and `d` scroll half the measured timeline height, `G` to the end.
-  Rune reports when menus, title editing or a terminal own the keys. The terminal keeps Ctrl
-  chords; use the toolbar toggle to leave it when no Command key is available.
+  Rune reports when menus, modals (including image previews), title editing, questions or a
+  terminal own the keys. A pending question takes digits and typing; Escape still leaves the chat.
+  The terminal keeps Ctrl chords; use the toolbar toggle to leave it when no Command key is
+  available. When a host dialog returns focus to the frame, `KeyboardFocus.ts` restores the field
+  on the same route.
+  While conversation Find has focus, Escape closes it and `⌘G` (`Ctrl+G` off Mac) steps to the
+  next match, with Shift for the previous one. `Ctrl+G` remains the leader on Mac. Once the
+  composer has focus it keeps its usual shortcuts even if the Find bar is still visible.
 - Use `SameOrigin` credentials for API, events and ticket requests. Drop these hunks once the
   pinned client includes [upstream #72181](https://github.com/anomalyco/opencode/pull/72181).
 - Retry a visible web terminal's dropped connection after 1, 2 and 4 seconds. Rune's terminal
@@ -120,3 +127,10 @@ On a dashboard-only visit check that no frame starts.
 Try `/new` and cancel the launcher. Check the URL, toolbar and transcript still agree. Let the
 leader expire, then press it again followed by a shortcut in the composer. On a long transcript,
 check half-page scrolling. Open by number during a slow boot and check `i` still gives the caret.
+Leave distinct drafts in two sessions, close the pane on the first, reopen it and check both drafts.
+Cancel the launcher and shortcuts dialog mid-edit in the composer and terminal; keep typing at the
+same position. With a question focused, try `j` for a custom answer and `2` to choose option two.
+Send two images together, open the first and step between them with the arrow keys. Escape fits a
+zoomed image, then closes the viewer. The session should stay open.
+Search for repeated text. Step forward and back, type `j` into the search, then press Escape.
+Check that the session stays open, a running reply continues and the leader works again.

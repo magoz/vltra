@@ -45,6 +45,39 @@ afterEach(() => {
 })
 
 describe('Rune navigation', () => {
+  it('returns dialog focus to the same Rune field and selection, never to a different session', () => {
+    const { frame, notify, draw, view } = pane()
+    const doc = frame.contentDocument
+
+    if (!doc) throw new Error('Missing document')
+
+    const editor = doc.createElement('textarea')
+    doc.body.append(editor)
+    notify('load')
+    notify('rune-ready')
+    draw('ses_a')
+    editor.value = 'hello'
+    editor.focus()
+    editor.setSelectionRange(1, 3)
+
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    dialog.tabIndex = -1
+    document.body.append(dialog)
+    editor.blur()
+    dialog.focus()
+    frame.focus()
+    expect(doc.activeElement).toBe(editor)
+    expect([editor.selectionStart, editor.selectionEnd]).toEqual([1, 3])
+
+    editor.blur()
+    dialog.focus()
+    view.select(selection('ses_b'))
+    draw('ses_b')
+    frame.focus()
+    expect(doc.activeElement).toBe(doc.body)
+  })
+
   it('waits for the latest selection and defers the caret through a slow boot', () => {
     const { frame, commands, events, notify, draw, view } = pane()
     view.select(selection('ses_b'))

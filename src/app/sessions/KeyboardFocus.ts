@@ -41,6 +41,8 @@ let release: (() => void) | undefined
 /** Whether a hold keeps the focus out of the chat right now. */
 export const isHoldingFocus = (): boolean => release !== undefined
 
+const openDialog = ':is([role="dialog"], [role="alertdialog"]):not([data-closed])'
+
 /** Don't raise a phone keyboard or take focus from a Vltra field or dialog on first paint. */
 export const mayAutoFocus = (requested = false) => {
   if ((!requested && !window.matchMedia('(pointer: fine)').matches) || isHoldingFocus())
@@ -50,8 +52,57 @@ export const mayAutoFocus = (requested = false) => {
 
   return (
     active?.closest('input, textarea, select, [contenteditable="true"]') == null &&
-    document.querySelector(':is([role="dialog"], [role="alertdialog"]):not([data-closed])') === null
+    document.querySelector(openDialog) === null
   )
+}
+
+/** A host dialog hands focus back to the iframe, leaving its body active. Restore the
+ * actual Rune field (including the terminal's IME) before Rune reconciles that blur. */
+export const restoreDialogFocus = (frame: HTMLIFrameElement) => {
+  const doc = frame.contentDocument
+  const realm = doc?.defaultView
+
+  if (!doc || !realm) return undefined
+
+  let pending: { field: HTMLElement; route: string } | undefined
+
+  const remember = (event: FocusEvent) => {
+    const field = event.target
+    const route = doc.documentElement.dataset['route']
+
+    if (
+      route &&
+      field instanceof realm.HTMLElement &&
+      field.matches('input, textarea') &&
+      document.querySelector(openDialog)
+    ) {
+      pending = { field, route }
+    }
+  }
+
+  const restore = (event: FocusEvent) => {
+    if (!pending || (event.target instanceof Element && event.target.closest(openDialog))) return
+
+    const { field, route } = pending
+    pending = undefined
+
+    if (
+      event.target === frame &&
+      !frame.inert &&
+      doc.activeElement === doc.body &&
+      doc.documentElement.dataset['route'] === route
+    ) {
+      field.focus({ preventScroll: true })
+    }
+  }
+
+  doc.addEventListener('blur', remember, true)
+  document.addEventListener('focusin', restore, true)
+
+  return () => {
+    doc.removeEventListener('blur', remember, true)
+    document.removeEventListener('focusin', restore, true)
+  }
 }
 
 /** Ends the hold, if any (a click, `i`, the next session). */

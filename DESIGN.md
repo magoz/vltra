@@ -368,6 +368,8 @@ only once a reconnect lasts 3s (page loads and a woken phone stay quiet).
   the leader **`⌘G`** (or `⌃G`; `Ctrl+G` off the Mac) first, one map to learn (researched: web
   apps never take `⌘1`–`⌘9` / `Ctrl+1`–`Ctrl+9`, the browser's tabs, and `Ctrl+Alt` is AltGr on
   most non-US layouts; `⌘G` costs only Chrome's find next on this page, which pages may take).
+  In the chat's focused Find field, `⌘G` (`Ctrl+G` off Mac) goes to the next match, with Shift
+  to the previous one. Escape closes Find. `⌃G` on Mac still starts the leader.
   A session opened from the keyboard leaves the focus in the list, so triage stays on the keys
   (`3`, `e`, `j`, Enter); one opened with a click puts the caret in its composer (OpenCode
   focuses it too, and Vltra takes the focus back after a key). The keys: `1`–`9` jump to the Nth entry of Agents' sidebar as
