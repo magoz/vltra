@@ -75,7 +75,7 @@ curl -s http://127.0.0.1:3945/api/vltra | jq .connection
 ## 4. Pair each browser
 
 At `VLTRA_OPENCODE_WEB_URL`, open a session and click **Connect to OpenCode**. If that fails,
-choose **Try again** or **Pair manually** and use the link from:
+choose **Try again**. To pair separately, open the link printed by:
 
 ```bash
 opencode pair --url https://REPLACE-ME.example

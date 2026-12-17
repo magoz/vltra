@@ -46,8 +46,8 @@ export class Vltra extends Context.Service<
     readonly launcherList: Effect.Effect<LauncherList, VltraDisconnected>
     /** The client build the server serves now (`GET /api/vltra/version`): a deploy changes it. */
     readonly version: Effect.Effect<string, VltraDisconnected>
-    /** True only when OpenCode rejected this browser's cookie. */
-    readonly canPairChat: Effect.Effect<boolean>
+    /** Only a 401 means OpenCode rejected this browser's cookie. */
+    readonly chatStatus: Effect.Effect<'paired' | 'signedOut' | 'unavailable'>
     /** Set the HttpOnly cookie and verify it on a separate request before reopening the chat. */
     readonly pairChat: Effect.Effect<boolean>
     /** The server's push key and the devices it pushes to (`GET /api/vltra/notifications`). */
@@ -117,10 +117,14 @@ export class Vltra extends Context.Service<
         settings: read('/api/vltra/settings', VltraSettings),
         launcherList: read('/api/vltra/launcher', LauncherList),
         version: Effect.map(read('/api/vltra/version', Version), ({ build }) => build),
-        canPairChat: chatStatus.pipe(
-          Effect.map(status => status === 401),
+        chatStatus: chatStatus.pipe(
+          Effect.map(status => {
+            if (status === 204) return 'paired'
+
+            return status === 401 ? 'signedOut' : 'unavailable'
+          }),
           Effect.timeout('6 seconds'),
-          Effect.orElseSucceed(() => false)
+          Effect.orElseSucceed((): 'unavailable' => 'unavailable')
         ),
         pairChat: HttpClientRequest.post(pairingPath).pipe(
           HttpClientRequest.bodyJsonUnsafe({}),

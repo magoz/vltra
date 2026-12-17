@@ -41,6 +41,7 @@ const props = (fields: Partial<VltraRow> = {}) => ({
 /** The chat frame's mount, as `props()` starts it. */
 const chatFrame = RunRunePane({
   sessionID: 'ses_a',
+  descendants: [],
   listed: ['ses_a', 'ses_b'],
   keys
 })

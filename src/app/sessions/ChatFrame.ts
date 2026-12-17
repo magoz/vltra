@@ -41,6 +41,7 @@ export type ChatEvent = Data.TaggedEnum<{
   RequestedNewSession: Record<never, never>
   Loaded: Record<never, never>
   SignedOut: Record<never, never>
+  PairingRequired: Record<never, never>
   /** OpenCode moved the chat to a session Vltra lists: Vltra opens it too. */
   Followed: { readonly sessionID: string }
 }>

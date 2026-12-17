@@ -17,9 +17,11 @@ HTTP, streaming and synchronization. Vltra owns selection, the URL, pairing and 
 - Replace browser history with a bridge to `App::open`, focus and scrolling. Open the first session
   after IndexedDB hydration: upstream skips loading a draft for an already displayed session.
   `src/app/sessions/RunePane.ts` reveals the pane when `painted_session()` matches the selection.
-  `/new` opens Vltra's launcher. Follow a listed session, restore the selection for other routes.
+  `/new` opens Vltra's launcher. Follow a listed root immediately, even while loading. Keep its
+  descendants in the pane under that root; restore the selection for other routes.
   `i` focuses the editor; `u` and `d` scroll half the measured timeline height, `G` to the end.
-  Rune reports when menus, title editing or a terminal own the keys.
+  Rune reports when menus, title editing or a terminal own the keys. The terminal keeps Ctrl
+  chords; use the toolbar toggle to leave it when no Command key is available.
 - Use `SameOrigin` credentials on the web client's requests so the 2.5.1 HttpOnly pairing cookie
   works through Vltra's proxy. Revisit this when updating the **server**: 2.6.0 changed pairing.
 
@@ -53,8 +55,9 @@ pnpm build:app
 
 Box has an isolated toolchain in `~/.cache/vltra-rune`. Build the pane before running the client.
 On Box, commit first, then `pnpm ship` from `vltra.service`'s working directory to rebuild and
-restart it. Save the previous `dist` outside the checkout first. To roll back, restore that
-whole directory (client, server and build ID together) and restart the same unit. Keep its origin,
+restart it. Shipping assumes an existing `dist`, `flock` and GNU `mv --exchange` on one filesystem.
+It prints the path holding the previous `dist` after the swap. To roll back, run
+`mv --exchange --no-copy -T <previous-release> dist` and restart the same unit. Keep its origin,
 settings, host history and push files. Never run two notifiers against one service.
 
 ## Recover a draft from the previous web UI

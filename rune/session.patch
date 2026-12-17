@@ -96,7 +96,7 @@ diff --git a/apps/desktop/src/shell/web_api.rs b/apps/desktop/src/shell/web_api.
 index e2f47f3..280d202 100644
 --- a/apps/desktop/src/shell/web_api.rs
 +++ b/apps/desktop/src/shell/web_api.rs
-@@ -417,2 +417,30 @@ pub fn dismiss_touch_keyboard_tx(s: &mut App, tx: &mut Tx) -> bool {
+@@ -389,2 +389,38 @@ pub fn dismiss_touch_keyboard_tx(s: &mut App, tx: &mut Tx) -> bool {
 
 +pub fn covers_input(s: &App) -> bool {
 +    crate::shell::input::keys::covers_input(s) || s.settings_open()
@@ -105,6 +105,14 @@ index e2f47f3..280d202 100644
 +
 +pub fn terminal_focused(s: &App) -> bool {
 +    s.terminal_focus().is_some()
++}
++
++pub fn focus_prompt(s: &mut App, tx: &mut Tx) {
++    if s.narrow() && s.narrow_view() != crate::narrow::machine::CONVERSATION {
++        let Some(id) = s.active_session_id().map(str::to_owned) else { return };
++        crate::narrow::session::enter(s, &id, crate::narrow::machine::CONVERSATION, tx);
++    }
++    s.focus_composer(tx);
 +}
 +
 +pub fn toggle_terminal(s: &mut App, tx: &mut Tx) {
@@ -162,7 +170,7 @@ index 6dab379..6bf6ca6 100644
 +            let scroll = format!("scroll-{id}");
 +            match key.as_str() {
 +                "terminal" => web_api::toggle_terminal(s, tx),
-+                "i" => { s.focus_composer(tx); }
++                "i" => web_api::focus_prompt(s, tx),
 +                "G" => tx.scroll_to_bottom(scroll),
 +                "u" | "d" => {
 +                    if let Some(height) = s.timeline_fx.ends.recall.marks(id).viewport_height() {
@@ -178,7 +186,7 @@ index 6dab379..6bf6ca6 100644
 +#[wasm_bindgen]
 +extern "C" {
 +    fn vltraReady();
-+    fn vltraFrame(id: Option<String>, outside: bool, covered: bool, terminal: bool);
++    fn vltraFrame(id: Option<String>, painted: bool, covered: bool, terminal: bool);
 +}
 
 @@ -174,3 +207,2 @@ pub fn start(server: Option<String>, password: Option<String>) {
@@ -197,8 +205,8 @@ index 6dab379..6bf6ca6 100644
          })
 +        .on_frame_drawn(|rt| {
 +            let s = &rt.state;
-+            let outside = web_api::active_session_id(s).is_none() || web_api::settings_open(s);
-+            vltraFrame(s.painted_session().map(|(id, _)| id.to_owned()), outside, web_api::covers_input(s), web_api::terminal_focused(s));
++            let active = web_api::active_session_id(s).filter(|_| !web_api::settings_open(s));
++            vltraFrame(active.map(str::to_owned), s.painted_session().is_some(), web_api::covers_input(s), web_api::terminal_focused(s));
 +        })
          .on_rest(web_api::rest)
 @@ -336,3 +372,8 @@ fn poll(s: &mut App, now: f64, tx: &mut rune::Tx) -> bool {

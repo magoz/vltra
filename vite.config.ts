@@ -53,7 +53,7 @@ const toServer: ProxyOptions = {
 const serverProxy = Object.fromEntries(openCodePaths.map(path => [proxyKey(path), toServer]))
 
 /**
- * `dist/BUILD_ID`, which the server reads at boot (`src/server/main.ts`) and answers at
+ * `dist/BUILD_ID`, which the server reads at boot and again for each request to
  * `/api/vltra/version`, and the same id in `index.html`'s `vltra-build`, which the page compares
  * to notice a deploy: a hash of the build's file names, which carry their content's hashes, so the
  * same code keeps its id.
@@ -68,22 +68,27 @@ const buildId = (): Plugin => ({
       }
     }
   },
-  writeBundle(_options, bundle) {
+  writeBundle(options, bundle) {
+    // Shipping builds to a sibling release, never into the directory currently served.
+    const output = options.dir
+
+    if (!output) throw new Error('Vltra needs a client output directory')
+
     const hash = createHash('sha256').update(Object.keys(bundle).sort().join('\n'))
 
     // Vite skips public files. The split manifest includes the main and deferred modules' hashes.
     for (const file of runeFiles) {
-      if (file !== 'app_bg.wasm') hash.update(readFileSync(resolve(outDir, 'rune', file)))
+      if (file !== 'app_bg.wasm') hash.update(readFileSync(resolve(output, 'rune', file)))
     }
 
     const id = hash.digest('hex').slice(0, 20)
 
-    const file = resolve(outDir, '..', 'BUILD_ID')
+    const file = resolve(output, '..', 'BUILD_ID')
 
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, `${id}\n`)
 
-    const page = resolve(outDir, 'index.html')
+    const page = resolve(output, 'index.html')
     const html = readFileSync(page, 'utf8')
 
     let marked = html.replace(
@@ -95,12 +100,12 @@ const buildId = (): Plugin => ({
 
     // Both documents need the same immutable URL, independent of dashboard-only deploys.
     const source = '/rune/app_bg.wasm'
-    const wasm = resolve(outDir, source.slice(1))
+    const wasm = resolve(output, source.slice(1))
     const digest = createHash('sha256').update(readFileSync(wasm)).digest('hex').slice(0, 20)
     const url = `${clientAssetsPath}/rune-${digest}.wasm`
-    const pane = resolve(outDir, 'rune/pane.html')
+    const pane = resolve(output, 'rune/pane.html')
 
-    linkSync(wasm, resolve(outDir, url.slice(1)))
+    linkSync(wasm, resolve(output, url.slice(1)))
     marked = marked.replace(source, url)
     writeFileSync(pane, readFileSync(pane, 'utf8').replace(source, url))
     writeFileSync(page, marked)

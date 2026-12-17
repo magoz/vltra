@@ -38,11 +38,13 @@ in a signed-out chat. Mutations reject cross-site requests.
 pnpm install
 pnpm rune:build
 pnpm build:app
-pnpm start:app                              # http://127.0.0.1:3940
+VLTRA_OPENCODE_WEB_URL=http://127.0.0.1:3940 pnpm start:app
 ```
 
-For development, set `OPENCODE_URL` / `OPENCODE_PASSWORD` to a throwaway service and run
-`pnpm server:dev` and `pnpm client:dev` separately after building Rune.
+Pairing requires `VLTRA_OPENCODE_WEB_URL` to match the browser origin (the public HTTPS origin
+behind a reverse proxy). For development, set `OPENCODE_URL` / `OPENCODE_PASSWORD` to a throwaway
+service and run `VLTRA_OPENCODE_WEB_URL=http://127.0.0.1:3952 pnpm server:dev` and `pnpm client:dev`
+separately after building Rune. Visit `http://127.0.0.1:3952`.
 
 ## Configure
 

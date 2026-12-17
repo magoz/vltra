@@ -28,20 +28,17 @@
       window.opencodeAuthRejected = () => notify('rune-signed-out')
       window.vltraReady = () => queueMicrotask(() => notify('rune-ready'))
       window.vltraNewSession = () => queueMicrotask(() => notify('rune-new'))
-      window.vltraFrame = (id, outside, covered, terminal) => {
+      window.vltraFrame = (id, painted, covered, terminal) => {
         root.toggleAttribute('data-covered', covered || terminal)
         root.toggleAttribute('data-terminal', terminal)
-        // A session can have no painted transcript while it opens. Only reject a real route exit.
-        if (outside) {
-          if (root.dataset.session) {
-            delete root.dataset.session
-            queueMicrotask(() => notify('rune-outside'))
-          }
-          return
-        }
-        if (!id || id === root.dataset.session) return
-        root.dataset.session = id
-        queueMicrotask(() => notify('rune-painted'))
+        // The route owns input even while the old transcript is held or the new read has failed.
+        const session = painted ? id : undefined
+        if (id === root.dataset.route && session === root.dataset.session) return
+        if (id) root.dataset.route = id
+        else delete root.dataset.route
+        if (session) root.dataset.session = session
+        else delete root.dataset.session
+        queueMicrotask(() => notify('rune-frame'))
       }
       try {
         const url = '/rune/app_bg.wasm'

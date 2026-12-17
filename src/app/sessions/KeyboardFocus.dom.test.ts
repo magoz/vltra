@@ -7,9 +7,6 @@ import {
   trackInput
 } from './KeyboardFocus.ts'
 
-// The chat's composer and the keyboard's focus hold in jsdom (the Next app's
-// `chat-composer.test.ts`): a real same-origin frame.
-
 /** A same-origin Rune frame. */
 const chatFrame = () => {
   const frame = document.createElement('iframe')
@@ -73,7 +70,7 @@ describe('chat composer', () => {
 
     expect(isHoldingFocus()).toBe(true)
 
-    // A cold WASM load can take longer than the old composer's ten-second timeout.
+    // A cold WASM load can take more than ten seconds.
     vi.advanceTimersByTime(15_000)
     expect(mayAutoFocus()).toBe(false)
     expect(document.activeElement).toBe(row)

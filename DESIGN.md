@@ -16,7 +16,7 @@ project/worktree, and it only exists while a client is open.
 Host (the machine the agents run on)
   opencode serve    127.0.0.1:<port>           (OpenCode's own service, unchanged)
         ▲ loopback HTTP, auth via @opencode/client Service.discover/headers
-  vltra             127.0.0.1:<port>           (Next.js app, `next start`, e.g. a systemd user unit)
+  vltra             127.0.0.1:<port>           (`node dist/server/main.js`, e.g. a systemd user unit)
         ▲ HTTPS reverse proxy (e.g. Caddy) on a private-network hostname
 Desktop browser / phone → https://<vltra host>  (web dashboard)
 Terminal (opencode)     → Vltra CLI plugin       (terminal view, not in this repo)
@@ -413,7 +413,8 @@ screen on the phone): the session's chat, nothing else (no Summary tab; messages
 prompt and subagents are all in the chat):
 - **The chat** → OpenCode's Rune client in one same-origin frame (`rune/README.md`). Vltra owns
   selection, history and the launcher (including `/new`). Rune owns the editable title, context,
-  conversation, requests and composer. Switching sessions reuses the frame. Vltra's chords work
+  conversation, requests and composer. Switching sessions reuses the frame. Internal navigation
+  to another root changes Vltra's selection immediately; children stay under their root. Vltra's chords work
   while typing; the terminal keeps its Ctrl keys. OpenCode's palette is `⌘P`.
 - **Pairing**: anyone with access to Vltra can pair their browser with OpenCode.
   When OpenCode rejects the browser's cookie, the pane shows
@@ -694,10 +695,9 @@ OpenCode's state as Vltra already projects it; no notification state of its own.
 
 ## Stack and repo
 
-Next.js 16 App Router, React 19, Effect v4, shadcn/ui (Base UI) + Tailwind v4, oxlint (with
-the vendored anti-slop rules) + oxfmt, Vitest + `@effect/vitest`, pnpm 11, Node 24,
-`portless run next dev`, root-level `app/` `components/` `lib/` (no `src/`), `AGENTS.md` +
-`patterns/` conventions.
+Effect UI, Effect v4, Tailwind v4, Vite, Rune, oxlint + oxfmt, Vitest + `@effect/vitest`,
+pnpm 11, Node 24. Next.js 16 and React 19 in root-level `app/` and `components/` are legacy.
+See `AGENTS.md` + `patterns/` for conventions.
 
 On purpose:
 - **No auth** (private network, single user).
@@ -706,9 +706,7 @@ On purpose:
   and the host panel's last hour and day, "Host"; never session state).
 - **Effect pinned to `4.2.1`**, overriding `@opencode/client@2.5.1`'s exact `4.1.0` peer, so
   there is one Effect runtime; each client or Effect bump re-runs the integration suite.
-- **Long-lived watcher inside Next**: `instrumentation.ts` `register()` (Node runtime) starts
-  the OpenCode watcher once in a `ManagedRuntime` (guarded against dev reloads); route
-  handlers and server actions read its state. Runs as `next start`, never serverless
+- **Long-lived watcher inside Node**: one watcher per process; routes and RPCs read its state
   (`patterns/LONG_LIVED_WATCHER.md`).
 
 Effect everywhere:
@@ -718,14 +716,13 @@ Effect everywhere:
   disconnect, resync (subscribe → snapshot → apply buffered), state in a `SubscriptionRef`,
   changes fanned out through a `PubSub` that the SSE route consumes.
 - Vltra state machine is a pure function (event → state), tested exhaustively.
-- Everything composed into one `ManagedRuntime` started from `instrumentation.ts`; pages,
-  route handlers and server actions run Effects against it (`runVltra`, tagged results,
-  `Schema` parsing at every boundary).
+- The Node server starts in `src/server/main.ts`. Routes and RPC handlers run Effects with
+  `Schema` parsing at the boundaries.
 - Tests: `@effect/vitest`, `TestClock` for backoff/timeouts, fake services via typed
   layers (no module mocking), plus an integration suite against a real throwaway
   `opencode serve`.
 
-Cache Components:
+Cache Components (legacy Next app only):
 - `cacheComponents: true`, `partialPrefetching: true`; no removed route-segment options
   (`dynamic`, `revalidate`, `fetchCache`, `dynamicParams`).
 - Dashboard route shell (header, section chrome, filters) is prerendered. The live vltra
@@ -746,18 +743,18 @@ Cache Components:
 Layout:
 - `src/lib/services/opencode/` OpenCode client (discover, never ensure) + event stream.
 - `src/lib/data/vltra/` state machine, snapshot/resync, types (Effect Schema).
-- `app/` dashboard page, API routes, server actions (Next, until the Effect UI port).
-- `src/server/` server-only code (the OpenCode proxy for the port's Node server).
+- `src/app/` Effect UI dashboard, `rune/` embedded session client.
+- `src/server/` Node server, API, RPCs and the OpenCode proxy.
 - Terminal view: an OpenCode CLI plugin (in the author's dotfiles, auto-discovered, plain JS);
   it reads `/api/vltra` and `/api/vltra/events` and uses the JSON mutation routes. Keys:
   `ctrl+x f` page, `ctrl+x j` next needs-you. Notifications only fill gaps in OpenCode's
   built-in ones (subagent-originated needs-you).
 
-Deployment: one long-running `next start` on the same machine as OpenCode (it reads session
+Deployment: one long-running `node dist/server/main.js` on the same machine as OpenCode (it reads session
 folders and runs `git`/`gh` there), e.g. a systemd user unit with `Restart=always`, behind an
-HTTPS reverse proxy on a private network. No serverless. Iterate with `pnpm dev` or a separate
-worktree; when the service runs from the working checkout, `pnpm ship` (`pnpm build &&
-systemctl --user restart vltra`) builds and restarts together.
+HTTPS reverse proxy on a private network. Build with `pnpm rune:build` then `pnpm build:app`
+in a separate checkout. In the service checkout `pnpm ship` builds Rune, stages client and
+server together, exchanges `dist` and restarts the unit (see `rune/README.md`).
 
 ## Build order
 

@@ -1,6 +1,7 @@
 import { leaderWaits } from '#domain/Keymap'
 import { Effect, Option, Predicate, Queue, Ref, Schema, Stream } from 'effect'
 import { Mount } from 'effect/ui'
+import { Vltra } from '../vltra/services/Vltra.ts'
 import { ChatEvent, ChatKeysSchema, OpenChat } from './ChatFrame.ts'
 import type { ChatKey } from './ChatFrame.ts'
 import { forwardChatKeys } from './ChatKeys.ts'
@@ -9,6 +10,7 @@ import { holdFocusFromKeyboard, mayAutoFocus, releaseFocus } from './KeyboardFoc
 const selection = {
   sessionID: Schema.String,
   listed: Schema.Array(Schema.String),
+  descendants: Schema.Array(Schema.String),
   keys: ChatKeysSchema
 }
 
@@ -38,7 +40,11 @@ export const warmRune = Stream.fromEffect(
 
 /** One browser realm for the official app, including its global listeners, storage and canvas.
  * Wait for the requested transcript to paint before revealing it under Vltra's new title. */
-const mount = (frame: HTMLIFrameElement, first: Selection, emit: (event: ChatEvent) => void) => {
+export const mountRune = (
+  frame: HTMLIFrameElement,
+  first: Selection,
+  emit: (event: ChatEvent) => void
+) => {
   let current = first
   let stopHold = holdFocusFromKeyboard(frame)
   let stopKeys: (() => void) | undefined
@@ -86,41 +92,37 @@ const mount = (frame: HTMLIFrameElement, first: Selection, emit: (event: ChatEve
     command(key)
   }
 
-  const painted = () => {
-    const id = frame.contentDocument?.documentElement.dataset['session']
+  const drawn = () => {
+    const data = frame.contentDocument?.documentElement.dataset
+    const id = data?.['route']
 
-    if (!id || state === 'starting') return
+    if (state === 'starting') return
 
-    if (state === 'switching') {
-      if (id !== current.sessionID) return
-      state = 'shown'
-      window.clearTimeout(timer)
-      frame.inert = false
-      frame.style.opacity = ''
+    if (!id) return restoreSelection()
 
-      if (mayAutoFocus(pendingFocus !== undefined)) focus(pendingFocus ?? 'i')
-      pendingFocus = undefined
-      emit(ChatEvent.Loaded())
-    } else if (id !== current.sessionID) {
+    if (state === 'shown') {
+      // A subagent belongs to this root's toolbar. A different root owns its own actions
+      // as soon as Rune routes there, even if its transcript stalls or fails.
+      if (id === current.sessionID || current.descendants.includes(id)) return
+
       if (!current.listed.includes(id)) return restoreSelection()
-      current = { ...current, sessionID: id }
+      current = { ...current, sessionID: id, descendants: [] }
       emit(ChatEvent.Followed({ sessionID: id }))
-    }
-  }
 
-  const start = async () => {
-    if (!('WebAssembly' in window) || !('promising' in WebAssembly)) {
-      return emit(ChatEvent.UnsupportedBrowser())
+      return
     }
 
-    const status = await fetch('/api/vltra/chat/pair', { cache: 'no-store', signal })
+    // A host command supersedes any intermediate route, including a late previous paint.
+    if (id !== current.sessionID || data?.['session'] !== id) return
+    state = 'shown'
+    window.clearTimeout(timer)
+    frame.inert = false
+    frame.style.opacity = ''
 
-    if (signal.aborted) return
-
-    if (status.status === 401) return signedOut()
-
-    if (!status.ok) return failed()
-    frame.src = '/rune/pane.html'
+    if (mayAutoFocus(pendingFocus !== undefined)) focus(pendingFocus ?? 'i')
+    else if (pendingFocus === 'terminal') command('terminal')
+    pendingFocus = undefined
+    emit(ChatEvent.Loaded())
   }
 
   frame.addEventListener(
@@ -135,8 +137,7 @@ const mount = (frame: HTMLIFrameElement, first: Selection, emit: (event: ChatEve
     { signal }
   )
   frame.addEventListener('rune-ready', open, { signal })
-  frame.addEventListener('rune-painted', painted, { signal })
-  frame.addEventListener('rune-outside', restoreSelection, { signal })
+  frame.addEventListener('rune-frame', drawn, { signal })
   frame.addEventListener(
     'rune-new',
     () => {
@@ -154,9 +155,6 @@ const mount = (frame: HTMLIFrameElement, first: Selection, emit: (event: ChatEve
     { signal }
   )
   wait()
-  void start().catch(() => {
-    if (!signal.aborted) failed()
-  })
 
   return {
     key(key: ChatKey) {
@@ -199,12 +197,14 @@ export const RunRunePane = Mount.makeStream(
   'RunRunePane',
   { args: selection },
   (frame: HTMLIFrameElement, first, changes) =>
-    Stream.callback<ChatEvent, never, OpenChat>(
+    Stream.callback<ChatEvent, never, OpenChat | Vltra>(
       Effect.fnUntraced(function* (queue) {
         const chat = yield* OpenChat
+        const vltra = yield* Vltra
+        const emit = (event: ChatEvent) => Queue.offerUnsafe(queue, event)
 
         const view = yield* Effect.acquireRelease(
-          Effect.sync(() => mount(frame, first, event => Queue.offerUnsafe(queue, event))),
+          Effect.sync(() => mountRune(frame, first, emit)),
           pane => Effect.sync(() => pane.dispose())
         )
 
@@ -214,6 +214,18 @@ export const RunRunePane = Mount.makeStream(
         yield* Stream.runForEach(changes, next => Effect.sync(() => view.select(next))).pipe(
           Effect.forkScoped
         )
+
+        if (!('WebAssembly' in window) || !('promising' in WebAssembly)) {
+          emit(ChatEvent.UnsupportedBrowser())
+
+          return
+        }
+
+        const status = yield* vltra.chatStatus
+
+        if (status === 'paired') frame.src = '/rune/pane.html'
+        else if (status === 'signedOut') emit(ChatEvent.PairingRequired())
+        else emit(ChatEvent.RuneUnavailable())
       })
     )
 )

@@ -43,6 +43,7 @@ export const SessionPanelMessage = UiSchema.TaggedEnum({
   RequestedNewSession: {},
   LoadedChat: {},
   SignedOut: {},
+  PairingRequired: {},
   CheckedPairing: { available: Schema.Boolean },
   ClickedConnect: {},
   FinishedPairing: { connected: Schema.Boolean },
@@ -72,8 +73,8 @@ export class CheckPairing extends Command.Service<CheckPairing>()('sessions/Chec
     Effect.map(
       Vltra,
       vltra => () =>
-        Effect.map(vltra.canPairChat, available =>
-          SessionPanelMessage.CheckedPairing({ available })
+        Effect.map(vltra.chatStatus, status =>
+          SessionPanelMessage.CheckedPairing({ available: status === 'signedOut' })
         )
     )
   )
@@ -113,8 +114,8 @@ const markViewed = (sessionID: string) =>
   ).pipe(Stream.drain)
 
 /**
- * A session's panel (DESIGN.md "Session panel"): OpenCode's chat (its web UI, same-origin through
- * the proxy) under one slim toolbar: state, age and where it runs (project · worktree, its PR),
+ * A session's panel: the Rune pane served by Vltra (API through the same-origin proxy)
+ * under one slim toolbar: state, age and where it runs (project · worktree, its PR),
  * Reopen when done, toggle OpenCode's terminal, close. Messages,
  * asks, follow-ups and Stop all happen in the chat. Kept mounted across sessions (no key), so a
  * new session moves the one Rune pane instead of starting OpenCode again. Opening
@@ -158,6 +159,7 @@ export const SessionPanel = Html.component({
     ClickedRetry: $ => $.evolve({ chat: 'loading' }),
     ClickedTerminal: $ => $.evolve({}).run(ToggleTerminal.make({})),
     RuneUnavailable: $ => $.evolve({ chat: 'unavailable' }),
+    PairingRequired: $ => $.evolve({ chat: 'signedOut' }),
     UnsupportedBrowser: $ => $.evolve({ chat: 'unsupported' }),
     RequestedNewSession: $ => $.emit(SessionPanelEvents.RequestedNewSession()),
     LoadedChat: $ => ($.model.chat === 'loading' ? $.evolve({ chat: 'loaded' }) : $.model),
@@ -318,7 +320,12 @@ export const SessionPanel = Html.component({
                   })
                   .class('absolute inset-0 block size-full border-0')
                   .onMount(
-                    RunRunePane({ sessionID, listed: h.props.listed, keys: h.props.keys }).pipe(
+                    RunRunePane({
+                      sessionID,
+                      listed: h.props.listed,
+                      descendants: row.children.map(child => child.id),
+                      keys: h.props.keys
+                    }).pipe(
                       Mount.map(event =>
                         ChatEvent.$match(event, {
                           RuneUnavailable: () => SessionPanelMessage.RuneUnavailable(),
@@ -326,6 +333,7 @@ export const SessionPanel = Html.component({
                           RequestedNewSession: () => SessionPanelMessage.RequestedNewSession(),
                           Loaded: () => SessionPanelMessage.LoadedChat(),
                           SignedOut: () => SessionPanelMessage.SignedOut(),
+                          PairingRequired: () => SessionPanelMessage.PairingRequired(),
                           Followed: ({ sessionID: followed }) =>
                             SessionPanelMessage.FollowedChat({ sessionID: followed })
                         })

@@ -182,7 +182,6 @@ build, so check each by hand after an upgrade (verified on 2.0.22).
 | Session route `/server/<base64url(origin)>/session/<id>`           | `links.ts`, `chat-navigation` |
 | Its router follows `replaceState` + `popstate` (session switch)    | `chat-navigation.ts`          |
 | Composer `[data-component="composer-editor"][contenteditable]`     | `chat-composer.ts`            |
-| Connection form `#server-connect-title` (2.5.1)                    | `ChatFrame.ts`                |
 | `opencode:session-tabs-removed` event, `…browser.dat:tabs` storage | `chat-tabs.ts`                |
 | Root paths it serves, and its worker at `/sw.js` (kept out)        | `proxy.ts`, `public/sw.js`    |
 
