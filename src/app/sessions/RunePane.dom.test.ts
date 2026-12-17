@@ -75,6 +75,18 @@ describe('Rune navigation', () => {
     expect(commands).toEqual(['ses_a'])
   })
 
+  it('keeps a child opened before the shell acknowledges its new root', () => {
+    const { commands, notify, draw, view } = pane()
+    notify('rune-ready')
+    draw('ses_a')
+    draw('ses_b')
+    draw('ses_child_b')
+    view.select({ ...selection('ses_b'), descendants: ['ses_child_b'] })
+    expect(commands).toEqual(['ses_a'])
+    draw('ses_unknown')
+    expect(commands).toEqual(['ses_a', 'ses_b'])
+  })
+
   it('hides unsupported routes and restores the selected session or offers Retry', () => {
     vi.useFakeTimers()
     const { frame, commands, events, notify, draw } = pane()

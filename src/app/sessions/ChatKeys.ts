@@ -12,6 +12,8 @@ export type ChatKeyContext = {
   readonly mac: boolean
   /** The leader was pressed: the next key is Vltra's, typing or not. */
   readonly leader: boolean
+  /** Escape on a subagent returns to its parent inside Rune. */
+  readonly descendants: ReadonlyArray<string>
 }
 
 /** Typing in a field of the chat (OpenCode's composer, a search box). */
@@ -60,13 +62,20 @@ export const isBrowserTabKey = (event: KeyboardEvent) =>
  * pressed in the composer, or with nothing focused, and no overlay of its own open (its dialogs,
  * menus, the composer's suggestion list), which still get theirs. Not while composing (IME).
  */
-export const isStopEscape = (event: KeyboardEvent, frameDocument: Document) => {
+const isStopEscape = (
+  event: KeyboardEvent,
+  frameDocument: Document,
+  descendants: ReadonlyArray<string>
+) => {
   if (event.key !== 'Escape' || event.isComposing) return false
 
   // Rune draws its overlays on a canvas; its textarea isn't wrapped in a composer element.
   const root = frameDocument.documentElement
 
-  if (root.hasAttribute('data-session')) return !root.hasAttribute('data-covered')
+  // The target owns the composer before its transcript paints, including on a failed read.
+  const route = root.dataset['route']
+
+  if (route) return !root.hasAttribute('data-covered') && !descendants.includes(route)
 
   if (frameDocument.querySelector(overlaySelector) !== null) return false
 
@@ -139,7 +148,7 @@ export const forwardChatKeys = (
 
     // Never a stopped turn by accident: the Escape leaves the chat instead, as an unused one does
     // (the next closes the session). The leader's Escape (cancel) goes on to Vltra below.
-    if (!current.leader && isStopEscape(event, frameDocument)) {
+    if (!current.leader && isStopEscape(event, frameDocument, current.descendants)) {
       event.preventDefault()
       event.stopImmediatePropagation()
       frame.blur()

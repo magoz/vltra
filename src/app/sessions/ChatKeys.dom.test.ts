@@ -37,7 +37,13 @@ const setup = () => {
 
   // What the shell hands the mount: the keymap, a browser tab, the leader not waiting.
   const context: Ref<ChatKeyContext> = {
-    current: { keymap: defaultKeymap, installed: false, mac: false, leader: false }
+    current: {
+      keymap: defaultKeymap,
+      installed: false,
+      mac: false,
+      leader: false,
+      descendants: ['ses_child']
+    }
   }
 
   const detach = forwardChatKeys(frame, () => context.current)
@@ -94,16 +100,25 @@ describe('forwardChatKeys', () => {
     if (!editor) throw new Error('missing fixture')
 
     frameDocument.querySelector('[role="dialog"]')?.remove()
-    root.dataset['session'] = 'ses_a'
+    root.dataset['route'] = 'ses_a'
     root.toggleAttribute('data-covered', true)
     press('j')
     press('Escape', editor)
     root.toggleAttribute('data-covered', false)
     const escape = press('Escape', editor)
+    root.dataset['session'] = 'ses_a'
+    press('Escape', editor)
 
     expect(escape.defaultPrevented).toBe(true)
     expect(chat).toEqual(['j', 'Escape'])
     expect(vltra).toEqual([])
+  })
+
+  it('lets Rune take Escape back from a subagent to its parent', () => {
+    const { frameDocument, press, chat } = chatFrame
+    frameDocument.documentElement.dataset['route'] = 'ses_child'
+    press('Escape')
+    expect(chat).toEqual(['Escape'])
   })
 
   it('keeps shell control keys in the terminal while Cmd+K still opens the launcher', () => {

@@ -46,6 +46,8 @@ export const mountRune = (
   emit: (event: ChatEvent) => void
 ) => {
   let current = first
+  // An internal root change precedes the shell returning that root's child list.
+  let awaitingChildren = false
   let stopHold = holdFocusFromKeyboard(frame)
   let stopKeys: (() => void) | undefined
   let timer: number | undefined
@@ -105,7 +107,13 @@ export const mountRune = (
       // as soon as Rune routes there, even if its transcript stalls or fails.
       if (id === current.sessionID || current.descendants.includes(id)) return
 
-      if (!current.listed.includes(id)) return restoreSelection()
+      if (!current.listed.includes(id)) {
+        if (!awaitingChildren) restoreSelection()
+
+        return
+      }
+
+      awaitingChildren = true
       current = { ...current, sessionID: id, descendants: [] }
       emit(ChatEvent.Followed({ sessionID: id }))
 
@@ -131,6 +139,7 @@ export const mountRune = (
       stopKeys?.()
       stopKeys = forwardChatKeys(frame, () => ({
         ...current.keys,
+        descendants: current.descendants,
         leader: leaderWaits(current.keys.leaderAt, performance.now())
       }))
     },
@@ -173,6 +182,12 @@ export const mountRune = (
     select(next: Selection) {
       const changed = current.sessionID !== next.sessionID
       current = next
+
+      if (awaitingChildren) {
+        awaitingChildren = false
+
+        if (!changed) return drawn()
+      }
 
       if (!changed) return
       pendingFocus = undefined

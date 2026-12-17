@@ -16,7 +16,8 @@ HTTP, streaming and synchronization. Vltra owns selection, the URL, pairing and 
   complete prompt from the server so the preview cannot leave a broken thumbnail on reload.
 - Replace browser history with a bridge to `App::open`, focus and scrolling. Open the first session
   after IndexedDB hydration: upstream skips loading a draft for an already displayed session.
-  `src/app/sessions/RunePane.ts` reveals the pane when `painted_session()` matches the selection.
+  `src/app/sessions/RunePane.ts` reveals the pane on the selected route once `painted_session()`
+  is present (it returns only the active route, never a held or loading transcript).
   `/new` opens Vltra's launcher. Follow a listed root immediately, even while loading. Keep its
   descendants in the pane under that root; restore the selection for other routes.
   `i` focuses the editor; `u` and `d` scroll half the measured timeline height, `G` to the end.
@@ -56,7 +57,9 @@ pnpm build:app
 Box has an isolated toolchain in `~/.cache/vltra-rune`. Build the pane before running the client.
 On Box, commit first, then `pnpm ship` from `vltra.service`'s working directory to rebuild and
 restart it. Shipping assumes an existing `dist`, `flock` and GNU `mv --exchange` on one filesystem.
-It prints the path holding the previous `dist` after the swap. To roll back, run
+Set `VLTRA_PORT` for the startup check if the unit uses a port other than 3940. A failed restart
+or version check restores the old release. A successful ship prints the path to the one retained
+previous `dist`. To roll back a successful ship, run
 `mv --exchange --no-copy -T <previous-release> dist` and restart the same unit. Keep its origin,
 settings, host history and push files. Never run two notifiers against one service.
 

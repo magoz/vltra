@@ -28,7 +28,7 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-describe('chat composer', () => {
+describe('keyboard focus', () => {
   it('allows autofocus only after a dialog closes', () => {
     // The project filter leaves its popup mounted even when closed.
     const popup = document.createElement('div')

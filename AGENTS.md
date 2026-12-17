@@ -892,7 +892,7 @@ pnpm server:build      # the Node server → dist/server/main.js (vite.server.co
 pnpm build:app         # client:build + server:build: the new app's production build
 pnpm start:app         # node dist/server/main.js (VLTRA_HOST, VLTRA_PORT; deploy/README.md)
 pnpm verify            # format + typecheck + lint + test + Next, Rune and production builds
-pnpm ship              # rune:build + build:app + restart vltra.service (only in its checkout)
+pnpm ship              # Rune + staged client/server, swap, restart and verify vltra.service
 pnpm vltra:import-handled [--dry-run]  # one-off rollout: viewed root runs → handled (never auto-run)
 ```
 
@@ -905,7 +905,7 @@ value), and each follows the Watcher launches it started or found running at its
 **A checkout may be production.** `vltra.service` runs `node dist/server/main.js` from its
 checkout (check `systemctl --user status vltra`). `pnpm build:app` there rewrites `dist/` under the
 running server: open pages reload on the new build, but the server's code changes only with a
-restart. So ship with `pnpm ship` (build and restart together), and keep full checks and
+restart. So ship with `pnpm ship` (atomic exchange, rollback in `rune/README.md`), and keep full checks and
 experiments in a separate worktree. Commit before shipping: the working tree at build time is what
 goes live.
 
