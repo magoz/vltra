@@ -2,7 +2,8 @@ import { ChatMove, chatMove, isChatRoute } from '#domain/ChatRoute'
 import { KeymapSchema, leaderTimeout } from '#domain/Keymap'
 import { Context, Data, Effect, Layer, Option, Queue, Ref, Schema, Stream } from 'effect'
 import { Mount } from 'effect/ui'
-import { autoFocusComposer } from './ChatComposer.ts'
+import { autoFocusComposer, focusComposer } from './ChatComposer.ts'
+import { scrollChat, scrollChatToEnd } from './ChatScroll.ts'
 import { forwardChatKeys } from './ChatKeys.ts'
 import { holdFocusFromKeyboard } from './KeyboardFocus.ts'
 
@@ -15,13 +16,17 @@ import { holdFocusFromKeyboard } from './KeyboardFocus.ts'
  * The chat frame on screen, if any, for the shell's keys that act in it (`i`, `u`, `d`, `G`): the
  * mount sets it while it runs. The shell provides it, so its Commands and the panel share one.
  */
+export type ChatKey = 'i' | 'u' | 'd' | 'G'
+
+type ChatSurface = (key: ChatKey) => void
+
 export class OpenChat extends Context.Service<
   OpenChat,
-  { readonly frame: Ref.Ref<Option.Option<HTMLIFrameElement>> }
+  { readonly surface: Ref.Ref<Option.Option<ChatSurface>> }
 >()('sessions/OpenChat') {
   static readonly layer = Layer.effect(
     OpenChat,
-    Effect.map(Ref.make(Option.none<HTMLIFrameElement>()), frame => OpenChat.of({ frame }))
+    Effect.map(Ref.make(Option.none<ChatSurface>()), surface => OpenChat.of({ surface }))
   )
 }
 
@@ -253,8 +258,14 @@ export const RunChatFrame = Mount.makeStream(
         let last = 'about:blank'
         let connecting = false
 
-        yield* Effect.acquireRelease(Ref.set(openChat.frame, Option.some(frame)), () =>
-          Ref.set(openChat.frame, Option.none())
+        const command: ChatSurface = key => {
+          if (key === 'i') focusComposer(frame)
+          else if (key === 'G') scrollChatToEnd(frame)
+          else scrollChat(frame, key === 'd' ? 1 : -1)
+        }
+
+        yield* Effect.acquireRelease(Ref.set(openChat.surface, Option.some(command)), () =>
+          Ref.set(openChat.surface, Option.none())
         )
 
         yield* Effect.acquireRelease(

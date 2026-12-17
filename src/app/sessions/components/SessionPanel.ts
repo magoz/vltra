@@ -13,6 +13,7 @@ import { Icon } from '../../kit/Icon.ts'
 import { Sheet, sheetRow } from '../../kit/Sheet.ts'
 import { Vltra } from '../../vltra/services/Vltra.ts'
 import { ChatEvent, ChatKeysSchema, RunChatFrame } from '../ChatFrame.ts'
+import { RunRunePane } from '../RunePane.ts'
 import { Sessions } from '../services/Sessions.ts'
 
 export const PanelItemSchema = Schema.Struct({
@@ -33,6 +34,10 @@ export const SessionPanelEvents = UiSchema.TaggedEnum({
 })
 
 export const SessionPanelMessage = UiSchema.TaggedEnum({
+  ToggledChat: {},
+  RuneUnavailable: {},
+  WriteFailed: {},
+  DismissedFailure: {},
   LoadedChat: {},
   ChangedConnectionForm: { visible: Schema.Boolean },
   CheckedPairing: { available: Schema.Boolean },
@@ -79,6 +84,14 @@ export class PairChat extends Command.Service<PairChat>()('sessions/PairChat', {
 }
 
 const ghostIcon = buttonClass({ variant: 'ghost', size: 'icon-sm' })
+
+declare global {
+  interface ImportMetaEnv {
+    readonly VLTRA_RUNE?: boolean
+  }
+}
+
+const hasRune = import.meta.env.VLTRA_RUNE === true
 
 const outlineSm = (className?: string) => buttonClass({ variant: 'outline', size: 'sm', className })
 
@@ -135,14 +148,21 @@ export const SessionPanel = Html.component({
       'failed',
       'manual'
     ]),
-    menuOpen: Schema.Boolean
+    menuOpen: Schema.Boolean,
+    rune: Schema.Boolean,
+    failedSession: Schema.NullOr(Schema.String)
   }),
   message: SessionPanelMessage,
   events: SessionPanelEvents,
   restore: false
 }).make({
-  init: () => ({ chat: 'loading', menuOpen: false }),
+  init: () => ({ chat: 'loading', menuOpen: false, rune: hasRune, failedSession: null }),
   update: {
+    ToggledChat: $ =>
+      $.evolve({ rune: !$.model.rune, menuOpen: false, chat: 'loading', failedSession: null }),
+    RuneUnavailable: $ => $.evolve({ rune: false, chat: 'loading' }),
+    WriteFailed: $ => $.evolve({ failedSession: $.props.sessionID }),
+    DismissedFailure: $ => $.evolve({ failedSession: null }),
     LoadedChat: $ => ($.model.chat === 'loading' ? $.evolve({ chat: 'loaded' }) : $.model),
     ChangedConnectionForm: ($, { visible }) => {
       const { chat } = $.model
@@ -200,10 +220,24 @@ export const SessionPanel = Html.component({
     const row = item?.row
     const title = row === undefined ? sessionID : sessionTitle(row)
 
+    const supported =
+      model.chat !== 'manual' &&
+      row !== undefined &&
+      row.permissions.length === row.pending.permissions &&
+      row.forms.length === row.pending.forms &&
+      !row.forms.some(form =>
+        form.fields.some(field => field.type === 'external' || field.when?.length)
+      )
+
+    const rune = supported && model.rune
+
+    const toggle = hasRune && supported ? (rune ? 'Full UI' : 'Rune') : undefined
+
     return h.div.class('flex h-full min-h-0 flex-col').children(
       h.props.phone
         ? ChatBar(h, {
             title,
+            toggle,
             item,
             pr,
             now: h.props.now,
@@ -243,6 +277,18 @@ export const SessionPanel = Html.component({
                 ]
               ),
               h.div.class('flex shrink-0 items-center gap-1').children(
+                toggle !== undefined &&
+                  h.button
+                    .attr('type', 'button')
+                    .class(
+                      buttonClass({
+                        variant: 'ghost',
+                        size: 'sm',
+                        className: 'text-muted-foreground'
+                      })
+                    )
+                    .on('click', SessionPanelMessage.ToggledChat())
+                    .children(toggle),
                 row !== undefined && [
                   row.state === 'finished' &&
                     h.button
@@ -302,33 +348,74 @@ export const SessionPanel = Html.component({
                     'text-muted-foreground pointer-events-none absolute inset-x-0 top-0 z-10 p-4'
                   )
                   .children(h.p.attr('aria-busy', 'true').children('Loading OpenCode…')),
-              h.iframe
-                .attrs({
-                  title,
-                  allow: 'clipboard-read; clipboard-write',
-                  referrerpolicy: 'no-referrer'
-                })
-                .class('absolute inset-0 block size-full border-0')
-                .onMount(
-                  RunChatFrame({
-                    sessionID,
-                    url: row.links.web,
-                    listed: h.props.listed,
-                    done: h.props.done,
-                    keys: h.props.keys
-                  }).pipe(
-                    Mount.map(event =>
-                      ChatEvent.$match(event, {
-                        Loaded: () => SessionPanelMessage.LoadedChat(),
-                        ConnectionFormChanged: ({ visible }) =>
-                          SessionPanelMessage.ChangedConnectionForm({ visible }),
-                        Followed: ({ sessionID: followed }) =>
-                          SessionPanelMessage.FollowedChat({ sessionID: followed }),
-                        WentHome: () => SessionPanelMessage.WentHomeChat()
-                      })
-                    )
+              model.failedSession === sessionID &&
+                h.div
+                  .attr('role', 'alert')
+                  .class(
+                    'bg-background text-destructive absolute inset-x-0 top-0 z-10 flex justify-between border-b p-3 text-xs'
                   )
-                )
+                  .children(
+                    'Could not confirm the action. Check the session before retrying.',
+                    h.button
+                      .attr('type', 'button')
+                      .on('click', SessionPanelMessage.DismissedFailure())
+                      .children('Dismiss')
+                  ),
+              rune
+                ? h.canvas
+                    .attrs({ id: 'vltra-pane', 'aria-label': title, tabindex: '0' })
+                    .class('absolute inset-0 block size-full')
+                    .onMount(
+                      RunRunePane({
+                        sessionID,
+                        running: row.running,
+                        idle: row.idle,
+                        permissions: row.permissions.map(ask => ask.id),
+                        forms: row.forms.map(form => form.id)
+                      }).pipe(
+                        Mount.map(notice => {
+                          switch (notice) {
+                            case 'ready':
+                              return SessionPanelMessage.LoadedChat()
+                            case 'signedOut':
+                              return SessionPanelMessage.ChangedConnectionForm({ visible: true })
+                            case 'fallback':
+                              return SessionPanelMessage.RuneUnavailable()
+                            case 'writeFailed':
+                              return SessionPanelMessage.WriteFailed()
+                            case 'accepted':
+                              return SessionPanelMessage.DismissedFailure()
+                          }
+                        })
+                      )
+                    )
+                : h.iframe
+                    .attrs({
+                      title,
+                      allow: 'clipboard-read; clipboard-write',
+                      referrerpolicy: 'no-referrer'
+                    })
+                    .class('absolute inset-0 block size-full border-0')
+                    .onMount(
+                      RunChatFrame({
+                        sessionID,
+                        url: row.links.web,
+                        listed: h.props.listed,
+                        done: h.props.done,
+                        keys: h.props.keys
+                      }).pipe(
+                        Mount.map(event =>
+                          ChatEvent.$match(event, {
+                            Loaded: () => SessionPanelMessage.LoadedChat(),
+                            ConnectionFormChanged: ({ visible }) =>
+                              SessionPanelMessage.ChangedConnectionForm({ visible }),
+                            Followed: ({ sessionID: followed }) =>
+                              SessionPanelMessage.FollowedChat({ sessionID: followed }),
+                            WentHome: () => SessionPanelMessage.WentHomeChat()
+                          })
+                        )
+                      )
+                    )
             )
     )
   }
@@ -438,6 +525,7 @@ const ChatBar = (
     readonly now: number
     readonly doneKey: string
     readonly menuOpen: boolean
+    readonly toggle: string | undefined
   }
 ) => {
   const { item } = options
@@ -486,6 +574,12 @@ const ChatBar = (
               .attr('aria-label', 'Session actions')
               .class('flex flex-col')
               .children(
+                options.toggle !== undefined &&
+                  h.button
+                    .attr('type', 'button')
+                    .class(sheetRow)
+                    .on('click', SessionPanelMessage.ToggledChat())
+                    .children(options.toggle),
                 row.state === 'finished' &&
                   h.button
                     .attr('type', 'button')

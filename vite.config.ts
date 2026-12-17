@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DevToolsVite } from '@effect/ui-devtools/node'
@@ -115,6 +115,7 @@ const devTools = (): ReadonlyArray<Plugin> => {
 }
 
 export default defineConfig({
+  define: { 'import.meta.env.VLTRA_RUNE': existsSync(resolve(root, 'public/rune/vltra_bg.wasm')) },
   plugins: [clientBoundary(root), tailwindcss(), webManifestPlugin(), buildId(), ...devTools()],
   // The Next app's PostCSS config is not the client's: Tailwind runs as a Vite plugin.
   css: { postcss: {} },

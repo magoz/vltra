@@ -10,6 +10,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # PROJECT KNOWLEDGE BASE
 
+**`experiment/rune-chat` branch:** `rune/README.md` supersedes the iframe-only and deployment
+notes below. `pnpm rune:build` before `pnpm build:app`; `pnpm ship` targets `vltra-v2.service`
+on port 3946. The preview shares live OpenCode sessions. Test only with an isolated server.
+
 ## OVERVIEW
 
 Vltra is one view of every OpenCode session on one host, built around attention: which need me

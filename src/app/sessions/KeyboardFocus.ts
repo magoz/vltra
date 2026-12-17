@@ -16,6 +16,8 @@ const holdTimeout = 10_000
 /** When the last plain key came, and the last click or `⌘` / `⌃` chord (which give the caret). */
 const last = { key: 0, caret: 0 }
 
+export const openedWithKeys = () => Date.now() - last.key <= keyWindow && last.key >= last.caret
+
 let tracking = false
 
 /**
@@ -57,10 +59,9 @@ export const holdFocusFromKeyboard = (frame: HTMLIFrameElement): (() => void) =>
   trackInput()
   releaseFocus()
 
-  const now = Date.now()
   const before = document.activeElement
 
-  if (now - last.key > keyWindow || last.caret > last.key || before === frame) {
+  if (!openedWithKeys() || before === frame) {
     return () => undefined
   }
 
