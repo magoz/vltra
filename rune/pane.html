@@ -37,12 +37,26 @@
       try {
         const url = '/rune/app_bg.wasm'
         const warm = window.parent.vltraRune
+        // As in OpenCode's boot.js, the deferred panels share the main module's memory and table.
+        const loadChunks = async () => {
+          const { createSplitLoader } = await import('./chunk-loader.js')
+          const loader = createSplitLoader({ baseUrl: new URL('.', import.meta.url).href })
+          await loader.getManifest()
+          return loader
+        }
         // A tab may outlive a deploy. Only share compiled code with matching bindings.
-        const [app, module] = await Promise.all([
+        const compile = async () => {
+          const module = warm?.url === url ? await warm.module : undefined
+          return module ?? WebAssembly.compileStreaming(fetch(url))
+        }
+        const [app, loader, mainModule] = await Promise.all([
           import('./app.js'),
-          warm?.url === url ? warm.module : undefined
+          loadChunks(),
+          compile()
         ])
-        window.__runeWasm = await app.default({ module_or_path: module ?? url })
+        const wasm = await app.default({ module_or_path: mainModule })
+        loader.bindMain(wasm, { mainModule })
+        window.__runeWasm = wasm
         window.addEventListener('rune-command', event => {
           if (event.detail.startsWith('ses_')) delete root.dataset.session
           app.command(event.detail)

@@ -20,7 +20,7 @@ const root = fileURLToPath(new URL('.', import.meta.url))
 
 const outDir = resolve(root, 'dist/client')
 
-const hasRune = existsSync(resolve(root, 'public/rune/pane.html'))
+const runeFiles = ['pane.html', 'app.js', 'app_bg.wasm', 'chunk-loader.js', 'split-manifest.json']
 
 /** `VLTRA_SERVER_URL`, else `pnpm server:dev`'s. */
 const serverUrl = process.env.VLTRA_SERVER_URL ?? 'http://127.0.0.1:3950'
@@ -61,13 +61,19 @@ const serverProxy = Object.fromEntries(openCodePaths.map(path => [proxyKey(path)
 const buildId = (): Plugin => ({
   name: 'vltra:build-id',
   apply: 'build',
+  buildStart() {
+    for (const file of runeFiles) {
+      if (!existsSync(resolve(root, 'public/rune', file))) {
+        throw new Error(`Missing public/rune/${file}. Run pnpm rune:build before building Vltra.`)
+      }
+    }
+  },
   writeBundle(_options, bundle) {
     const hash = createHash('sha256').update(Object.keys(bundle).sort().join('\n'))
 
-    // Vite skips public files. OpenCode stamps app.js with its build hash, including the WASM.
-    if (hasRune) {
-      hash.update(readFileSync(resolve(root, 'public/rune/app.js')))
-      hash.update(readFileSync(resolve(root, 'public/rune/pane.html')))
+    // Vite skips public files. The split manifest includes the main and deferred modules' hashes.
+    for (const file of runeFiles) {
+      if (file !== 'app_bg.wasm') hash.update(readFileSync(resolve(outDir, 'rune', file)))
     }
 
     const id = hash.digest('hex').slice(0, 20)
@@ -87,19 +93,16 @@ const buildId = (): Plugin => ({
 
     if (marked === html) throw new Error('index.html has no vltra-build meta to mark')
 
-    if (hasRune) {
-      // Both documents need the same immutable URL, independent of dashboard-only deploys.
-      const source = '/rune/app_bg.wasm'
-      const wasm = resolve(outDir, source.slice(1))
-      const digest = createHash('sha256').update(readFileSync(wasm)).digest('hex').slice(0, 20)
-      const url = `${clientAssetsPath}/rune-${digest}.wasm`
-      const pane = resolve(outDir, 'rune/pane.html')
+    // Both documents need the same immutable URL, independent of dashboard-only deploys.
+    const source = '/rune/app_bg.wasm'
+    const wasm = resolve(outDir, source.slice(1))
+    const digest = createHash('sha256').update(readFileSync(wasm)).digest('hex').slice(0, 20)
+    const url = `${clientAssetsPath}/rune-${digest}.wasm`
+    const pane = resolve(outDir, 'rune/pane.html')
 
-      linkSync(wasm, resolve(outDir, url.slice(1)))
-      marked = marked.replace(source, url)
-      writeFileSync(pane, readFileSync(pane, 'utf8').replace(source, url))
-    }
-
+    linkSync(wasm, resolve(outDir, url.slice(1)))
+    marked = marked.replace(source, url)
+    writeFileSync(pane, readFileSync(pane, 'utf8').replace(source, url))
     writeFileSync(page, marked)
   }
 })

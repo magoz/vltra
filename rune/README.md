@@ -4,7 +4,7 @@
 on the same OpenCode 2.5.1 service as Vltra. Connect once per browser on this origin. Settings,
 host history and push state are separate; notification delivery is off.
 
-Vltra builds OpenCode 2.6.0's `opencode-web` (the shared desktop app compiled to WASM).
+Vltra builds OpenCode 2.6.1's `opencode-web` (the shared desktop app compiled to WASM).
 One same-origin iframe isolates its global event handlers, canvas and lifetime. `pane.html`
 starts it against this origin. OpenCode owns the transcript, composer, drafts, pickers, requests,
 HTTP, streaming and synchronization. Vltra owns selection, the URL, pairing and host shortcuts.
@@ -31,16 +31,18 @@ New shells start in the session directory on Box. Hide and reopen to resume; clo
 to end it. In a narrow pane Rune switches between the conversation and the Terminal view.
 
 V2 uses Rune only, including the phone's **Open in a new tab**. It requires a browser with
-WebAssembly JSPI. A failed boot or panic offers **Retry**. First load is ~45 MiB of WASM before
-compression. `warmRune` starts streaming compilation as soon as the first session list arrives on
-Agents or a session link (low priority, skipped with Data Saver). Vite gives the module an immutable
+WebAssembly JSPI. A failed boot or panic offers **Retry**. `warmRune` starts streaming compilation
+of the main module (~38 MiB before compression) as soon as the first session list arrives on Agents
+or a session link (low priority, skipped with Data Saver). Vite gives the module an immutable
 content-hashed URL. `pane.html` reuses a matching compile, otherwise loads its own. Only the frame
-starts the app, after pairing; switching sessions reuses the running client.
+starts the app, after pairing; switching sessions reuses the running client. The frame loads
+OpenCode's `chunk-loader.js` and `split-manifest.json` alongside the main module and binds the
+compiled module and its exports before startup. Review, Files and Terminal can then load on demand.
 
 ## Build
 
 Use the repo's Node and pnpm versions, PowerShell 7 (`pwsh`), GNU patch and a local clone at
-`../opencode` (or `OPENCODE_REPO`, absolute path) containing tag `v2.6.0`. `build.sh` extracts
+`../opencode` (or `OPENCODE_REPO`, absolute path) containing tag `v2.6.1`. `build.sh` extracts
 the pinned commit into `node_modules/.cache`, applies the patch there and runs OpenCode's own
 `scripts/web.ps1` to build the client and stage its assets and licenses in `public/rune`.
 
@@ -58,7 +60,7 @@ rebuild and restart **vltra-v2**. The unit and Caddy route live in the Box repos
 
 ## Update OpenCode
 
-Fetch the release tag. Update `rev` in `build.sh` to its full commit ID, check the toolchain and
+Fetch the release tag. Update `rev` and `OPENCODE_RUNE_VERSION` in `build.sh`, check the toolchain and
 wasm-bindgen versions against `rust-toolchain.toml` and `Cargo.lock`, then run `pnpm rune:build`.
 If the patch conflicts, rebase it on a fresh extraction of `packages/desktop` and regenerate with
 `git diff -U1` from there. Review upstream changes to boot, storage, credential handling and the
@@ -77,4 +79,6 @@ and a narrow pane, toggle the terminal, run `pwd`, switch sessions, resume and c
 Drop an image and a text file together over the timeline with the composer unfocused. Check the
 drop overlay, one attachment per file, and that switching sessions keeps them in the right draft.
 Send, reload and verify the image still opens. On cold load check for one large WASM request
-starting before the session frame. On a dashboard-only visit check that no frame starts.
+starting before the session frame. Check the frame's `__runeBuildId` against the manifest's
+`build_id`, then open the terminal and review panels and verify their chunks load successfully.
+On a dashboard-only visit check that no frame starts.

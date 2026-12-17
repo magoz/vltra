@@ -58,7 +58,8 @@ For each affected Vltra checkout:
 - Use `OPENCODE_REPO` for the verified local upstream clone. Compare `packages/desktop` across
   releases, especially `apps/web` startup, storage, session composition, auth and the WASM bridge.
   Compare the Rust toolchain, wasm-bindgen version in `Cargo.lock` and build script requirements.
-- Set `rev` in `rune/build.sh` to the resolved commit. Test `rune/session.patch` with
+- Set `rev` in `rune/build.sh` to the resolved commit and `OPENCODE_RUNE_VERSION` to the
+  corresponding release. Test `rune/session.patch` with
   `patch --dry-run --batch --forward --fuzz=0 -p1` against a fresh archive of the new
   `packages/desktop` tree. Review moved hunks even on success.
 - On conflict, baseline the pristine extracted desktop tree in a scratch Git repo. Port only
@@ -107,6 +108,7 @@ For each affected Vltra checkout:
 - Check service health, versions, plugin loading and passive event-stream health. Compare each
   deployed `/api/vltra/version` with its local build ID. For Rune verify the page and pane
   reference the same hashed WASM URL and that HTTPS serves the expected bytes and MIME type.
+  Verify the deployed split manifest and its deferred WASM chunks against the tested build.
   Report versions, commits, checks, deployments and any pending handoff separately.
 
 ## Recovery
