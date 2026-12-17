@@ -6,7 +6,13 @@ import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing'
 import { Locator } from 'effect/ui/testing'
 import { now, row } from '../../testing/Fixtures.ts'
 import { ChatEvent, RunChatFrame } from '../ChatFrame.ts'
-import { SessionPanel, SessionPanelEvents } from './SessionPanel.ts'
+import {
+  CheckPairing,
+  PairChat,
+  SessionPanel,
+  SessionPanelEvents,
+  SessionPanelMessage
+} from './SessionPanel.ts'
 
 // The session panel's toolbar and chat frame (the Next app's `session-panel.test.tsx`).
 
@@ -40,6 +46,73 @@ const chatFrame = RunChatFrame({
 })
 
 describe('SessionPanel', () => {
+  const form = ChatEvent.ConnectionFormChanged({ visible: true })
+  const connect = HtmlLocator.role('button', { name: 'Connect to OpenCode' })
+
+  it.effect('replaces only the signed-out chat and remounts it after a verified pairing', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SessionPanel, props())
+
+      s.mounted(RunChatFrame, ChatEvent.Loaded())
+        .mounted(RunChatFrame, form)
+        .expect(Locator.tag('iframe'))
+        .toExist()
+        .resolve(CheckPairing, SessionPanelMessage.CheckedPairing({ available: true }))
+        .expect(Locator.tag('iframe'))
+        .toBeAbsent()
+        .expect(HtmlLocator.role('heading', { name: 'Port the header' }))
+        .toExist()
+        .click(connect)
+        .expect(HtmlLocator.role('button', { name: 'Connecting…' }))
+        .toBeDisabled()
+        .resolve(PairChat, SessionPanelMessage.FinishedPairing({ connected: false }))
+        .expect(HtmlLocator.role('alert'))
+        .toHaveText('Could not connect to OpenCode.')
+        .click(HtmlLocator.role('button', { name: 'Try again' }))
+        .resolve(PairChat, SessionPanelMessage.FinishedPairing({ connected: true }))
+        .expect(connect)
+        .toBeAbsent()
+        .expectMount(chatFrame)
+    })
+  )
+
+  it.effect('lets a phone use the manual form after a failure without replacing it again', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SessionPanel, { ...props(), phone: true })
+
+      s.mounted(RunChatFrame, form)
+        .resolve(CheckPairing, SessionPanelMessage.CheckedPairing({ available: true }))
+        .click(connect)
+        .resolve(PairChat, SessionPanelMessage.FinishedPairing({ connected: false }))
+        .click(HtmlLocator.role('button', { name: 'Pair manually' }))
+        .expectMount(chatFrame)
+        .mounted(RunChatFrame, ChatEvent.Loaded())
+        .mounted(RunChatFrame, form)
+        .expectExact()
+        .expect(Locator.tag('iframe'))
+        .toExist()
+    })
+  )
+
+  it.effect('keeps the chat when sign-out is unconfirmed or the form went away', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SessionPanel, props())
+
+      s.mounted(RunChatFrame, form)
+        .resolve(CheckPairing, SessionPanelMessage.CheckedPairing({ available: false }))
+        .expect(connect)
+        .toBeAbsent()
+        .mounted(RunChatFrame, ChatEvent.ConnectionFormChanged({ visible: false }))
+        .mounted(RunChatFrame, form)
+        .mounted(RunChatFrame, ChatEvent.ConnectionFormChanged({ visible: false }))
+        .resolve(CheckPairing, SessionPanelMessage.CheckedPairing({ available: true }))
+        .expect(Locator.tag('iframe'))
+        .toExist()
+        .expect(connect)
+        .toBeAbsent()
+    })
+  )
+
   it.effect('a slim toolbar: state, title, where it runs and its PR, the links, close', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(SessionPanel, props())

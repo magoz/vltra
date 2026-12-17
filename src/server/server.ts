@@ -4,6 +4,7 @@ import * as NodeWS from '@effect/platform-node/NodeWS'
 import { Cause, Effect, Layer } from 'effect'
 import { HttpRouter, HttpServerResponse } from 'effect/http'
 import { VltraLayer } from '@/lib/runtime/vltra-runtime'
+import { chatPairingRoutes } from '@/server/chat-pairing'
 import { clientFilesRoutes } from '@/server/client-files'
 import { openCodePaths } from '@/server/opencode-paths'
 import { openCodeProxyRoutes } from '@/server/opencode-proxy'
@@ -42,9 +43,10 @@ export const serverRoutes = (options: Pick<ServerOptions, 'openCode' | 'build' |
     rpcRoutes,
     vltraNotFound,
     clientFilesRoutes(options.client),
-    openCodeProxyRoutes(options.openCode, openCodePaths).pipe(
-      Layer.provide([NodeHttpClient.layerUndici, NodeWS.layerWebSocketConstructor])
-    )
+    Layer.merge(
+      chatPairingRoutes(options.openCode),
+      openCodeProxyRoutes(options.openCode, openCodePaths)
+    ).pipe(Layer.provide([NodeHttpClient.layerUndici, NodeWS.layerWebSocketConstructor]))
   )
 
 // Effect's server carries some answers as failures, a response its defect or error

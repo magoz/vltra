@@ -66,6 +66,7 @@ import type { DashboardRoute } from '../routes.ts'
 import { focusComposer } from '../sessions/ChatComposer.ts'
 import { OpenChat } from '../sessions/ChatFrame.ts'
 import { scrollChat, scrollChatToEnd } from '../sessions/ChatScroll.ts'
+import { CheckPairing, PairChat } from '../sessions/components/SessionPanel.ts'
 import { Sessions } from '../sessions/services/Sessions.ts'
 import {
   LoadPush,
@@ -1470,6 +1471,8 @@ export const shellLayer = <E, R>(
 ) =>
   Layer.mergeAll(
     WriteSession.layer,
+    CheckPairing.layer,
+    PairChat.layer,
     SaveOpenSection.layer,
     SaveHostRange.layer,
     ShowToast.layer,

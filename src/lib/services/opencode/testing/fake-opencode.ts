@@ -1,5 +1,5 @@
 import type { Session } from '@opencode/client/effect'
-import { Clock, Deferred, Effect, Layer, Option, Queue, Ref, Stream } from 'effect'
+import { Clock, Deferred, Effect, Layer, Option, Queue, Redacted, Ref, Stream } from 'effect'
 import type { Cause } from 'effect'
 import { VltraEvent, OpenCodeSignal } from '@/domain/VltraEvent'
 import { noActivity } from '@/lib/data/vltra/stats'
@@ -335,6 +335,7 @@ export const makeFakeOpenCode = (initial: OpenCodeSnapshot = emptySnapshot) =>
     const connection = (queue: Queue.Queue<OpenCodeSignal, Cause.Done>): OpenCodeConnection => ({
       url: 'http://fake.opencode',
       version: 'fake',
+      pairingCode: Effect.succeed(Redacted.make('fake-code')),
       signals: Stream.concat(Stream.make(OpenCodeSignal.Connected()), Stream.fromQueue(queue)),
       snapshot: loadSnapshot,
       session: readSession,

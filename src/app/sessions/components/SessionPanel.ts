@@ -3,7 +3,7 @@ import { PullRequest, VltraRow } from '#domain/Vltra'
 import { relativeTime, sessionTitle } from '#domain/VltraFormat'
 import { shortcutLabel } from '#domain/Keymap'
 import { Effect, Schema, Stream } from 'effect'
-import { Mount, Subscription, UiSchema } from 'effect/ui'
+import { Command, Mount, Subscription, UiSchema } from 'effect/ui'
 import { Html } from 'effect/ui/html'
 import { PrBadge } from '../../components/PrBadge.ts'
 import { StateMarker } from '../../components/StateMarker.ts'
@@ -11,6 +11,7 @@ import { buttonClass } from '../../kit/Button.ts'
 import { cn } from '../../kit/ClassNames.ts'
 import { Icon } from '../../kit/Icon.ts'
 import { Sheet, sheetRow } from '../../kit/Sheet.ts'
+import { Vltra } from '../../vltra/services/Vltra.ts'
 import { ChatEvent, ChatKeysSchema, RunChatFrame } from '../ChatFrame.ts'
 import { Sessions } from '../services/Sessions.ts'
 
@@ -31,8 +32,13 @@ export const SessionPanelEvents = UiSchema.TaggedEnum({
   RequestedCopyLink: { sessionID: Schema.String }
 })
 
-const SessionPanelMessage = UiSchema.TaggedEnum({
+export const SessionPanelMessage = UiSchema.TaggedEnum({
   LoadedChat: {},
+  ChangedConnectionForm: { visible: Schema.Boolean },
+  CheckedPairing: { available: Schema.Boolean },
+  ClickedConnect: {},
+  FinishedPairing: { connected: Schema.Boolean },
+  ClickedManualPairing: {},
   FollowedChat: { sessionID: Schema.String },
   WentHomeChat: {},
   ClickedClose: {},
@@ -45,6 +51,32 @@ const SessionPanelMessage = UiSchema.TaggedEnum({
   ClickedMenuReopen: {},
   ClickedMenuCopyLink: {}
 })
+
+export class CheckPairing extends Command.Service<CheckPairing>()('sessions/CheckPairing', {
+  success: SessionPanelMessage
+}) {
+  static readonly layer = this.toLayer(
+    Effect.map(
+      Vltra,
+      vltra => () =>
+        Effect.map(vltra.canPairChat, available =>
+          SessionPanelMessage.CheckedPairing({ available })
+        )
+    )
+  )
+}
+
+export class PairChat extends Command.Service<PairChat>()('sessions/PairChat', {
+  success: SessionPanelMessage
+}) {
+  static readonly layer = this.toLayer(
+    Effect.map(
+      Vltra,
+      vltra => () =>
+        Effect.map(vltra.pairChat, connected => SessionPanelMessage.FinishedPairing({ connected }))
+    )
+  )
+}
 
 const ghostIcon = buttonClass({ variant: 'ghost', size: 'icon-sm' })
 
@@ -93,14 +125,45 @@ export const SessionPanel = Html.component({
     phone: Schema.Boolean,
     now: Schema.Number
   }),
-  model: Schema.Struct({ loaded: Schema.Boolean, menuOpen: Schema.Boolean }),
+  model: Schema.Struct({
+    chat: Schema.Literals([
+      'loading',
+      'loaded',
+      'checking',
+      'signedOut',
+      'connecting',
+      'failed',
+      'manual'
+    ]),
+    menuOpen: Schema.Boolean
+  }),
   message: SessionPanelMessage,
   events: SessionPanelEvents,
   restore: false
 }).make({
-  init: () => ({ loaded: false, menuOpen: false }),
+  init: () => ({ chat: 'loading', menuOpen: false }),
   update: {
-    LoadedChat: $ => $.evolve({ loaded: true }),
+    LoadedChat: $ => ($.model.chat === 'loading' ? $.evolve({ chat: 'loaded' }) : $.model),
+    ChangedConnectionForm: ($, { visible }) => {
+      const { chat } = $.model
+
+      if (!visible && (chat === 'checking' || chat === 'manual'))
+        return $.evolve({ chat: 'loaded' })
+
+      return visible && (chat === 'loaded' || chat === 'loading')
+        ? $.evolve({ chat: 'checking' }).run(CheckPairing.make({}))
+        : $.model
+    },
+    CheckedPairing: ($, { available }) =>
+      $.model.chat === 'checking'
+        ? $.evolve({ chat: available ? 'signedOut' : 'manual' })
+        : $.model,
+    ClickedConnect: $ =>
+      $.model.chat === 'signedOut' || $.model.chat === 'failed'
+        ? $.evolve({ chat: 'connecting' }).run(PairChat.make({}))
+        : $.model,
+    FinishedPairing: ($, { connected }) => $.evolve({ chat: connected ? 'loading' : 'failed' }),
+    ClickedManualPairing: $ => $.evolve({ chat: 'manual' }),
     FollowedChat: ($, { sessionID }) => $.emit(SessionPanelEvents.Followed({ sessionID })),
     WentHomeChat: $ => $.emit(SessionPanelEvents.RequestedClose()),
     ClickedClose: $ => $.emit(SessionPanelEvents.RequestedClose()),
@@ -230,55 +293,82 @@ export const SessionPanel = Html.component({
         ? h.p
             .class('text-muted-foreground p-4')
             .children('This session is not listed in Vltra, so Vltra has no OpenCode link for it.')
-        : h.div.class('relative min-h-0 flex-1').children(
-            !model.loaded &&
-              h.div
-                .class(
-                  'text-muted-foreground pointer-events-none absolute inset-x-0 top-0 z-10 space-y-2 p-4'
-                )
-                .children(
-                  h.p.attr('aria-busy', 'true').children('Loading OpenCode…'),
-                  h.p
-                    .class('text-xs break-words')
-                    .children(
-                      'Not signed in? Pair this browser once: ',
-                      h.code
-                        .class('text-foreground')
-                        .children(`opencode pair --url ${originOf(row.links.web)}`)
+        : model.chat === 'signedOut' || model.chat === 'connecting' || model.chat === 'failed'
+          ? PairingPrompt(h, model.chat)
+          : h.div.class('relative min-h-0 flex-1').children(
+              model.chat === 'loading' &&
+                h.div
+                  .class(
+                    'text-muted-foreground pointer-events-none absolute inset-x-0 top-0 z-10 p-4'
+                  )
+                  .children(h.p.attr('aria-busy', 'true').children('Loading OpenCode…')),
+              h.iframe
+                .attrs({
+                  title,
+                  allow: 'clipboard-read; clipboard-write',
+                  referrerpolicy: 'no-referrer'
+                })
+                .class('absolute inset-0 block size-full border-0')
+                .onMount(
+                  RunChatFrame({
+                    sessionID,
+                    url: row.links.web,
+                    listed: h.props.listed,
+                    done: h.props.done,
+                    keys: h.props.keys
+                  }).pipe(
+                    Mount.map(event =>
+                      ChatEvent.$match(event, {
+                        Loaded: () => SessionPanelMessage.LoadedChat(),
+                        ConnectionFormChanged: ({ visible }) =>
+                          SessionPanelMessage.ChangedConnectionForm({ visible }),
+                        Followed: ({ sessionID: followed }) =>
+                          SessionPanelMessage.FollowedChat({ sessionID: followed }),
+                        WentHome: () => SessionPanelMessage.WentHomeChat()
+                      })
                     )
-                ),
-            h.iframe
-              .attrs({
-                title,
-                allow: 'clipboard-read; clipboard-write',
-                referrerpolicy: 'no-referrer'
-              })
-              .class('absolute inset-0 block size-full border-0')
-              .onMount(
-                RunChatFrame({
-                  sessionID,
-                  url: row.links.web,
-                  listed: h.props.listed,
-                  done: h.props.done,
-                  keys: h.props.keys
-                }).pipe(
-                  Mount.map(event =>
-                    ChatEvent.$match(event, {
-                      Loaded: () => SessionPanelMessage.LoadedChat(),
-                      Followed: ({ sessionID: followed }) =>
-                        SessionPanelMessage.FollowedChat({ sessionID: followed }),
-                      WentHome: () => SessionPanelMessage.WentHomeChat()
-                    })
                   )
                 )
-              )
-          )
+            )
     )
   }
 })
 
-/** The page's origin for a chat URL (the pairing hint): Vltra's own. */
-const originOf = (url: string) => (URL.canParse(url) ? new URL(url).origin : url)
+const pairingLabel = {
+  signedOut: 'Connect to OpenCode',
+  connecting: 'Connecting…',
+  failed: 'Try again'
+}
+
+/** Replace the frame, leaving the toolbar and selection in place. Remount with the current URL. */
+const PairingPrompt = (h: H, chat: keyof typeof pairingLabel) =>
+  h.div
+    .class('flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-4 text-center')
+    .children(
+      chat === 'failed'
+        ? h.p
+            .attr('role', 'alert')
+            .class('text-destructive')
+            .children('Could not connect to OpenCode.')
+        : h.p.children('This browser is signed out of OpenCode.'),
+      h.button
+        .attrs({ type: 'button', 'aria-live': 'polite' })
+        .class(
+          buttonClass({
+            size: 'lg',
+            className: 'bg-attention text-background font-semibold hover:bg-attention/90 md:h-11'
+          })
+        )
+        .disabled(chat === 'connecting')
+        .on('click', SessionPanelMessage.ClickedConnect())
+        .children(pairingLabel[chat]),
+      chat === 'failed' &&
+        h.button
+          .attr('type', 'button')
+          .class(buttonClass({ variant: 'link', size: 'lg' }))
+          .on('click', SessionPanelMessage.ClickedManualPairing())
+          .children('Pair manually')
+    )
 
 /** The state as one word for the bar: `waiting` and `failed` say more than the state's name. */
 const stateWord = (row: VltraRow): string => {

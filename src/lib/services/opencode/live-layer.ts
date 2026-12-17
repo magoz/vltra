@@ -19,6 +19,7 @@ import {
   Layer,
   Option,
   Predicate,
+  Redacted,
   Schema,
   Stream
 } from 'effect'
@@ -438,6 +439,10 @@ const makeConnection = (
     return {
       url: endpoint.url,
       version: info.version,
+      pairingCode: client.server.pair().pipe(
+        request('server.pair'),
+        Effect.map(({ code }) => Redacted.make(code))
+      ),
       signals: client.event.subscribe().pipe(
         Stream.mapError(
           cause =>

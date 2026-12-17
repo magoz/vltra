@@ -756,8 +756,11 @@ merge-base --is-ancestor`, answers kept; a PR head never fetched here counts as 
   `/sw.js` stays out; `opencode-proxy.ts` gives same-origin requests the target's `Origin` so
   OpenCode honours its cookie; Next buffers every proxied body, silently cut at
   `proxyClientMaxBodySize`, `1gb` in `next.config.ts` for pasted images and files), so the chat
-  is same-origin, signed in by OpenCode's pairing cookie
-  (`opencode pair --url <VLTRA_OPENCODE_WEB_URL>`, once per browser). Same-origin lets Vltra take the
+  is same-origin, signed in by OpenCode's pairing cookie. The Node server offers
+  `GET /api/vltra/chat/pair` (browser cookie check) and same-origin `POST`
+  (redeems a code for the HttpOnly cookie, `src/server/chat-pairing.ts`). `ChatFrame.ts` spots
+  OpenCode's connection form; only a 401 on that check shows `SessionPanel`'s Connect button.
+  Same-origin lets Vltra take the
   chat's keys (`useChatFrame` / `forwardChatKeys` in `chat-keys.ts`: a capture listener on the
   frame's window replays each key on Vltra's document unless the chat owns it: typing, its
   overlays, scroll keys, `Enter` on a control; `⌘K`, `⌘/` and the `⌘` chords are always Vltra's,

@@ -22,6 +22,8 @@ export class VltraDisconnected extends Schema.TaggedError<VltraDisconnected>()(
 
 const Version = Schema.Struct({ build: Schema.String })
 
+const pairingPath = '/api/vltra/chat/pair'
+
 const decodeChange = Schema.decodeUnknownOption(Schema.fromJsonString(VltraChange))
 
 /**
@@ -44,6 +46,10 @@ export class Vltra extends Context.Service<
     readonly launcherList: Effect.Effect<LauncherList, VltraDisconnected>
     /** The client build the server serves now (`GET /api/vltra/version`): a deploy changes it. */
     readonly version: Effect.Effect<string, VltraDisconnected>
+    /** True only when OpenCode rejected this browser's cookie. */
+    readonly canPairChat: Effect.Effect<boolean>
+    /** Set the HttpOnly cookie and verify it on a separate request before reopening the chat. */
+    readonly pairChat: Effect.Effect<boolean>
     /** The server's push key and the devices it pushes to (`GET /api/vltra/notifications`). */
     readonly notifications: Effect.Effect<PushSettings, VltraDisconnected>
     /** The subscription quotas (`GET /api/vltra/usage`, from the `usage` dashboard). */
@@ -73,6 +79,7 @@ export class Vltra extends Context.Service<
     Effect.gen(function* () {
       const raw = yield* HttpClient.HttpClient
       const client = HttpClient.filterStatusOk(raw)
+      const chatStatus = raw.get(pairingPath).pipe(Effect.map(response => response.status))
 
       const read = <A, I>(path: string, schema: Schema.Codec<A, I>) =>
         HttpClientRequest.get(path).pipe(
@@ -110,6 +117,22 @@ export class Vltra extends Context.Service<
         settings: read('/api/vltra/settings', VltraSettings),
         launcherList: read('/api/vltra/launcher', LauncherList),
         version: Effect.map(read('/api/vltra/version', Version), ({ build }) => build),
+        canPairChat: chatStatus.pipe(
+          Effect.map(status => status === 401),
+          Effect.timeout('6 seconds'),
+          Effect.orElseSucceed(() => false)
+        ),
+        pairChat: HttpClientRequest.post(pairingPath).pipe(
+          HttpClientRequest.bodyJsonUnsafe({}),
+          client.execute,
+          Effect.flatMap(response =>
+            response.status === 204
+              ? Effect.map(chatStatus, status => status === 204)
+              : Effect.succeed(false)
+          ),
+          Effect.timeout('16 seconds'),
+          Effect.orElseSucceed(() => false)
+        ),
         notifications: read('/api/vltra/notifications', PushSettings),
         usage: read('/api/vltra/usage', UsageSummary),
         host: read('/api/vltra/host', HostSummary),

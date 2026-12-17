@@ -5,11 +5,8 @@ import { Effect, Layer, Schema } from 'effect'
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 import { Vltra } from './Vltra.ts'
 
-// The browser's `Vltra` over an HTTP client that answers `GET /api/vltra/merges` as told: the
-// route's own 503 (`merge-queue` down) is told apart from any other failure (Vltra's server).
-
-/** `Vltra.layerBrowser` over a client answering every request with `status` and `body`. */
-const answering = (status: number, body: string) =>
+/** A browser whose GETs answer as told, even after a successful pairing POST. */
+const answering = (status: number, body: string | null = null) =>
   Vltra.layerBrowser.pipe(
     Layer.provide(
       Layer.succeed(
@@ -19,7 +16,9 @@ const answering = (status: number, body: string) =>
             Effect.succeed(
               HttpClientResponse.fromWeb(
                 request,
-                new Response(body, { status, headers: { 'content-type': 'application/json' } })
+                request.method === 'POST'
+                  ? new Response(null, { status: 204 })
+                  : new Response(body, { status, headers: { 'content-type': 'application/json' } })
               )
             )
           ),
@@ -28,6 +27,25 @@ const answering = (status: number, body: string) =>
       )
     )
   )
+
+describe('Vltra.layerBrowser, chat pairing', () => {
+  it.effect('offers pairing only on a 401 and requires the browser to send the cookie back', () =>
+    Effect.gen(function* () {
+      const browser = Effect.gen(function* () {
+        const vltra = yield* Vltra
+
+        return { offered: yield* vltra.canPairChat, verified: yield* vltra.pairChat }
+      })
+
+      const check = (status: number) => browser.pipe(Effect.provide(answering(status)))
+
+      assert.deepStrictEqual(yield* check(401), { offered: true, verified: false })
+      assert.deepStrictEqual(yield* check(204), { offered: false, verified: true })
+      assert.deepStrictEqual(yield* check(502), { offered: false, verified: false })
+      assert.deepStrictEqual(yield* check(404), { offered: false, verified: false })
+    })
+  )
+})
 
 const readMerges = (status: number, body: string) =>
   Effect.flatMap(Vltra, vltra => vltra.merges).pipe(Effect.provide(answering(status, body)))

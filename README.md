@@ -20,8 +20,8 @@ spec and [`AGENTS.md`](AGENTS.md) for the code map.
 
 **There is no login.** Vltra is for one user and must only be reachable on a private network
 (e.g. a Tailscale tailnet). Anyone who can reach it can read session titles, start and delete
-sessions, and create or remove worktrees. Mutations reject cross-site requests, and the OpenCode
-chat it proxies keeps OpenCode's own auth (`opencode pair`).
+sessions, create or remove worktrees, and sign in to OpenCode by clicking **Connect to OpenCode**
+in a signed-out chat. Mutations reject cross-site requests.
 
 ## Requirements
 

@@ -38,6 +38,7 @@ const isolated = (server: OpenCodeServer, home: string) =>
         OPENCODE_URL: server.url,
         OPENCODE_PASSWORD: server.password,
         OPENCODE_SERVICE_FILE: '/nonexistent/vltra-server-it/service.json',
+        VLTRA_OPENCODE_WEB_URL: 'https://vltra.test',
         VLTRA_LAUNCHER_ROOTS: server.workDirectory,
         VLTRA_USAGE_URL: 'http://127.0.0.1:9'
       }
@@ -108,6 +109,63 @@ const drain = async (reader: ReadableStreamDefaultReader<Uint8Array>): Promise<v
 const textOf = (response: Response) => Effect.promise(() => response.text())
 
 describe.skipIf(!binary.available)('Vltra server against a real opencode serve', () => {
+  it.live('pairs a same-origin browser with a cookie that works through the chat proxy', () =>
+    Effect.gen(function* () {
+      const openCode = yield* startOpenCodeServer(binary.available ? binary.path : 'opencode')
+      const origin = yield* startServer(openCode, yield* temporaryHome, yield* Effect.scope)
+      const pair = new URL('/api/vltra/chat/pair', origin)
+
+      const headers = {
+        'x-forwarded-host': 'vltra.test',
+        origin: 'https://vltra.test',
+        'content-type': 'application/json'
+      }
+
+      const post = (overrides: Record<string, string>, body = '{}') =>
+        fetchFrom(pair, {
+          method: 'POST',
+          headers: { ...headers, ...overrides },
+          body,
+          redirect: 'manual'
+        })
+
+      const before = yield* fetchFrom(pair)
+
+      expect(before.status).toBe(401)
+      expect(before.headers.has('www-authenticate')).toBe(false)
+      expect(before.headers.has('set-cookie')).toBe(false)
+      expect((yield* post({ origin: 'https://other.test' })).status).toBe(403)
+      expect((yield* post({ origin: origin.origin, 'x-forwarded-host': origin.host })).status).toBe(
+        403
+      )
+      expect((yield* post({ 'sec-fetch-site': 'cross-site' })).status).toBe(403)
+      expect((yield* post({ 'content-type': 'text/plain' })).status).toBe(415)
+      expect((yield* post({}, 'bad json')).status).toBe(400)
+
+      const paired = yield* post({})
+
+      expect(paired.status).toBe(204)
+      expect(paired.headers.get('cache-control')).toBe('no-store')
+      expect(paired.headers.has('location')).toBe(false)
+      expect(yield* textOf(paired)).toBe('')
+
+      const [setCookie] = paired.headers.getSetCookie()
+
+      if (setCookie === undefined) return yield* Effect.die('Missing pairing cookie')
+
+      expect(setCookie.includes('HttpOnly')).toBe(true)
+      expect(setCookie.includes('SameSite=Lax')).toBe(true)
+      expect(setCookie.includes(openCode.password)).toBe(false)
+
+      const cookie = setCookie.split(';')[0] ?? ''
+      const signedIn = { headers: { ...headers, cookie } }
+
+      expect((yield* fetchFrom(pair, signedIn)).status).toBe(204)
+      expect((yield* fetchFrom(new URL('/api/info', origin), signedIn)).status).toBe(200)
+      expect((yield* fetchFrom(pair)).status).toBe(401)
+    }).pipe(Effect.scoped)
+  )
+
   it.live('serves the API, the event stream and OpenCode, and stops in time', () =>
     Effect.gen(function* () {
       const openCode = yield* startOpenCodeServer(binary.available ? binary.path : 'opencode')

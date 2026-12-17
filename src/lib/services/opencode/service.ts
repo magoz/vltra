@@ -1,5 +1,5 @@
 import { Context } from 'effect'
-import type { Effect, Option, Stream } from 'effect'
+import type { Effect, Option, Redacted, Stream } from 'effect'
 import type { OpenCodeSignal } from '@/domain/VltraEvent'
 import type { OpenCodeSnapshot } from '@/domain/VltraModel'
 import type {
@@ -45,6 +45,8 @@ export type ResolvedLocation = {
 export type OpenCodeConnection = {
   readonly url: string
   readonly version: string | undefined
+  /** One-use code for the chat proxy to redeem, never sent to the page. */
+  readonly pairingCode: Effect.Effect<Redacted.Redacted<string>, OpenCodeRequestError>
   /**
    * `GET /api/event`, narrowed to Vltra signals. Emits `Connected` once the server-side
    * subscription is open; ends or fails when the server goes away.

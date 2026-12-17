@@ -73,8 +73,8 @@ curl -s http://127.0.0.1:3945/api/vltra | jq .connection
 
 ## 4. Pair each browser
 
-The chat is OpenCode's web UI on Vltra's origin, signed in by OpenCode's pairing cookie, once
-per browser and origin:
+At `VLTRA_OPENCODE_WEB_URL`, open a session and click **Connect to OpenCode**. If that fails,
+choose **Try again** or **Pair manually** and use the link from:
 
 ```bash
 opencode pair --url https://REPLACE-ME.example

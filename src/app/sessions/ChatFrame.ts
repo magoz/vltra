@@ -169,6 +169,8 @@ export const closeChatTabs = (
 /** What the chat frame reports. */
 export type ChatEvent = Data.TaggedEnum<{
   Loaded: Record<never, never>
+  /** OpenCode's full-page connection form appeared or went away, even without a navigation. */
+  ConnectionFormChanged: { readonly visible: boolean }
   /** OpenCode moved the chat to a session Vltra lists: Vltra opens it too. */
   Followed: { readonly sessionID: string }
   /** OpenCode went home with no tab left: Vltra closes the panel. */
@@ -249,6 +251,7 @@ export const RunChatFrame = Mount.makeStream(
         }
 
         let last = 'about:blank'
+        let connecting = false
 
         yield* Effect.acquireRelease(Ref.set(openChat.frame, Option.some(frame)), () =>
           Ref.set(openChat.frame, Option.none())
@@ -261,9 +264,22 @@ export const RunChatFrame = Mount.makeStream(
             frame.src = first.url
 
             const timer = window.setInterval(() => {
-              const href = frame.contentDocument?.URL
+              const doc = frame.contentDocument
 
-              if (href === undefined || href === last) return
+              if (doc === null) return
+
+              // v2.5.1 servers/connect/screen.tsx. The form can arrive well after load, or
+              // replace a working chat in place. Check the cookie only on that transition.
+              const visible = doc.getElementById('server-connect-title') !== null
+
+              if (visible !== connecting) {
+                connecting = visible
+                Queue.offerUnsafe(queue, ChatEvent.ConnectionFormChanged({ visible }))
+              }
+
+              const href = doc.URL
+
+              if (href === last) return
 
               const from = last
 

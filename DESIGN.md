@@ -416,9 +416,13 @@ prompt and subagents are all in the chat):
   (`app/src/shell/routes/session.ts`; server key = page origin). Vltra proxies OpenCode's web UI
   and API (its root paths, `/api/*` except `/api/vltra/*`) to the loopback service, so the chat is
   same-origin with Vltra: Vltra's keys work while the chat has focus (keys the chat does not own:
-  not while typing, `⌘K`, `⌘/` and Vltra's `⌘` chords always (OpenCode's palette is `⌘P`), `Esc` leaves the chat). OpenCode's own auth stays: a one-time
-  `opencode pair --url https://<vltra host>` per browser (30-day cookie); Vltra never adds the
-  password.
+  not while typing, `⌘K`, `⌘/` and Vltra's `⌘` chords always (OpenCode's palette is `⌘P`), `Esc` leaves the chat).
+- **Pairing**: anyone with access to Vltra can pair their browser with OpenCode.
+  When OpenCode shows its connection form and rejects the browser's cookie, the pane shows
+  “This browser is signed out of OpenCode.” and **Connect to OpenCode** in the centre, on desktop
+  and phone. A click pairs at Vltra's configured origin, checks the cookie and reopens the selected
+  chat in place. The toolbar stays. On failure: **Try again** or **Pair manually** (OpenCode's form).
+  The server redeems the code; the page gets only an HttpOnly cookie.
 - **Toolbar**: only what Vltra adds: Reopen, open the chat in a new tab, and
   **Open in terminal** (Mac only) → `ocb://session/<id>`, handled by a tiny URL-scheme app (in
   the author's dotfiles) that opens a new Ghostty window running `ocb -s <id>` (`ocb`: a wrapper
