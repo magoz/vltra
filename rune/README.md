@@ -25,6 +25,11 @@ HTTP, streaming and synchronization. Vltra owns selection, the URL, pairing and 
   chords; use the toolbar toggle to leave it when no Command key is available.
 - Use `SameOrigin` credentials for API, events and ticket requests. Drop these hunks once the
   pinned client includes [upstream #72181](https://github.com/anomalyco/opencode/pull/72181).
+- Retry a visible web terminal's dropped connection after 1, 2 and 4 seconds. Rune's terminal
+  poll schedules the next wake. Each attempt gets a fresh snapshot and ticket for the same PTY;
+  it never resends input or starts a shell. Ten seconds connected resets the budget. Remove the
+  terminal hunks when the pinned client covers [#71218](https://github.com/anomalyco/opencode/issues/71218)
+  ([upstream PR #72331](https://github.com/anomalyco/opencode/pull/72331)).
 
 ## Browser pairing
 
@@ -103,6 +108,9 @@ agent menus, streaming, Stop, pending requests, closing/reopening and retry. Ren
 cancel another edit with Escape and check the context meter against a known token count. Verify the
 canvas pixels or a screenshot: the title alone changes before the conversation draws. In a wide
 and a narrow pane, toggle the terminal, run `pwd`, switch sessions, resume and close the tab.
+With a loopback relay, reset only the terminal WebSocket. Check `echo $$` before and after,
+one shell, a new ticket, and no event-stream reconnect. Drop each retry too: after three it
+stops. Hide and show to recover. Hiding during backoff or exiting the shell stops retries.
 Drop an image and a text file together over the timeline with the composer unfocused. Check the
 drop overlay, one attachment per file, and that switching sessions keeps them in the right draft.
 Send, reload and verify the image still opens. On cold load check for one large WASM request

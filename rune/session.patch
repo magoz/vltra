@@ -275,3 +275,260 @@ index 8d30c0d..2021ef2 100644
 +        let page = if cfg!(target_arch = "wasm32") { page } else { page.child(location_bar_memo(s, p, id, chrome.hairline)) };
 +        page.child(conversation())
      } else {
+diff --git a/apps/desktop/src/surfaces/terminal/mod.rs b/apps/desktop/src/surfaces/terminal/mod.rs
+index 7d5272f..0d9d300 100644
+--- a/apps/desktop/src/surfaces/terminal/mod.rs
++++ b/apps/desktop/src/surfaces/terminal/mod.rs
+@@ -165,2 +165,7 @@ impl TerminalSurfaceHost for App {
+
++    fn terminal_window_visible(&self) -> bool {
++        self.kernel.slots.try_untracked(&crate::plugin_host::services::app_meta::WINDOW_VISIBILITY)
++            .is_none_or(|v| v.is_visible())
++    }
++
+     fn is_window_blurred(&self) -> bool {
+diff --git a/features/terminal-surface/src/host.rs b/features/terminal-surface/src/host.rs
+index 842f6c8..cca289b 100644
+--- a/features/terminal-surface/src/host.rs
++++ b/features/terminal-surface/src/host.rs
+@@ -87,2 +87,6 @@ pub trait TerminalSurfaceHost: opencode_kernel::AppEnv + opencode_kernel::AppFee
+
++    /// Background browser tabs suspend automatic terminal retries.
++    fn terminal_window_visible(&self) -> bool {
++        true
++    }
+     /// Whether the host window has lost OS focus (for `?1004` focus-out reports).
+diff --git a/features/terminal-surface/src/mount.rs b/features/terminal-surface/src/mount.rs
+index 91d4c30..0ae4e6e 100644
+--- a/features/terminal-surface/src/mount.rs
++++ b/features/terminal-surface/src/mount.rs
+@@ -4,4 +4,4 @@
+ //! showing it again mounts a new attachment; one that ended under an older server connection
+-//! (before a restart) mounts again once the newer connection lists it. Like the TUI, a terminal
+-//! never reconnects by itself.
++//! (before a restart) mounts again once the newer connection lists it. On web the socket alone
++//! can drop while the event stream stays healthy. Give the visible pane three attempts to recover.
+ //!
+@@ -9,2 +9,4 @@
+
++use std::time::Duration;
++
+ use rune::machine::Effects;
+@@ -17,2 +19,6 @@ pub enum Mount {
+     Live { connection: u32 },
++    Backoff { connection: u32, attempt: u8, due: Duration },
++    Retrying { connection: u32, attempt: u8 },
++    /// Opening a socket is not enough to reset the budget: it may immediately drop again.
++    Settling { connection: u32, attempt: u8, due: Duration },
+     /// The socket ended while the terminal showed; its last screen stays under the reason.
+@@ -28,3 +34,6 @@ pub enum MountEvent {
+     /// The attachment's socket ended (`surface.failed`).
+-    Failed { shown: bool, connection: u32 },
++    Failed { shown: bool, connection: u32, retryable: bool, now: Duration },
++    RetryDue,
++    Connected { now: Duration },
++    Stable,
+     /// Cold background server-backed PTY exceeded LRU and idle thresholds; release local session.
+@@ -42,13 +51,43 @@ pub enum MountEffect {
+ impl Mount {
++    pub fn deadline(self) -> Option<f64> {
++        match self {
++            Self::Backoff { due, .. } | Self::Settling { due, .. } => Some(due.as_secs_f64()),
++            _ => None,
++        }
++    }
++
+     pub fn step(&mut self, event: MountEvent) -> Effects<MountEffect> {
++        use Mount::*;
+         let (next, effects) = match (*self, event) {
+-            (Mount::Live { connection: was }, MountEvent::Failed { shown: true, connection }) if connection > was => {
+-                (Mount::Live { connection }, Effects::one(MountEffect::Mount))
++            (Live { connection: was } | Retrying { connection: was, .. } | Settling { connection: was, .. },
++                MountEvent::Failed { shown: true, connection, .. }) if connection > was => {
++                (Live { connection }, Effects::one(MountEffect::Mount))
++            }
++            (Live { connection } | Retrying { connection, .. } | Settling { connection, .. },
++                MountEvent::Failed { shown: true, retryable, now, .. }) => {
++                let attempts = match *self {
++                    Retrying { attempt, .. } | Settling { attempt, .. } => attempt,
++                    _ => 0,
++                };
++                if retryable && attempts < 3 {
++                    let due = now + Duration::from_secs(1 << attempts);
++                    (Backoff { connection, attempt: attempts + 1, due }, Effects::none())
++                } else {
++                    (Failed { connection }, Effects::none())
++                }
++            }
++            (Backoff { connection, attempt, .. }, MountEvent::RetryDue) => {
++                (Retrying { connection, attempt }, Effects::one(MountEffect::Mount))
++            }
++            (Retrying { connection, attempt }, MountEvent::Connected { now }) => {
++                (Settling { connection, attempt, due: now + Duration::from_secs(10) }, Effects::none())
++            }
++            (Settling { connection, .. }, MountEvent::Stable) => (Live { connection }, Effects::none()),
++            (Live { .. } | Retrying { .. } | Settling { .. }, MountEvent::Failed { shown: false, .. })
++            | (Live { .. }, MountEvent::IdleDetach)
++            | (Failed { .. } | Backoff { .. } | Retrying { .. }, MountEvent::Sync { shown: false, .. }) => {
++                (Unmounted, Effects::one(MountEffect::Detach))
+             }
+-            (Mount::Live { connection }, MountEvent::Failed { shown: true, .. }) => (Mount::Failed { connection }, Effects::none()),
+-            (Mount::Live { .. }, MountEvent::Failed { shown: false, .. }) => (Mount::Unmounted, Effects::one(MountEffect::Detach)),
+-            (Mount::Live { .. }, MountEvent::IdleDetach) => (Mount::Unmounted, Effects::one(MountEffect::Detach)),
+-            (Mount::Failed { .. }, MountEvent::Sync { shown: false, .. }) => (Mount::Unmounted, Effects::one(MountEffect::Detach)),
+-            (Mount::Failed { connection: was }, MountEvent::Sync { shown: true, connection }) if connection > was => {
+-                (Mount::Live { connection }, Effects::one(MountEffect::Mount))
++            (Failed { connection: was } | Backoff { connection: was, .. }, MountEvent::Sync { shown: true, connection }) if connection > was => {
++                (Live { connection }, Effects::one(MountEffect::Mount))
+             }
+diff --git a/features/terminal-surface/src/poll/mod.rs b/features/terminal-surface/src/poll/mod.rs
+index 6ba75cf..288975c 100644
+--- a/features/terminal-surface/src/poll/mod.rs
++++ b/features/terminal-surface/src/poll/mod.rs
+@@ -8,2 +8,3 @@ use std::cell::Cell;
+ use std::sync::atomic::Ordering;
++use std::time::Duration;
+
+@@ -31,3 +32,3 @@ fn is_tab_shown(host: &dyn TerminalSurfaceHost, tab_id: &str) -> bool {
+
+-fn tab_needs_mount_sync(
++fn mount_event(
+     host: &dyn TerminalSurfaceHost,
+@@ -37,12 +38,43 @@ fn tab_needs_mount_sync(
+     tab: &TerminalTab,
+-) -> bool {
++    now: Duration,
++) -> Option<mount::MountEvent> {
++    use mount::{Mount, MountEvent};
++    use terminal::persistent_pty::{CONNECTION_FAILED, DISCONNECTED};
++
++    let shown = || is_active_ws && is_tab_shown(host, &tab.id);
+     match tab.mount {
+-        mount::Mount::Live { .. } => matches!(tab.session.status(), SessionStatus::Failed(_)),
+-        mount::Mount::Failed { connection: was } => {
+-            (on_active_srv && connection > was) || !is_active_ws || !is_tab_shown(host, &tab.id)
++        Mount::Live { .. } | Mount::Retrying { .. } | Mount::Settling { .. } => {
++            match tab.session.status() {
++                SessionStatus::Failed(reason) => Some(MountEvent::Failed {
++                    shown: shown(), connection, now,
++                    retryable: cfg!(target_arch = "wasm32")
++                        && matches!(tab.backend, TabBackend::PersistentPty)
++                        && matches!(reason.as_str(), DISCONNECTED | CONNECTION_FAILED),
++                }),
++                _ if matches!(tab.mount, Mount::Retrying { .. }) && !shown() => {
++                    Some(MountEvent::Sync { shown: false, connection })
++                }
++                SessionStatus::Connected if matches!(tab.mount, Mount::Retrying { .. }) => {
++                    Some(MountEvent::Connected { now })
++                }
++                _ if matches!(tab.mount, Mount::Settling { due, .. } if now >= due) => {
++                    Some(MountEvent::Stable)
++                }
++                _ => None,
++            }
+         }
+-        mount::Mount::Unmounted => {
+-            (on_active_srv && tab.session.wants_reattach())
+-                || (is_active_ws && is_tab_shown(host, &tab.id))
++        Mount::Failed { connection: was } | Mount::Backoff { connection: was, .. } => {
++            let shown = shown();
++            if !shown || connection > was {
++                Some(MountEvent::Sync { shown, connection })
++            } else if matches!(tab.mount, Mount::Backoff { due, .. } if now >= due)
++                && host.terminal_window_visible()
++            {
++                Some(MountEvent::RetryDue)
++            } else {
++                None
++            }
+         }
++        Mount::Unmounted => ((on_active_srv && tab.session.wants_reattach()) || shown())
++            .then_some(MountEvent::Sync { shown: true, connection }),
+     }
+@@ -60,10 +92,14 @@ fn sync_terminal_mounts(host: &mut dyn TerminalSurfaceHost) -> bool {
+     let active_wk = active_workspace_key_untracked(host);
+-    let needs_sync = host.terminal_untracked().workspaces.iter().any(|(wk, ws)| {
++    let now = Duration::from_secs_f64(host.clock());
++    let mut events = Vec::new();
++    for (wk, ws) in &host.terminal_untracked().workspaces {
+         let on_active_srv = wk_on_server(wk, active_srv);
+         let is_active = on_active_srv && active_wk == Some(wk.as_str());
+-        ws.tabs
+-            .iter()
+-            .any(|t| tab_needs_mount_sync(host, on_active_srv, is_active, connection, t))
+-    });
+-    if !needs_sync {
++        for tab in &ws.tabs {
++            if let Some(event) = mount_event(host, on_active_srv, is_active, connection, tab, now) {
++                events.push((wk.clone(), tab.id.clone(), event));
++            }
++        }
++    }
++    if events.is_empty() {
+         return false;
+@@ -73,3 +109,2 @@ fn sync_terminal_mounts(host: &mut dyn TerminalSurfaceHost) -> bool {
+     };
+-    let routed = ops::active_terminal_workspace_key(host);
+     let theme = host.terminal_theme(ops::terminal_dark(host));
+@@ -77,11 +112,3 @@ fn sync_terminal_mounts(host: &mut dyn TerminalSurfaceHost) -> bool {
+     let mut changed = false;
+-    let ids: Vec<(String, String)> = host
+-        .terminal_untracked()
+-        .workspaces
+-        .iter()
+-        .flat_map(|(wk, ws)| ws.tabs.iter().map(|t| (wk.clone(), t.id.clone())))
+-        .collect();
+-    for (wk, id) in ids {
+-        let on_srv = wk_on_server(&wk, srv.base.as_str());
+-        let visible = on_srv && routed.as_deref() == Some(wk.as_str()) && is_tab_shown(host, &id);
++    for (wk, id, event) in events {
+         let Some(tab) = ops::terminal_tab_mut(host, &wk, &id) else {
+@@ -89,13 +116,2 @@ fn sync_terminal_mounts(host: &mut dyn TerminalSurfaceHost) -> bool {
+         };
+-        let shown = visible
+-            || (on_srv
+-                && matches!(tab.mount, mount::Mount::Unmounted)
+-                && tab.session.wants_reattach());
+-        let event = if matches!(tab.mount, mount::Mount::Live { .. })
+-            && matches!(tab.session.status(), SessionStatus::Failed(_))
+-        {
+-            mount::MountEvent::Failed { shown, connection }
+-        } else {
+-            mount::MountEvent::Sync { shown, connection }
+-        };
+         let before = tab.mount;
+@@ -574,2 +590,3 @@ pub fn poll_terminal(host: &mut dyn TerminalSurfaceHost, tx: &mut Tx) -> bool {
+     let mut ime_due = None;
++    let mut retry_due = None;
+     for tab in host
+@@ -580,2 +597,7 @@ pub fn poll_terminal(host: &mut dyn TerminalSurfaceHost, tx: &mut Tx) -> bool {
+     {
++        if let Some(due) = tab.mount.deadline()
++            && host.terminal_window_visible()
++        {
++            retry_due = min_opt_f64(retry_due, Some(due));
++        }
+         if matches!(tab.retained.ime_sync.get(), ImeSyncState::Pending { .. }) {
+@@ -657,5 +679,6 @@ pub fn poll_terminal(host: &mut dyn TerminalSurfaceHost, tx: &mut Tx) -> bool {
+         .map(|at| now + at.saturating_duration_since(Instant::now()).as_secs_f64() + 0.005);
++    let maintenance_due = min_opt_f64(retry_due, min_opt_f64(idle_detach_due, grid_trim_due));
+     let want_due = min_opt_f64(
+         min_opt_f64(bell_due, blink_due),
+-        min_opt_f64(idle_detach_due, grid_trim_due),
++        maintenance_due,
+     );
+@@ -690,3 +713,3 @@ pub fn poll_terminal(host: &mut dyn TerminalSurfaceHost, tx: &mut Tx) -> bool {
+                 min_opt_f64(blink_due, ime_due),
+-                min_opt_f64(idle_detach_due, grid_trim_due),
++                maintenance_due,
+             );
+diff --git a/features/terminal-surface/src/poll/state.rs b/features/terminal-surface/src/poll/state.rs
+index c080e75..1560715 100644
+--- a/features/terminal-surface/src/poll/state.rs
++++ b/features/terminal-surface/src/poll/state.rs
+@@ -420,3 +420,4 @@ pub(super) fn compute_poll_stamp(
+         | (u16::from(host.narrow_terminal_active()) << 10)
+-        | (u16::from(opencode_ui::style::touch_controls()) << 11);
++        | (u16::from(opencode_ui::style::touch_controls()) << 11)
++        | (u16::from(host.terminal_window_visible()) << 12);
+     let sid = host.active_session_id();
