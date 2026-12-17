@@ -113,7 +113,7 @@ describe('SessionPanel', () => {
     })
   )
 
-  it.effect('a slim toolbar: state, title, where it runs and its PR, the links, close', () =>
+  it.effect('a slim toolbar: state, title, where it runs and its PR, terminal, close', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(SessionPanel, props())
 
@@ -127,8 +127,6 @@ describe('SessionPanel', () => {
         .toHaveAttribute('href', 'https://github.com/me/vltra/pull/7')
         .expect(HtmlLocator.role('link', { name: 'Open in terminal' }))
         .toHaveAttribute('href', 'ocb://ses_a')
-        .expect(HtmlLocator.role('link', { name: 'Open in new tab' }))
-        .toHaveAttributes({ href: '/session/ses_a', target: '_blank', rel: 'noreferrer' })
         .expect(HtmlLocator.role('button', { name: 'Reopen' }))
         .toBeAbsent()
         .expect(Locator.tag('iframe'))

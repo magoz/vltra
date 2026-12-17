@@ -113,7 +113,7 @@ const markViewed = (sessionID: string) =>
 /**
  * A session's panel (DESIGN.md "Session panel"): OpenCode's chat (its web UI, same-origin through
  * the proxy) under one slim toolbar: state, title and where it runs (project · worktree, its PR),
- * Reopen when done, open in the terminal (`ocb://`, fine pointers) or a new tab, close. Messages,
+ * Reopen when done, open in the terminal (`ocb://`, fine pointers), close. Messages,
  * asks, follow-ups and Stop all happen in the chat. Kept mounted across sessions (no key), so a
  * new session moves the one chat frame (`RunChatFrame`) instead of starting OpenCode again. Opening
  * it marks the latest run viewed in OpenCode when unread. Its `Sessions` is the shell's
@@ -267,6 +267,7 @@ export const SessionPanel = Html.component({
                 toggle !== undefined &&
                   h.button
                     .attr('type', 'button')
+                    .attr('title', rune ? 'Show the full OpenCode app' : 'Show just this session')
                     .class(
                       buttonClass({
                         variant: 'ghost',
@@ -303,17 +304,7 @@ export const SessionPanel = Html.component({
                       title: 'Open in terminal'
                     })
                     .class('text-muted-foreground hover:text-foreground px-2 pointer-coarse:hidden')
-                    .children('>_'),
-                  h.a
-                    .attrs({
-                      href: row.links.web,
-                      target: '_blank',
-                      rel: 'noreferrer',
-                      'aria-label': 'Open in new tab',
-                      title: 'Open in new tab'
-                    })
-                    .class('text-muted-foreground hover:text-foreground px-2')
-                    .children('↗')
+                    .children('>_')
                 ],
                 h.button
                   .attrs({ type: 'button', 'aria-label': 'Close panel' })
