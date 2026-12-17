@@ -8,64 +8,88 @@ index 89526d3..d16b5c8 100644
 +        // The embed opens its first session after the window's drafts hydrate.
 +        if cfg!(target_arch = "wasm32") || explicit_session.is_some() { doc.last_active_url = None; }
          if !is_settings {
-diff --git a/apps/desktop/src/shell/panels.rs b/apps/desktop/src/shell/panels.rs
-index df95388..65ccde1 100644
---- a/apps/desktop/src/shell/panels.rs
-+++ b/apps/desktop/src/shell/panels.rs
-@@ -175,3 +175,3 @@ impl PanelsHost for App {
-         PanelChrome {
--            top: c.top(),
-+            top: if cfg!(target_arch = "wasm32") && self.active_session_id().is_some() && !self.settings_open() { 8.0 } else { c.top() },
-             foot: c.foot(),
-diff --git a/apps/desktop/src/shell/tabs/actions.rs b/apps/desktop/src/shell/tabs/actions.rs
-index 9169a3a..d9ee90d 100644
---- a/apps/desktop/src/shell/tabs/actions.rs
-+++ b/apps/desktop/src/shell/tabs/actions.rs
-@@ -264,2 +264,3 @@ impl App {
-     pub(crate) fn sidebar_shown_w(&self) -> f32 {
-+        if cfg!(target_arch = "wasm32") && self.active_session_id().is_some() && !self.settings_open() { return 0.0; }
-         if *self.sidebar_open && self.shows_sidebar() { crate::view::sidebar::effective_w(self) } else { 0.0 }
+diff --git a/apps/desktop/src/session/composer/dropzone.rs b/apps/desktop/src/session/composer/dropzone.rs
+index 91b55b2..38c69e8 100644
+--- a/apps/desktop/src/session/composer/dropzone.rs
++++ b/apps/desktop/src/session/composer/dropzone.rs
+@@ -67,2 +67,10 @@ fn tree_drag(s: &App, paths: &[PathBuf]) -> bool {
+ pub(crate) fn screen(el: El, covered: bool) -> El {
++    // Browser drops carry handles, not paths. Use the picker's draft-scoped batch reader.
++    #[cfg(target_arch = "wasm32")]
++    let el = el.on_drop_file_handles(move |s: &mut App, files, tx| {
++        if !covered && accepts_drop(s) {
++            drop(s, &[], tx);
++            crate::attachments::handle_picked_file_handles(s, Ok(Some(files.to_vec())), tx);
++        }
++    });
+     el.on_drop_files(drop)
+@@ -83,3 +91,8 @@ pub(crate) fn screen(el: El, covered: bool) -> El {
+         })
+-        .on_drop_hover(hover)
++        // Rune skips path filters during opaque browser drags. Only offer a visible prompt.
++        .on_drop_hover(move |s: &mut App, over, tx| {
++            #[cfg(target_arch = "wasm32")]
++            let over = over && !covered && accepts_drop(s);
++            hover(s, over, tx);
++        })
+ }
+diff --git a/apps/desktop/src/shell/narrow.rs b/apps/desktop/src/shell/narrow.rs
+index 3b45c9b..bb41fe8 100644
+--- a/apps/desktop/src/shell/narrow.rs
++++ b/apps/desktop/src/shell/narrow.rs
+@@ -57,3 +57,3 @@ impl NarrowHost for App {
+     fn layout_has_sidebar(&self) -> bool {
+-        self.tab_layout().has_sidebar()
++        !self.embedded_session() && self.tab_layout().has_sidebar()
+     }
+@@ -352,2 +352,6 @@ impl App {
+
++    pub(crate) fn embedded_session(&self) -> bool {
++        cfg!(target_arch = "wasm32") && matches!(*self.route, Route::Session { .. }) && !self.settings_open()
++    }
++
+     pub fn shows_sidebar(&self) -> bool {
+diff --git a/apps/desktop/src/shell/view/header/plugins/context.rs b/apps/desktop/src/shell/view/header/plugins/context.rs
+index 9631e1d..937f970 100644
+--- a/apps/desktop/src/shell/view/header/plugins/context.rs
++++ b/apps/desktop/src/shell/view/header/plugins/context.rs
+@@ -272,2 +272,7 @@ fn toggle_context_panel(app: &mut App, tx: &mut Tx) {
+     let key = "context:main";
++    // Narrow views have their own selection. The desktop tab may still be open but hidden.
++    if app.narrow() && app.embedded_session() {
++        crate::narrow::session::enter(app, &session, key, tx);
++        return;
++    }
+     let covered_by_new_tab = app
 diff --git a/apps/desktop/src/shell/view/mod.rs b/apps/desktop/src/shell/view/mod.rs
-index d99a9d2..ea43c89 100644
+index d99a9d2..0c0a624 100644
 --- a/apps/desktop/src/shell/view/mod.rs
 +++ b/apps/desktop/src/shell/view/mod.rs
-@@ -244,2 +244,28 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
-         None if crate::servers::connect_screen::should_show(s) => crate::servers::connect_screen::view(s, p, cx),
-+        #[cfg(target_arch = "wasm32")]
-+        None if !s.settings_open() && matches!(&*s.route, Route::Session { .. }) => {
-+            let Route::Session { id, .. } = &*s.route else { unreachable!() };
-+            let page = match crate::session_state::panel(s, p, id) {
-+                Some(panel) => panel,
-+                None if s.narrow() && s.narrow_view() != crate::narrow::machine::CONVERSATION => session_page(s, p, id),
-+                None => session::session_body(s, p, id, "session", false),
-+            };
-+            let panel = col().key("panel").role("main").grow(1.0).min_w(0.0).h_full().fill(p.bg_base)
-+                .on_background_press(|s: &mut App| {
-+                    let side = s.kernel.slots.get_mut(&crate::panels::SIDE);
-+                    side.focus.blur();
-+                    side.menu.close();
-+                }).child(page);
-+            let reg = s.bottom_has_candidate().then(|| s.resolve_side_region()).flatten();
-+            let w = if s.side_mounted() || reg.is_some() {
-+                cx.layout_with("zoom", |r| r[2]).unwrap_or(0.0)
-+            } else { 0.0 };
-+            if w > 0.0 { s.kernel.slots.get(&crate::panels::SIDE).laid_w.set(w); }
-+            let dock = crate::panels::view::bottom_dock(s, reg.as_deref(), p, cx);
-+            let side = crate::panels::view::side_region(s, p, w, 0.0, [0.0, 0.0], cx);
-+            col().key("window-main").w_full().h_full()
-+                .child(row().w_full().grow(1.0).min_h(0.0).child(panel).child(side)
-+                    .children(crate::panels::view::resize_handle(s, p, w)))
-+                .children(dock)
-+        }
-         None => shell(s, cx, zoom),
+@@ -178,3 +178,5 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
+     // A narrow window keeps top tabs' titlebar row in every layout, its tabs in a drawer.
+-    let layout = if narrow { crate::layout_state::TabLayout::Horizontal } else { s.tab_layout() };
++    // Vltra supplies navigation. Use the app's rowless chrome and keep the entire session shell.
++    let layout = if s.embedded_session() { crate::layout_state::TabLayout::Vertical }
++        else if narrow { crate::layout_state::TabLayout::Horizontal } else { s.tab_layout() };
+     // A phone's notch, status bar and home indicator (a browser's safe area; zero natively),
+diff --git a/apps/desktop/src/shell/view/session.rs b/apps/desktop/src/shell/view/session.rs
+index ca46da8..63b19db 100644
+--- a/apps/desktop/src/shell/view/session.rs
++++ b/apps/desktop/src/shell/view/session.rs
+@@ -57,3 +57,3 @@ pub(crate) fn session_page(s: &App, p: &Pal, id: &str) -> El {
+     if s.narrow() {
+-        return crate::narrow::session::page(s, p, id, || session_body(s, p, id, "conversation", false));
++        return crate::narrow::session::page(s, p, id, || session_body(s, p, id, "conversation", s.embedded_session()));
+     }
 diff --git a/apps/desktop/src/shell/web_api.rs b/apps/desktop/src/shell/web_api.rs
-index e2f47f3..c36e157 100644
+index e2f47f3..280d202 100644
 --- a/apps/desktop/src/shell/web_api.rs
 +++ b/apps/desktop/src/shell/web_api.rs
-@@ -417,2 +417,29 @@ pub fn dismiss_touch_keyboard_tx(s: &mut App, tx: &mut Tx) -> bool {
+@@ -417,2 +417,30 @@ pub fn dismiss_touch_keyboard_tx(s: &mut App, tx: &mut Tx) -> bool {
 
 +pub fn covers_input(s: &App) -> bool {
 +    crate::shell::input::keys::covers_input(s) || s.settings_open()
++        || s.kernel.slots.get(&crate::session_menu::MENUS).renaming().is_some()
 +}
 +
 +pub fn terminal_focused(s: &App) -> bool {
@@ -195,6 +219,19 @@ index b49be81..2ae26d2 100644
 -    init.set_credentials(web_sys::RequestCredentials::Omit);
 +    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
      init.set_signal(Some(&abort.signal()));
+diff --git a/crates/opencode-kit/src/model/preview.rs b/crates/opencode-kit/src/model/preview.rs
+index b5161d5..012c8bc 100644
+--- a/crates/opencode-kit/src/model/preview.rs
++++ b/crates/opencode-kit/src/model/preview.rs
+@@ -573,2 +573,8 @@ fn read_user_extras(r: &mut R<'_>, id: &str) -> Option<()> {
+     let files = read_files(r)?;
++    // A cached preview strips inline images over INLINE_MAX. Don't seed a broken thumbnail
++    // (or replace the live page's bytes) when only the server has the full prompt.
++    #[cfg(target_arch = "wasm32")]
++    if files.iter().any(|f| f.is_image() && f.media.is_none() && f.bytes.is_empty()) {
++        return None;
++    }
+     if !files.is_empty() {
 diff --git a/crates/ureq-web/src/lib.rs b/crates/ureq-web/src/lib.rs
 index a8f6391..12777d2 100644
 --- a/crates/ureq-web/src/lib.rs
@@ -204,3 +241,14 @@ index a8f6391..12777d2 100644
 -    init.set_credentials(web_sys::RequestCredentials::Omit);
 +    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
      if manual_redirect {
+diff --git a/features/narrow/src/session.rs b/features/narrow/src/session.rs
+index 8d30c0d..2021ef2 100644
+--- a/features/narrow/src/session.rs
++++ b/features/narrow/src/session.rs
+@@ -100,3 +100,5 @@ pub fn page<H: NarrowHost + 'static>(s: &H, p: &Pal, id: &str, conversation: imp
+     let page = if shown == CONVERSATION {
+-        page.child(location_bar_memo(s, p, id, chrome.hairline)).child(conversation())
++        // The embedded conversation's header already includes the location.
++        let page = if cfg!(target_arch = "wasm32") { page } else { page.child(location_bar_memo(s, p, id, chrome.hairline)) };
++        page.child(conversation())
+     } else {

@@ -1,5 +1,5 @@
 import { leaderTimeout } from '#domain/Keymap'
-import { Effect, Option, Queue, Ref, Schema, Stream } from 'effect'
+import { Effect, Option, Predicate, Queue, Ref, Schema, Stream } from 'effect'
 import { Mount } from 'effect/ui'
 import { ChatEvent, ChatKeysSchema, OpenChat } from './ChatFrame.ts'
 import type { ChatKey } from './ChatFrame.ts'
@@ -13,6 +13,28 @@ const selection = {
 }
 
 type Selection = Schema.Struct.Type<typeof selection>
+
+// Let the session list arrive first. Compile once alongside pairing and the frame's JS;
+// only pane.html instantiates the module. A failed warm-up falls back to normal boot.
+export const warmRune = Stream.fromEffect(
+  Effect.sync(() => {
+    if (typeof window === 'undefined' || 'vltraRune' in window) return
+
+    if (!('WebAssembly' in window) || !('promising' in WebAssembly)) return
+
+    const url = document.querySelector<HTMLMetaElement>('meta[name="vltra-rune"]')?.content
+    const connection = 'connection' in navigator ? navigator.connection : undefined
+
+    if (!url || (Predicate.hasProperty(connection, 'saveData') && connection.saveData === true))
+      return
+
+    const compiled = WebAssembly.compileStreaming(fetch(url, { priority: 'low' })).catch(
+      () => undefined
+    )
+
+    Object.assign(window, { vltraRune: { url, module: compiled } })
+  })
+).pipe(Stream.drain)
 
 /** One browser realm for the official app, including its global listeners, storage and canvas.
  * Wait for the requested transcript to paint before revealing it under Vltra's new title. */

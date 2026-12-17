@@ -35,8 +35,14 @@
         queueMicrotask(() => notify('rune-painted'))
       }
       try {
-        const app = await import('./app.js')
-        window.__runeWasm = await app.default()
+        const url = '/rune/app_bg.wasm'
+        const warm = window.parent.vltraRune
+        // A tab may outlive a deploy. Only share compiled code with matching bindings.
+        const [app, module] = await Promise.all([
+          import('./app.js'),
+          warm?.url === url ? warm.module : undefined
+        ])
+        window.__runeWasm = await app.default({ module_or_path: module ?? url })
         window.addEventListener('rune-command', event => {
           if (event.detail.startsWith('ses_')) delete root.dataset.session
           app.command(event.detail)

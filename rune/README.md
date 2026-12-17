@@ -9,14 +9,20 @@ One same-origin iframe isolates its global event handlers, canvas and lifetime. 
 starts it against this origin. OpenCode owns the transcript, composer, drafts, pickers, requests,
 HTTP, streaming and synchronization. Vltra owns selection, the URL, pairing and host shortcuts.
 
-`session.patch` changes three things under `packages/desktop`:
+`session.patch` adapts `packages/desktop`:
 
-- On a session route render the official `session_body` without the header, tab strip or sidebar.
-  Keep the app's overlays, resizable side panel and bottom dock.
+- Keep the app's `shell` → `session_page` composition. Vltra replaces the tab strip and sidebar.
+  On narrow screens keep the session switcher and use the same editable header and context ring
+  in place of the location-only row. Click the title to rename, the ring for context usage.
+- Route browser file drops through the app's drop zone and file picker's attachment pipeline.
+  Rune hands the browser client file handles; the desktop drop handler takes local paths.
+  Skip a saved transcript preview if it stripped an inline image's bytes (over 4 KiB); read the
+  complete prompt from the server so the preview cannot leave a broken thumbnail on reload.
 - Replace browser history with a bridge to `App::open`, focus and scrolling. Open the first session
   after IndexedDB hydration: upstream skips loading a draft for an already displayed session.
   `src/app/sessions/RunePane.ts` reveals the pane when `painted_session()` matches the selection.
-  `i` focuses the editor; `u`, `d`, `G` scroll. Rune reports when menus or a terminal own the keys.
+  `i` focuses the editor; `u`, `d`, `G` scroll. Rune reports when menus, title editing or a
+  terminal own the keys.
 - Use `SameOrigin` credentials on the web client's requests so the 2.5.1 HttpOnly pairing cookie
   works through Vltra's proxy. Revisit this when updating the **server**: 2.6.0 changed pairing.
 
@@ -26,7 +32,10 @@ to end it. In a narrow pane Rune switches between the conversation and the Termi
 
 V2 uses Rune only, including the phone's **Open in a new tab**. It requires a browser with
 WebAssembly JSPI. A failed boot or panic offers **Retry**. First load is ~45 MiB of WASM before
-compression; switching sessions reuses the running client.
+compression. `warmRune` starts streaming compilation as soon as the first session list arrives on
+Agents or a session link (low priority, skipped with Data Saver). Vite gives the module an immutable
+content-hashed URL. `pane.html` reuses a matching compile, otherwise loads its own. Only the frame
+starts the app, after pairing; switching sessions reuses the running client.
 
 ## Build
 
@@ -61,6 +70,11 @@ Use `startOpenCodeServer` from `src/lib/services/opencode/testing/opencode-serve
 installed 2.5.1 binary and a local fake provider. Pass its URL and password to the Node server, set
 the web origin to the test server, isolate all state paths and disable notifications. Test two
 sessions with different text, the connection button, `1`/`2` switching, drafts, paste, model and
-agent menus, streaming, Stop, pending requests, closing/reopening and retry. Verify the
+agent menus, streaming, Stop, pending requests, closing/reopening and retry. Rename with Enter,
+cancel another edit with Escape and check the context meter against a known token count. Verify the
 canvas pixels or a screenshot: the title alone changes before the conversation draws. In a wide
 and a narrow pane, toggle the terminal, run `pwd`, switch sessions, resume and close the tab.
+Drop an image and a text file together over the timeline with the composer unfocused. Check the
+drop overlay, one attachment per file, and that switching sessions keeps them in the right draft.
+Send, reload and verify the image still opens. On cold load check for one large WASM request
+starting before the session frame. On a dashboard-only visit check that no frame starts.

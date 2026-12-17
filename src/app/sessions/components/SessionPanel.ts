@@ -111,7 +111,7 @@ const markViewed = (sessionID: string) =>
 
 /**
  * A session's panel (DESIGN.md "Session panel"): OpenCode's chat (its web UI, same-origin through
- * the proxy) under one slim toolbar: state, title and where it runs (project · worktree, its PR),
+ * the proxy) under one slim toolbar: state, age and where it runs (project · worktree, its PR),
  * Reopen when done, toggle OpenCode's terminal, close. Messages,
  * asks, follow-ups and Stop all happen in the chat. Kept mounted across sessions (no key), so a
  * new session moves the one Rune pane instead of starting OpenCode again. Opening
@@ -202,11 +202,14 @@ export const SessionPanel = Html.component({
     const { sessionID, item, pr } = h.props
     const row = item?.row
     const title = row === undefined ? sessionID : sessionTitle(row)
+    // Once painted, Rune owns the visible title and its inline editor.
+    const showTitle = model.chat !== 'loaded' || row === undefined
 
     return h.div.class('flex h-full min-h-0 flex-col').children(
       h.props.phone
         ? ChatBar(h, {
             title,
+            showTitle,
             item,
             pr,
             now: h.props.now,
@@ -230,7 +233,10 @@ export const SessionPanel = Html.component({
                     failed: row.outcome === 'failed',
                     waiting: isWaiting(row)
                   }),
-                h.h2.class('min-w-0 truncate font-semibold').children(title),
+                h.h2
+                  .class(showTitle ? 'min-w-0 truncate font-semibold' : 'sr-only')
+                  .children(title),
+                !showTitle && h.span.class('shrink-0 text-xs').children(runState(row, h.props.now)),
                 item !== null && [
                   h.span
                     .attr('title', item.row.directory)
@@ -375,12 +381,15 @@ type PanelItem = typeof PanelItemSchema.Type
 
 type H = Html.H<typeof SessionPanelMessage.Type>
 
+const runState = (row: VltraRow, now: number) =>
+  `${stateWord(row)} ${relativeTime(row.activeAt, now)}`
+
 /** `finished 12m · vltra · main · #318`: the state and its age, where it runs, the PR's number. */
 const StateLine = (h: H, item: PanelItem, pr: PullRequest | null, now: number) => {
   const { row } = item
 
   const place = [
-    `${stateWord(row)} ${relativeTime(row.activeAt, now)}`,
+    runState(row, now),
     item.project,
     item.worktree,
     item.worktree === undefined ||
@@ -412,7 +421,7 @@ const barButton =
 
 /**
  * The open session's bar on the phone (the Next app's `ChatBar`), 60px: back (to the list), the
- * title over its state and where it runs (`StateLine`), `Done` for a finished run, and `⋯` for the
+ * state and where it runs (`StateLine`), `Done` for a finished run, and `⋯` for the
  * rest: a sheet with Snooze… (finished), Reopen (done), Open in a new tab,
  * Copy link (this session in Vltra), then Cancel.
  */
@@ -420,6 +429,7 @@ const ChatBar = (
   h: H,
   options: {
     readonly title: string
+    readonly showTitle: boolean
     readonly item: PanelItem | null
     readonly pr: PullRequest | null
     readonly now: number
@@ -441,7 +451,9 @@ const ChatBar = (
       h.div
         .class('min-w-0 flex-1')
         .children(
-          h.h2.class('truncate text-sm leading-[1.3] font-semibold').children(options.title),
+          h.h2
+            .class(options.showTitle ? 'truncate text-sm leading-[1.3] font-semibold' : 'sr-only')
+            .children(options.title),
           item !== null && StateLine(h, item, options.pr, options.now)
         ),
       row !== undefined &&

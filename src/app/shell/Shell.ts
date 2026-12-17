@@ -53,6 +53,7 @@ import {
 } from '../routes.ts'
 import type { DashboardRoute } from '../routes.ts'
 import { inChat, OpenChat } from '../sessions/ChatFrame.ts'
+import { warmRune } from '../sessions/RunePane.ts'
 import { CheckPairing, PairChat, ToggleTerminal } from '../sessions/components/SessionPanel.ts'
 import { Sessions } from '../sessions/services/Sessions.ts'
 import {
@@ -1307,6 +1308,9 @@ export const ShellNoDeps = ShellDef.make({
     }
 
     return [
+      state.live !== undefined &&
+        (selected !== undefined || screenOf($.model.route) === 'agents') &&
+        Subscription.make('warm-rune', warmRune),
       Router.subscription(AppRoute.subset(['Dashboard']), $.model.route, route =>
         ShellMessage.ChangedRoute({ route })
       ),

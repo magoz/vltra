@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DevToolsVite } from '@effect/ui-devtools/node'
@@ -80,12 +80,25 @@ const buildId = (): Plugin => ({
     const page = resolve(outDir, 'index.html')
     const html = readFileSync(page, 'utf8')
 
-    const marked = html.replace(
+    let marked = html.replace(
       '<meta name="vltra-build" content="development" />',
       `<meta name="vltra-build" content="${id}" />`
     )
 
     if (marked === html) throw new Error('index.html has no vltra-build meta to mark')
+
+    if (hasRune) {
+      // Both documents need the same immutable URL, independent of dashboard-only deploys.
+      const source = '/rune/app_bg.wasm'
+      const wasm = resolve(outDir, source.slice(1))
+      const digest = createHash('sha256').update(readFileSync(wasm)).digest('hex').slice(0, 20)
+      const url = `${clientAssetsPath}/rune-${digest}.wasm`
+      const pane = resolve(outDir, 'rune/pane.html')
+
+      linkSync(wasm, resolve(outDir, url.slice(1)))
+      marked = marked.replace(source, url)
+      writeFileSync(pane, readFileSync(pane, 'utf8').replace(source, url))
+    }
 
     writeFileSync(page, marked)
   }
