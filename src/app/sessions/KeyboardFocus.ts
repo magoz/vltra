@@ -1,8 +1,8 @@
 // A session opened from the keyboard leaves the focus in Vltra, so the next key (`j`, `e`, `3`)
 // is Vltra's rather than typed into the chat. Two things would move it: Vltra's own composer
-// auto-focus (`ChatComposer.ts`), which asks `isHoldingFocus` first, and OpenCode, which focuses
+// auto-focus (`mayAutoFocus`), which asks `isHoldingFocus` first, and OpenCode, which focuses
 // its composer whenever its session changes and, same-origin, pulls the focus into the frame. The
-// hold puts it back. A click, `i` (`focusComposer`) or the next session ends it. A session opened
+// hold puts it back. A click, `i` or the next session ends it. A session opened
 // with a click, or with a `⌘` / `⌃` chord (the installed app's `⌃3`, pressed to go on typing),
 // gets the caret as usual. One page, one keyboard: module state (the Next app's
 // `keyboard-focus.ts`).
@@ -10,11 +10,10 @@
 /** How long after a key a session it opens counts as opened from the keyboard. */
 const keyWindow = 1000
 
-/** How long the hold lasts at most: OpenCode waits up to 10 s for its composer. */
-const holdTimeout = 10_000
-
 /** When the last plain key came, and the last click or `⌘` / `⌃` chord (which give the caret). */
 const last = { key: 0, caret: 0 }
+
+const openedWithKeys = () => Date.now() - last.key <= keyWindow && last.key >= last.caret
 
 let tracking = false
 
@@ -42,6 +41,19 @@ let release: (() => void) | undefined
 /** Whether a hold keeps the focus out of the chat right now. */
 export const isHoldingFocus = (): boolean => release !== undefined
 
+/** Don't raise a phone keyboard or take focus from a Vltra field or dialog on first paint. */
+export const mayAutoFocus = (requested = false) => {
+  if ((!requested && !window.matchMedia('(pointer: fine)').matches) || isHoldingFocus())
+    return false
+
+  const active = document.activeElement
+
+  return (
+    active?.closest('input, textarea, select, [contenteditable="true"]') == null &&
+    document.querySelector(':is([role="dialog"], [role="alertdialog"]):not([data-closed])') === null
+  )
+}
+
 /** Ends the hold, if any (a click, `i`, the next session). */
 export const releaseFocus = () => {
   release?.()
@@ -50,17 +62,16 @@ export const releaseFocus = () => {
 /**
  * When the session `frame` shows was just opened from the keyboard with the focus in Vltra (not
  * in the chat), keeps the focus there: each time the frame takes it, it goes back to where it was
- * (or to the page). Until a click (on the page or in the chat), `releaseFocus`, or `holdTimeout`.
+ * (or to the page). Until a click, `releaseFocus` or disposal, even across a slow first paint.
  * Call it as the session changes; returns the cleanup.
  */
 export const holdFocusFromKeyboard = (frame: HTMLIFrameElement): (() => void) => {
   trackInput()
   releaseFocus()
 
-  const now = Date.now()
   const before = document.activeElement
 
-  if (now - last.key > keyWindow || last.caret > last.key || before === frame) {
+  if (!openedWithKeys() || before === frame) {
     return () => undefined
   }
 
@@ -87,15 +98,15 @@ export const holdFocusFromKeyboard = (frame: HTMLIFrameElement): (() => void) =>
     if (event.target === frame) restore()
   }
 
-  const onBlur = () => window.setTimeout(restore)
-
-  const timeout = window.setTimeout(() => stop(), holdTimeout)
+  const onBlur = () =>
+    window.setTimeout(() => {
+      if (release === stop) restore()
+    })
 
   function stop() {
     if (release !== stop) return
 
     release = undefined
-    window.clearTimeout(timeout)
     document.removeEventListener('focusin', onFocusIn, { capture: true })
     window.removeEventListener('blur', onBlur)
     window.removeEventListener('pointerdown', stop, { capture: true })

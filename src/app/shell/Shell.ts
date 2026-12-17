@@ -7,18 +7,7 @@ import { countRows, isSnoozed } from '#domain/SessionState'
 import { HostRange } from '#domain/Vltra'
 import type { VltraScreen } from '#domain/VltraHref'
 import { wakeText } from '#domain/SnoozeTime'
-import {
-  Clock,
-  Duration,
-  Effect,
-  Equal,
-  Layer,
-  Option,
-  Predicate,
-  Ref,
-  Schema,
-  Stream
-} from 'effect'
+import { Clock, Duration, Effect, Equal, Layer, Option, Predicate, Schema, Stream } from 'effect'
 import { KeyValueStore } from 'effect/persistence'
 import { AsyncResult } from 'effect/reactivity'
 import { Command, Component, Mount, QueryPersistence, Router, Subscription } from 'effect/ui'
@@ -63,10 +52,9 @@ import {
   withSession
 } from '../routes.ts'
 import type { DashboardRoute } from '../routes.ts'
-import { focusComposer } from '../sessions/ChatComposer.ts'
-import { OpenChat } from '../sessions/ChatFrame.ts'
-import { scrollChat, scrollChatToEnd } from '../sessions/ChatScroll.ts'
-import { CheckPairing, PairChat } from '../sessions/components/SessionPanel.ts'
+import { inChat, OpenChat } from '../sessions/ChatFrame.ts'
+import { warmRune } from '../sessions/RunePane.ts'
+import { CheckPairing, PairChat, ToggleTerminal } from '../sessions/components/SessionPanel.ts'
 import { Sessions } from '../sessions/services/Sessions.ts'
 import {
   LoadPush,
@@ -183,29 +171,12 @@ export class SaveHostRange extends Command.Service<SaveHostRange>()('host/SaveHo
   )
 }
 
-/** The open chat's frame, when one shows (`OpenChat`, set by its mount). */
-const inFrame = (act: (frame: HTMLIFrameElement) => boolean) =>
-  Effect.gen(function* () {
-    const chat = yield* OpenChat
-
-    return () => Effect.asVoid(Effect.map(Ref.get(chat.frame), frame => Option.map(frame, act)))
-  })
-
 /** `u` / `d`: the chat's conversation half a page up (`-1`) or down (`1`). */
 export class ScrollChat extends Command.Service<ScrollChat>()('sessions/ScrollChat', {
   args: { direction: Schema.Literals([1, -1]) }
 }) {
   static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const chat = yield* OpenChat
-
-      return ({ direction }) =>
-        Effect.asVoid(
-          Effect.map(Ref.get(chat.frame), frame =>
-            Option.map(frame, element => scrollChat(element, direction))
-          )
-        )
-    })
+    inChat(({ direction }: { readonly direction: 1 | -1 }) => (direction === 1 ? 'd' : 'u'))
   )
 }
 
@@ -214,12 +185,12 @@ export class ScrollChatToEnd extends Command.Service<ScrollChatToEnd>()(
   'sessions/ScrollChatToEnd',
   {}
 ) {
-  static readonly layer = this.toLayer(inFrame(scrollChatToEnd))
+  static readonly layer = this.toLayer(inChat(() => 'G'))
 }
 
 /** `i`: the caret in the chat's composer (ending a keyboard's focus hold). */
 export class FocusComposer extends Command.Service<FocusComposer>()('sessions/FocusComposer', {}) {
-  static readonly layer = this.toLayer(inFrame(focusComposer))
+  static readonly layer = this.toLayer(inChat(() => 'i'))
 }
 
 /**
@@ -1337,6 +1308,9 @@ export const ShellNoDeps = ShellDef.make({
     }
 
     return [
+      state.live !== undefined &&
+        (selected !== undefined || screenOf($.model.route) === 'agents') &&
+        Subscription.make('warm-rune', warmRune),
       Router.subscription(AppRoute.subset(['Dashboard']), $.model.route, route =>
         ShellMessage.ChangedRoute({ route })
       ),
@@ -1489,6 +1463,7 @@ export const shellLayer = <E, R>(
     ScrollChat.layer,
     ScrollChatToEnd.layer,
     FocusComposer.layer,
+    ToggleTerminal.layer,
     CheckVersion.layer,
     ReloadLauncherList.layer,
     StartSession.layer,

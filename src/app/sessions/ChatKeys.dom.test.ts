@@ -37,7 +37,13 @@ const setup = () => {
 
   // What the shell hands the mount: the keymap, a browser tab, the leader not waiting.
   const context: Ref<ChatKeyContext> = {
-    current: { keymap: defaultKeymap, installed: false, mac: false, leader: false }
+    current: {
+      keymap: defaultKeymap,
+      installed: false,
+      mac: false,
+      leader: false,
+      descendants: ['ses_child']
+    }
   }
 
   const detach = forwardChatKeys(frame, () => context.current)
@@ -84,6 +90,52 @@ describe('forwardChatKeys', () => {
     expect(chatFrame.vltra).toEqual(['j'])
     expect(chatFrame.chat).toEqual([])
     expect(event.defaultPrevented).toBe(true)
+  })
+
+  it('lets Rune close its own picker but never stops a run with Escape in its editor', () => {
+    const { frameDocument, press, chat, vltra } = chatFrame
+    const root = frameDocument.documentElement
+    const editor = frameDocument.querySelector('textarea')
+
+    if (!editor) throw new Error('missing fixture')
+
+    frameDocument.querySelector('[role="dialog"]')?.remove()
+    root.dataset['route'] = 'ses_a'
+    root.toggleAttribute('data-covered', true)
+    press('j')
+    press('Escape', editor)
+    root.toggleAttribute('data-covered', false)
+    const escape = press('Escape', editor)
+    root.dataset['session'] = 'ses_a'
+    press('Escape', editor)
+
+    expect(escape.defaultPrevented).toBe(true)
+    expect(chat).toEqual(['j', 'Escape'])
+    expect(vltra).toEqual([])
+  })
+
+  it('lets Rune take Escape back from a subagent to its parent', () => {
+    const { frameDocument, press, chat } = chatFrame
+    frameDocument.documentElement.dataset['route'] = 'ses_child'
+    press('Escape')
+    expect(chat).toEqual(['Escape'])
+  })
+
+  it('keeps shell control keys in the terminal while Cmd+K still opens the launcher', () => {
+    const { frameDocument, context, press, chat, vltra } = chatFrame
+    context.current = { ...context.current, installed: true, mac: true }
+    const input = frameDocument.querySelector('textarea')
+
+    if (!input) throw new Error('missing fixture')
+
+    frameDocument.documentElement.toggleAttribute('data-terminal', true)
+    press('c', input, { code: 'KeyC', ctrlKey: true })
+    press('k', input, { code: 'KeyK', metaKey: true })
+    press('d', input, { code: 'KeyD', ctrlKey: true })
+    press('k', input, { code: 'KeyK', ctrlKey: true })
+
+    expect(chat).toEqual(['c', 'd', 'k'])
+    expect(vltra).toEqual(['k'])
   })
 
   it("leaves the keys Vltra does not take to the chat (OpenCode's type-to-focus)", () => {

@@ -92,7 +92,7 @@ export const makeMemoryVltra = (initial: VltraSnapshot) =>
       settings: Ref.get(settings),
       launcherList: Ref.get(launcherList),
       version: Ref.get(version),
-      canPairChat: Effect.succeed(false),
+      chatStatus: Effect.succeed('paired'),
       pairChat: Effect.succeed(false),
       notifications: Ref.get(notifications),
       usage: Effect.flatMap(Ref.get(usage), present),

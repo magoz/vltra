@@ -16,6 +16,12 @@ describe('the Merges reading', () => {
     Effect.gen(function* () {
       yield* popovers
       yield* cssEscape
+      // Unmounting an open dialog schedules focus restoration. Keep CSS.escape for that frame.
+      yield* Effect.addFinalizer(() =>
+        Effect.promise(
+          () => new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()))
+        )
+      )
 
       const root = yield* container
 

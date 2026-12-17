@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, interactive-widget=resizes-content"
+    />
+    <title>OpenCode</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
+      }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      const notify = name => window.frameElement?.dispatchEvent(new Event(name))
+      const failed = () => notify('rune-failed')
+      const root = document.documentElement
+      window.addEventListener('runepanic', failed)
+      window.opencodeAuthRejected = () => notify('rune-signed-out')
+      window.vltraReady = () => queueMicrotask(() => notify('rune-ready'))
+      window.vltraNewSession = () => queueMicrotask(() => notify('rune-new'))
+      window.vltraFrame = (id, painted, covered, terminal) => {
+        root.toggleAttribute('data-covered', covered || terminal)
+        root.toggleAttribute('data-terminal', terminal)
+        // The route owns input even while the old transcript is held or the new read has failed.
+        const session = painted ? id : undefined
+        if (id === root.dataset.route && session === root.dataset.session) return
+        if (id) root.dataset.route = id
+        else delete root.dataset.route
+        if (session) root.dataset.session = session
+        else delete root.dataset.session
+        queueMicrotask(() => notify('rune-frame'))
+      }
+      try {
+        const url = '/rune/app_bg.wasm'
+        const warm = window.parent.vltraRune
+        // As in OpenCode's boot.js, the deferred panels share the main module's memory and table.
+        const loadChunks = async () => {
+          const { createSplitLoader } = await import('./chunk-loader.js')
+          const loader = createSplitLoader({ baseUrl: new URL('.', import.meta.url).href })
+          await loader.getManifest()
+          return loader
+        }
+        // A tab may outlive a deploy. Only share compiled code with matching bindings.
+        const compile = async () => {
+          const module = warm?.url === url ? await warm.module : undefined
+          return module ?? WebAssembly.compileStreaming(fetch(url))
+        }
+        const [app, loader, mainModule] = await Promise.all([
+          import('./app.js'),
+          loadChunks(),
+          compile()
+        ])
+        const wasm = await app.default({ module_or_path: mainModule })
+        loader.bindMain(wasm, { mainModule })
+        window.__runeWasm = wasm
+        window.addEventListener('rune-command', event => {
+          if (event.detail.startsWith('ses_')) delete root.dataset.session
+          app.command(event.detail)
+        })
+        await app.start(location.origin)
+      } catch (error) {
+        console.error(error)
+        failed()
+      }
+    </script>
+  </body>
+</html>

@@ -40,5 +40,5 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", "eslint-local-rules/fixtures"]
+  "exclude": ["node_modules", "dist", "public/rune", "eslint-local-rules/fixtures"]
 }

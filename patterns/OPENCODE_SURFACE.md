@@ -167,7 +167,12 @@ a session's panel posts `POST /api/session/:id/view { idle }` for OpenCode's unr
   `(sessionID, idle)` for the life of the process, so each run's log is read at most once;
   `user` is then auto-handled as above.
 
-## Web UI internals (chat iframe)
+## Embedded chat
+
+The Effect UI client builds OpenCode's Rune app separately from the service. See
+[`rune/README.md`](../rune/README.md) for the bridge, credentials, draft recovery and checks.
+
+## Legacy Next web UI internals (chat iframe)
 
 The chat panel leans on OpenCode's web UI, not its API: nothing here is tested against a real
 build, so check each by hand after an upgrade (verified on 2.0.22).
@@ -177,7 +182,6 @@ build, so check each by hand after an upgrade (verified on 2.0.22).
 | Session route `/server/<base64url(origin)>/session/<id>`           | `links.ts`, `chat-navigation` |
 | Its router follows `replaceState` + `popstate` (session switch)    | `chat-navigation.ts`          |
 | Composer `[data-component="composer-editor"][contenteditable]`     | `chat-composer.ts`            |
-| Connection form `#server-connect-title` (2.5.1)                    | `ChatFrame.ts`                |
 | `opencode:session-tabs-removed` event, `…browser.dat:tabs` storage | `chat-tabs.ts`                |
 | Root paths it serves, and its worker at `/sw.js` (kept out)        | `proxy.ts`, `public/sw.js`    |
 

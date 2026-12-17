@@ -34,15 +34,15 @@ describe('Vltra.layerBrowser, chat pairing', () => {
       const browser = Effect.gen(function* () {
         const vltra = yield* Vltra
 
-        return { offered: yield* vltra.canPairChat, verified: yield* vltra.pairChat }
+        return { status: yield* vltra.chatStatus, verified: yield* vltra.pairChat }
       })
 
       const check = (status: number) => browser.pipe(Effect.provide(answering(status)))
 
-      assert.deepStrictEqual(yield* check(401), { offered: true, verified: false })
-      assert.deepStrictEqual(yield* check(204), { offered: false, verified: true })
-      assert.deepStrictEqual(yield* check(502), { offered: false, verified: false })
-      assert.deepStrictEqual(yield* check(404), { offered: false, verified: false })
+      assert.deepStrictEqual(yield* check(401), { status: 'signedOut', verified: false })
+      assert.deepStrictEqual(yield* check(204), { status: 'paired', verified: true })
+      assert.deepStrictEqual(yield* check(502), { status: 'unavailable', verified: false })
+      assert.deepStrictEqual(yield* check(404), { status: 'unavailable', verified: false })
     })
   )
 })

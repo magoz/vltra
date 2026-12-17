@@ -5,7 +5,6 @@ import { SessionPanel } from '../sessions/components/SessionPanel.ts'
 import { ShellDef } from './ShellDef.ts'
 import { ShellMessage } from './ShellModel.ts'
 import type { ShellModel } from './ShellModel.ts'
-import { doneOtherThan } from './ShellState.ts'
 import type { ShellState } from './ShellState.ts'
 
 /**
@@ -26,18 +25,18 @@ export const OpenSessionPanel = ShellDef.fragment(
             ? null
             : (worktreeAt(state.launcherList, item.row.directory)?.pr ?? null),
         listed: state.view === undefined ? [] : Array.from(state.view.rows.keys()),
-        done: state.view === undefined ? [] : doneOtherThan(state.view, sessionID),
         keys: {
           keymap: state.keymap,
           installed: model.appWindow.standalone || model.appWindow.overlay,
           mac: h.props.mac,
-          leader: model.leaderAt !== null
+          leaderAt: model.leaderAt
         },
         phone: model.phone,
         now
       },
       onEmit: {
         RequestedClose: () => ShellMessage.RequestedCloseSessionPanel(),
+        RequestedNewSession: () => ShellMessage.ClickedNewSession(),
         Followed: ({ sessionID: followed }) =>
           ShellMessage.FollowedSessionPanel({ sessionID: followed }),
         RequestedDone: ({ sessionID: done }) => ShellMessage.ClickedDone({ sessionID: done }),

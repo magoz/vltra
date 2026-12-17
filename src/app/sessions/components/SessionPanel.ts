@@ -11,8 +11,10 @@ import { buttonClass } from '../../kit/Button.ts'
 import { cn } from '../../kit/ClassNames.ts'
 import { Icon } from '../../kit/Icon.ts'
 import { Sheet, sheetRow } from '../../kit/Sheet.ts'
+import { AppRoute } from '../../routes.ts'
 import { Vltra } from '../../vltra/services/Vltra.ts'
-import { ChatEvent, ChatKeysSchema, RunChatFrame } from '../ChatFrame.ts'
+import { ChatEvent, ChatKeysSchema, inChat } from '../ChatFrame.ts'
+import { RunRunePane } from '../RunePane.ts'
 import { Sessions } from '../services/Sessions.ts'
 
 export const PanelItemSchema = Schema.Struct({
@@ -23,6 +25,7 @@ export const PanelItemSchema = Schema.Struct({
 
 export const SessionPanelEvents = UiSchema.TaggedEnum({
   RequestedClose: {},
+  RequestedNewSession: {},
   /** OpenCode moved its chat to another session Vltra lists. */
   Followed: { sessionID: Schema.String },
   RequestedDone: { sessionID: Schema.String },
@@ -33,14 +36,18 @@ export const SessionPanelEvents = UiSchema.TaggedEnum({
 })
 
 export const SessionPanelMessage = UiSchema.TaggedEnum({
+  ClickedRetry: {},
+  ClickedTerminal: {},
+  RuneUnavailable: {},
+  UnsupportedBrowser: {},
+  RequestedNewSession: {},
   LoadedChat: {},
-  ChangedConnectionForm: { visible: Schema.Boolean },
+  SignedOut: {},
+  PairingRequired: {},
   CheckedPairing: { available: Schema.Boolean },
   ClickedConnect: {},
   FinishedPairing: { connected: Schema.Boolean },
-  ClickedManualPairing: {},
   FollowedChat: { sessionID: Schema.String },
-  WentHomeChat: {},
   ClickedClose: {},
   ClickedDone: {},
   ClickedSnooze: {},
@@ -52,6 +59,13 @@ export const SessionPanelMessage = UiSchema.TaggedEnum({
   ClickedMenuCopyLink: {}
 })
 
+export class ToggleTerminal extends Command.Service<ToggleTerminal>()(
+  'sessions/ToggleTerminal',
+  {}
+) {
+  static readonly layer = this.toLayer(inChat(() => 'terminal'))
+}
+
 export class CheckPairing extends Command.Service<CheckPairing>()('sessions/CheckPairing', {
   success: SessionPanelMessage
 }) {
@@ -59,8 +73,8 @@ export class CheckPairing extends Command.Service<CheckPairing>()('sessions/Chec
     Effect.map(
       Vltra,
       vltra => () =>
-        Effect.map(vltra.canPairChat, available =>
-          SessionPanelMessage.CheckedPairing({ available })
+        Effect.map(vltra.chatStatus, status =>
+          SessionPanelMessage.CheckedPairing({ available: status === 'signedOut' })
         )
     )
   )
@@ -100,11 +114,11 @@ const markViewed = (sessionID: string) =>
   ).pipe(Stream.drain)
 
 /**
- * A session's panel (DESIGN.md "Session panel"): OpenCode's chat (its web UI, same-origin through
- * the proxy) under one slim toolbar: state, title and where it runs (project · worktree, its PR),
- * Reopen when done, open in the terminal (`ocb://`, fine pointers) or a new tab, close. Messages,
+ * A session's panel: the Rune pane served by Vltra (API through the same-origin proxy)
+ * under one slim toolbar: state, age and where it runs (project · worktree, its PR),
+ * Reopen when done, toggle OpenCode's terminal, close. Messages,
  * asks, follow-ups and Stop all happen in the chat. Kept mounted across sessions (no key), so a
- * new session moves the one chat frame (`RunChatFrame`) instead of starting OpenCode again. Opening
+ * new session moves the one Rune pane instead of starting OpenCode again. Opening
  * it marks the latest run viewed in OpenCode when unread. Its `Sessions` is the shell's
  * (`ShellLayer`), so a test of the shell gives one in memory.
  */
@@ -117,9 +131,7 @@ export const SessionPanel = Html.component({
     pr: Schema.NullOr(PullRequest),
     /** The sessions Vltra lists (the chat follows OpenCode to one of them). */
     listed: Schema.Array(Schema.String),
-    /** Done sessions other than this one: their tabs leave OpenCode's tab strip. */
-    done: Schema.Array(Schema.String),
-    /** What the chat's keys are weighed against (`RunChatFrame`, `forwardChatKeys`). */
+    /** What the chat's keys are weighed against (`forwardChatKeys`). */
     keys: ChatKeysSchema,
     /** The phone layout: the taller `ChatBar` instead of the toolbar. */
     phone: Schema.Boolean,
@@ -133,7 +145,8 @@ export const SessionPanel = Html.component({
       'signedOut',
       'connecting',
       'failed',
-      'manual'
+      'unavailable',
+      'unsupported'
     ]),
     menuOpen: Schema.Boolean
   }),
@@ -143,29 +156,27 @@ export const SessionPanel = Html.component({
 }).make({
   init: () => ({ chat: 'loading', menuOpen: false }),
   update: {
+    ClickedRetry: $ => $.evolve({ chat: 'loading' }),
+    ClickedTerminal: $ => $.evolve({}).run(ToggleTerminal.make({})),
+    RuneUnavailable: $ => $.evolve({ chat: 'unavailable' }),
+    PairingRequired: $ => $.evolve({ chat: 'signedOut' }),
+    UnsupportedBrowser: $ => $.evolve({ chat: 'unsupported' }),
+    RequestedNewSession: $ => $.emit(SessionPanelEvents.RequestedNewSession()),
     LoadedChat: $ => ($.model.chat === 'loading' ? $.evolve({ chat: 'loaded' }) : $.model),
-    ChangedConnectionForm: ($, { visible }) => {
-      const { chat } = $.model
-
-      if (!visible && (chat === 'checking' || chat === 'manual'))
-        return $.evolve({ chat: 'loaded' })
-
-      return visible && (chat === 'loaded' || chat === 'loading')
+    SignedOut: $ =>
+      $.model.chat === 'loaded' || $.model.chat === 'loading'
         ? $.evolve({ chat: 'checking' }).run(CheckPairing.make({}))
-        : $.model
-    },
+        : $.model,
     CheckedPairing: ($, { available }) =>
       $.model.chat === 'checking'
-        ? $.evolve({ chat: available ? 'signedOut' : 'manual' })
+        ? $.evolve({ chat: available ? 'signedOut' : 'unavailable' })
         : $.model,
     ClickedConnect: $ =>
       $.model.chat === 'signedOut' || $.model.chat === 'failed'
         ? $.evolve({ chat: 'connecting' }).run(PairChat.make({}))
         : $.model,
     FinishedPairing: ($, { connected }) => $.evolve({ chat: connected ? 'loading' : 'failed' }),
-    ClickedManualPairing: $ => $.evolve({ chat: 'manual' }),
     FollowedChat: ($, { sessionID }) => $.emit(SessionPanelEvents.Followed({ sessionID })),
-    WentHomeChat: $ => $.emit(SessionPanelEvents.RequestedClose()),
     ClickedClose: $ => $.emit(SessionPanelEvents.RequestedClose()),
     ClickedDone: $ => $.emit(SessionPanelEvents.RequestedDone({ sessionID: $.props.sessionID })),
     ClickedSnooze: $ =>
@@ -199,11 +210,14 @@ export const SessionPanel = Html.component({
     const { sessionID, item, pr } = h.props
     const row = item?.row
     const title = row === undefined ? sessionID : sessionTitle(row)
+    // Keep the toolbar steady while Rune's title placeholder gives way to its inline editor.
+    const showTitle = row === undefined || (model.chat !== 'loading' && model.chat !== 'loaded')
 
     return h.div.class('flex h-full min-h-0 flex-col').children(
       h.props.phone
         ? ChatBar(h, {
             title,
+            showTitle,
             item,
             pr,
             now: h.props.now,
@@ -227,7 +241,10 @@ export const SessionPanel = Html.component({
                     failed: row.outcome === 'failed',
                     waiting: isWaiting(row)
                   }),
-                h.h2.class('min-w-0 truncate font-semibold').children(title),
+                h.h2
+                  .class(showTitle ? 'min-w-0 truncate font-semibold' : 'sr-only')
+                  .children(title),
+                !showTitle && h.span.class('shrink-0 text-xs').children(runState(row, h.props.now)),
                 item !== null && [
                   h.span
                     .attr('title', item.row.directory)
@@ -262,25 +279,16 @@ export const SessionPanel = Html.component({
                       .class(outlineSm('relative z-10'))
                       .on('click', SessionPanelMessage.ClickedReopen())
                       .children('Reopen'),
-                  // `ocb://` is handled by the Mac URL-scheme app only; touch devices cannot open it.
-                  h.a
+                  h.button
                     .attrs({
-                      href: row.links.terminal,
-                      'aria-label': 'Open in terminal',
-                      title: 'Open in terminal'
+                      type: 'button',
+                      'aria-label': 'Toggle terminal',
+                      title: 'Toggle terminal'
                     })
-                    .class('text-muted-foreground hover:text-foreground px-2 pointer-coarse:hidden')
-                    .children('>_'),
-                  h.a
-                    .attrs({
-                      href: row.links.web,
-                      target: '_blank',
-                      rel: 'noreferrer',
-                      'aria-label': 'Open in new tab',
-                      title: 'Open in new tab'
-                    })
-                    .class('text-muted-foreground hover:text-foreground px-2')
-                    .children('↗')
+                    .class(`${ghostIcon} text-muted-foreground`)
+                    .disabled(model.chat !== 'loaded')
+                    .on('click', SessionPanelMessage.ClickedTerminal())
+                    .children('>_')
                 ],
                 h.button
                   .attrs({ type: 'button', 'aria-label': 'Close panel' })
@@ -293,63 +301,110 @@ export const SessionPanel = Html.component({
         ? h.p
             .class('text-muted-foreground p-4')
             .children('This session is not listed in Vltra, so Vltra has no OpenCode link for it.')
-        : model.chat === 'signedOut' || model.chat === 'connecting' || model.chat === 'failed'
-          ? PairingPrompt(h, model.chat)
-          : h.div.class('relative min-h-0 flex-1').children(
-              model.chat === 'loading' &&
-                h.div
-                  .class(
-                    'text-muted-foreground pointer-events-none absolute inset-x-0 top-0 z-10 p-4'
-                  )
-                  .children(h.p.attr('aria-busy', 'true').children('Loading OpenCode…')),
-              h.iframe
-                .attrs({
-                  title,
-                  allow: 'clipboard-read; clipboard-write',
-                  referrerpolicy: 'no-referrer'
-                })
-                .class('absolute inset-0 block size-full border-0')
-                .onMount(
-                  RunChatFrame({
-                    sessionID,
-                    url: row.links.web,
-                    listed: h.props.listed,
-                    done: h.props.done,
-                    keys: h.props.keys
-                  }).pipe(
-                    Mount.map(event =>
-                      ChatEvent.$match(event, {
-                        Loaded: () => SessionPanelMessage.LoadedChat(),
-                        ConnectionFormChanged: ({ visible }) =>
-                          SessionPanelMessage.ChangedConnectionForm({ visible }),
-                        Followed: ({ sessionID: followed }) =>
-                          SessionPanelMessage.FollowedChat({ sessionID: followed }),
-                        WentHome: () => SessionPanelMessage.WentHomeChat()
-                      })
+        : model.chat === 'unsupported'
+          ? h.p
+              .attr('role', 'alert')
+              .class('p-4')
+              .children(
+                'Chat requires a browser with WebAssembly JSPI. Open Vltra in an up-to-date Chrome browser.'
+              )
+          : model.chat !== 'loading' && model.chat !== 'loaded' && model.chat !== 'checking'
+            ? ChatPrompt(h, model.chat)
+            : h.div.class('relative min-h-0 flex-1').children(
+                model.chat === 'loading' && RuneSkeleton(h),
+                h.iframe
+                  .attrs({
+                    title,
+                    allow: 'clipboard-read; clipboard-write',
+                    referrerpolicy: 'no-referrer'
+                  })
+                  .class('absolute inset-0 block size-full border-0')
+                  .onMount(
+                    RunRunePane({
+                      sessionID,
+                      listed: h.props.listed,
+                      descendants: row.children.map(child => child.id),
+                      keys: h.props.keys
+                    }).pipe(
+                      Mount.map(event =>
+                        ChatEvent.$match(event, {
+                          RuneUnavailable: () => SessionPanelMessage.RuneUnavailable(),
+                          UnsupportedBrowser: () => SessionPanelMessage.UnsupportedBrowser(),
+                          RequestedNewSession: () => SessionPanelMessage.RequestedNewSession(),
+                          Loaded: () => SessionPanelMessage.LoadedChat(),
+                          SignedOut: () => SessionPanelMessage.SignedOut(),
+                          PairingRequired: () => SessionPanelMessage.PairingRequired(),
+                          Followed: ({ sessionID: followed }) =>
+                            SessionPanelMessage.FollowedChat({ sessionID: followed })
+                        })
+                      )
                     )
                   )
-                )
-            )
+              )
     )
   }
 })
 
-const pairingLabel = {
+/** Rune's apps/web shell skeleton, sized to the embedded pane (including narrow desktop splits). */
+const RuneSkeleton = (h: H) =>
+  h.div
+    .attrs({ role: 'status', 'aria-label': 'Loading session' })
+    .class('pointer-events-none absolute inset-0 @container')
+    .children(
+      h.div
+        .attr('aria-hidden', 'true')
+        .class(
+          'border-hairline dark:bg-card absolute inset-2 flex flex-col overflow-hidden rounded-[10px] border bg-white @max-[768px]:inset-x-0.5'
+        )
+        .children(
+          h.div
+            .class(
+              'border-hairline flex h-9 shrink-0 items-center justify-around border-b @min-[768px]:hidden'
+            )
+            .children(
+              h.span.class('bg-muted h-2.5 w-12 rounded-lg'),
+              h.span.class('bg-muted h-2.5 w-14 rounded-lg'),
+              h.span.class('bg-muted h-2.5 w-10 rounded-lg')
+            ),
+          h.div
+            .class('flex h-12 shrink-0 items-center justify-between px-4')
+            .children(
+              h.span.class('bg-muted h-2.5 w-33 rounded-lg'),
+              h.span.class('bg-muted h-2.5 w-13 rounded-lg opacity-60')
+            ),
+          h.div
+            .class(
+              'border-hairline mx-auto mt-auto mb-3 flex h-22.5 w-[calc(100%-24px)] max-w-[720px] flex-col justify-between rounded-[12px] border p-2 pt-5 pl-4'
+            )
+            .children(
+              h.span.class('bg-muted h-2.5 w-[32%] max-w-42 rounded-lg opacity-60'),
+              h.div
+                .class('flex items-center justify-between')
+                .children(
+                  h.span.class('bg-muted h-4.5 w-18 rounded-[5px] opacity-60'),
+                  h.span.class('bg-muted size-7 rounded-[6px]')
+                )
+            )
+        )
+    )
+
+const promptLabel = {
+  unavailable: 'Retry',
   signedOut: 'Connect to OpenCode',
   connecting: 'Connecting…',
   failed: 'Try again'
 }
 
 /** Replace the frame, leaving the toolbar and selection in place. Remount with the current URL. */
-const PairingPrompt = (h: H, chat: keyof typeof pairingLabel) =>
+const ChatPrompt = (h: H, chat: keyof typeof promptLabel) =>
   h.div
     .class('flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-4 text-center')
     .children(
-      chat === 'failed'
+      chat === 'failed' || chat === 'unavailable'
         ? h.p
             .attr('role', 'alert')
             .class('text-destructive')
-            .children('Could not connect to OpenCode.')
+            .children(chat === 'failed' ? 'Could not connect to OpenCode.' : 'Could not load Rune.')
         : h.p.children('This browser is signed out of OpenCode.'),
       h.button
         .attrs({ type: 'button', 'aria-live': 'polite' })
@@ -360,14 +415,13 @@ const PairingPrompt = (h: H, chat: keyof typeof pairingLabel) =>
           })
         )
         .disabled(chat === 'connecting')
-        .on('click', SessionPanelMessage.ClickedConnect())
-        .children(pairingLabel[chat]),
-      chat === 'failed' &&
-        h.button
-          .attr('type', 'button')
-          .class(buttonClass({ variant: 'link', size: 'lg' }))
-          .on('click', SessionPanelMessage.ClickedManualPairing())
-          .children('Pair manually')
+        .on(
+          'click',
+          chat === 'unavailable'
+            ? SessionPanelMessage.ClickedRetry()
+            : SessionPanelMessage.ClickedConnect()
+        )
+        .children(promptLabel[chat])
     )
 
 /** The state as one word for the bar: `waiting` and `failed` say more than the state's name. */
@@ -388,12 +442,15 @@ type PanelItem = typeof PanelItemSchema.Type
 
 type H = Html.H<typeof SessionPanelMessage.Type>
 
+const runState = (row: VltraRow, now: number) =>
+  `${stateWord(row)} ${relativeTime(row.activeAt, now)}`
+
 /** `finished 12m · vltra · main · #318`: the state and its age, where it runs, the PR's number. */
 const StateLine = (h: H, item: PanelItem, pr: PullRequest | null, now: number) => {
   const { row } = item
 
   const place = [
-    `${stateWord(row)} ${relativeTime(row.activeAt, now)}`,
+    runState(row, now),
     item.project,
     item.worktree,
     item.worktree === undefined ||
@@ -425,14 +482,15 @@ const barButton =
 
 /**
  * The open session's bar on the phone (the Next app's `ChatBar`), 60px: back (to the list), the
- * title over its state and where it runs (`StateLine`), `Done` for a finished run, and `⋯` for the
- * rest: a sheet with Snooze… (finished), Reopen (done), Open in a new tab (OpenCode's own page),
+ * state and where it runs (`StateLine`), `Done` for a finished run, and `⋯` for the
+ * rest: a sheet with Snooze… (finished), Reopen (done), Open in a new tab,
  * Copy link (this session in Vltra), then Cancel.
  */
 const ChatBar = (
   h: H,
   options: {
     readonly title: string
+    readonly showTitle: boolean
     readonly item: PanelItem | null
     readonly pr: PullRequest | null
     readonly now: number
@@ -454,7 +512,9 @@ const ChatBar = (
       h.div
         .class('min-w-0 flex-1')
         .children(
-          h.h2.class('truncate text-sm leading-[1.3] font-semibold').children(options.title),
+          h.h2
+            .class(options.showTitle ? 'truncate text-sm leading-[1.3] font-semibold' : 'sr-only')
+            .children(options.title),
           item !== null && StateLine(h, item, options.pr, options.now)
         ),
       row !== undefined &&
@@ -499,7 +559,11 @@ const ChatBar = (
                     .on('click', SessionPanelMessage.ClickedMenuReopen())
                     .children('Reopen'),
                 h.a
-                  .attrs({ href: row.links.web, target: '_blank', rel: 'noreferrer' })
+                  .attrs({
+                    href: AppRoute.print(AppRoute.Dashboard({ search: { session: row.id } })),
+                    target: '_blank',
+                    rel: 'noreferrer'
+                  })
                   .class(sheetRow)
                   .on('click', SessionPanelMessage.RequestedCloseMenu())
                   .children('Open in a new tab'),

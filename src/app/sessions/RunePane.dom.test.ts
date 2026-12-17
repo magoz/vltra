@@ -1,0 +1,104 @@
+import { defaultKeymap } from '#domain/Keymap'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { ChatEvent } from './ChatFrame.ts'
+import { mountRune } from './RunePane.ts'
+
+const selection = (sessionID: string) => ({
+  sessionID,
+  listed: ['ses_a', 'ses_b'],
+  descendants: sessionID === 'ses_a' ? ['ses_child'] : [],
+  keys: { keymap: defaultKeymap, installed: false, mac: false, leaderAt: null }
+})
+
+const pane = () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const frame = document.createElement('iframe')
+  document.body.append(frame)
+  const root = frame.contentDocument?.documentElement
+
+  if (!root || !frame.contentWindow) throw new Error('Missing frame')
+
+  const events: ChatEvent[] = []
+  const commands: unknown[] = []
+  frame.contentWindow.addEventListener('rune-command', event => {
+    if (event instanceof CustomEvent) commands.push(event.detail)
+  })
+  const view = mountRune(frame, selection('ses_a'), event => events.push(event))
+  onTestFinished(view.dispose)
+  const notify = (name: string) => frame.dispatchEvent(new Event(name))
+
+  const draw = (route: string, painted = true) => {
+    root.dataset['route'] = route
+
+    if (painted) root.dataset['session'] = route
+    else delete root.dataset['session']
+    notify('rune-frame')
+  }
+
+  return { frame, commands, events, notify, draw, view }
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  document.body.replaceChildren()
+})
+
+describe('Rune navigation', () => {
+  it('waits for the latest selection and defers the caret through a slow boot', () => {
+    const { frame, commands, events, notify, draw, view } = pane()
+    view.select(selection('ses_b'))
+    view.key('i')
+    notify('rune-ready')
+    draw('ses_a')
+    draw('ses_b', false)
+    notify('rune-new')
+    expect(frame.inert).toBe(true)
+    expect(events).toEqual([])
+    expect(commands).toEqual(['ses_b'])
+    draw('ses_b')
+    expect(frame.inert).toBe(false)
+    expect(commands).toEqual(['ses_b', 'i'])
+    notify('rune-new')
+    expect(events).toEqual([ChatEvent.Loaded(), ChatEvent.RequestedNewSession()])
+  })
+
+  it('keeps children under their root and follows another root even if it never paints', () => {
+    const { commands, events, notify, draw, view } = pane()
+    notify('rune-ready')
+    draw('ses_a')
+    draw('ses_child')
+    expect(events).toEqual([ChatEvent.Loaded()])
+    draw('ses_b', false)
+    expect(events).toEqual([ChatEvent.Loaded(), ChatEvent.Followed({ sessionID: 'ses_b' })])
+    view.select(selection('ses_b'))
+    expect(commands).toEqual(['ses_a'])
+  })
+
+  it('keeps a child opened before the shell acknowledges its new root', () => {
+    const { commands, notify, draw, view } = pane()
+    notify('rune-ready')
+    draw('ses_a')
+    draw('ses_b')
+    draw('ses_child_b')
+    view.select({ ...selection('ses_b'), descendants: ['ses_child_b'] })
+    expect(commands).toEqual(['ses_a'])
+    draw('ses_unknown')
+    expect(commands).toEqual(['ses_a', 'ses_b'])
+  })
+
+  it('hides unsupported routes and restores the selected session or offers Retry', () => {
+    vi.useFakeTimers()
+    const { frame, commands, events, notify, draw } = pane()
+    notify('rune-ready')
+    draw('ses_a')
+    draw('ses_unknown', false)
+    expect(frame.inert).toBe(true)
+    draw('ses_a')
+    expect(frame.inert).toBe(false)
+    draw('', false)
+    expect(commands).toEqual(['ses_a', 'ses_a', 'ses_a'])
+    vi.advanceTimersByTime(45_000)
+    expect(events.at(-1)).toEqual(ChatEvent.RuneUnavailable())
+  })
+})

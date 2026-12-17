@@ -12,6 +12,8 @@ export type ChatKeyContext = {
   readonly mac: boolean
   /** The leader was pressed: the next key is Vltra's, typing or not. */
   readonly leader: boolean
+  /** Escape on a subagent returns to its parent inside Rune. */
+  readonly descendants: ReadonlyArray<string>
 }
 
 /** Typing in a field of the chat (OpenCode's composer, a search box). */
@@ -21,6 +23,8 @@ const typingSelector = 'input, textarea, select, [contenteditable]:not([contente
 const overlaySelector = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
 
 const controlSelector = 'a, button, summary, [role="button"], [role="tab"]'
+
+const inTerminal = (doc: Document) => doc.documentElement.hasAttribute('data-terminal')
 
 const scrollKeys: ReadonlyArray<string> = [
   'ArrowDown',
@@ -58,8 +62,20 @@ export const isBrowserTabKey = (event: KeyboardEvent) =>
  * pressed in the composer, or with nothing focused, and no overlay of its own open (its dialogs,
  * menus, the composer's suggestion list), which still get theirs. Not while composing (IME).
  */
-export const isStopEscape = (event: KeyboardEvent, frameDocument: Document) => {
+const isStopEscape = (
+  event: KeyboardEvent,
+  frameDocument: Document,
+  descendants: ReadonlyArray<string>
+) => {
   if (event.key !== 'Escape' || event.isComposing) return false
+
+  // Rune draws its overlays on a canvas; its textarea isn't wrapped in a composer element.
+  const root = frameDocument.documentElement
+
+  // The target owns the composer before its transcript paints, including on a failed read.
+  const route = root.dataset['route']
+
+  if (route) return !root.hasAttribute('data-covered') && !descendants.includes(route)
 
   if (frameDocument.querySelector(overlaySelector) !== null) return false
 
@@ -120,6 +136,9 @@ export const forwardChatKeys = (
   const onKey = (event: KeyboardEvent) => {
     const current = context()
 
+    // Shell controls (Ctrl+C, Ctrl+D, Ctrl+K…) win over installed-app shortcuts.
+    if (!current.leader && event.ctrlKey && inTerminal(frameDocument)) return
+
     // In the installed app there are no browser tabs: the digits are Vltra's (`isVltraChord`).
     if (!current.installed && isBrowserTabKey(event)) {
       event.stopImmediatePropagation()
@@ -129,13 +148,20 @@ export const forwardChatKeys = (
 
     // Never a stopped turn by accident: the Escape leaves the chat instead, as an unused one does
     // (the next closes the session). The leader's Escape (cancel) goes on to Vltra below.
-    if (!current.leader && isStopEscape(event, frameDocument)) {
+    if (!current.leader && isStopEscape(event, frameDocument, current.descendants)) {
       event.preventDefault()
       event.stopImmediatePropagation()
       frame.blur()
 
       return
     }
+
+    if (
+      frameDocument.documentElement.hasAttribute('data-covered') &&
+      !current.leader &&
+      !isVltraChord(event, current)
+    )
+      return
 
     if (event.defaultPrevented || chatOwnsKey(event, frameDocument.activeElement, current)) return
 
@@ -161,6 +187,8 @@ export const forwardChatKeys = (
 
   const onUnusedEscape = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+
+    if (inTerminal(frameDocument)) return
 
     event.preventDefault()
     frame.blur()

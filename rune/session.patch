@@ -1,0 +1,277 @@
+diff --git a/apps/desktop/src/app.rs b/apps/desktop/src/app.rs
+index 89526d3..d16b5c8 100644
+--- a/apps/desktop/src/app.rs
++++ b/apps/desktop/src/app.rs
+@@ -442,3 +442,4 @@ impl App {
+         let explicit_session = arg("--session");
+-        if explicit_session.is_some() { doc.last_active_url = None; }
++        // The embed opens its first session after the window's drafts hydrate.
++        if cfg!(target_arch = "wasm32") || explicit_session.is_some() { doc.last_active_url = None; }
+         if !is_settings {
+@@ -758,2 +759,10 @@ impl App {
+     pub fn new_session(&mut self, tx: &mut Tx) {
++        #[cfg(target_arch = "wasm32")]
++        if self.embedded_session() {
++            // Commands, shortcuts and /new share this entry point. Don't create a hidden draft tab.
++            #[wasm_bindgen::prelude::wasm_bindgen]
++            extern "C" { fn vltraNewSession(); }
++            vltraNewSession();
++            return;
++        }
+         let home = self.settings_open() || self.route == Route::Home;
+diff --git a/apps/desktop/src/session/composer/dropzone.rs b/apps/desktop/src/session/composer/dropzone.rs
+index 91b55b2..38c69e8 100644
+--- a/apps/desktop/src/session/composer/dropzone.rs
++++ b/apps/desktop/src/session/composer/dropzone.rs
+@@ -67,2 +67,10 @@ fn tree_drag(s: &App, paths: &[PathBuf]) -> bool {
+ pub(crate) fn screen(el: El, covered: bool) -> El {
++    // Browser drops carry handles, not paths. Use the picker's draft-scoped batch reader.
++    #[cfg(target_arch = "wasm32")]
++    let el = el.on_drop_file_handles(move |s: &mut App, files, tx| {
++        if !covered && accepts_drop(s) {
++            drop(s, &[], tx);
++            crate::attachments::handle_picked_file_handles(s, Ok(Some(files.to_vec())), tx);
++        }
++    });
+     el.on_drop_files(drop)
+@@ -83,3 +91,8 @@ pub(crate) fn screen(el: El, covered: bool) -> El {
+         })
+-        .on_drop_hover(hover)
++        // Rune skips path filters during opaque browser drags. Only offer a visible prompt.
++        .on_drop_hover(move |s: &mut App, over, tx| {
++            #[cfg(target_arch = "wasm32")]
++            let over = over && !covered && accepts_drop(s);
++            hover(s, over, tx);
++        })
+ }
+diff --git a/apps/desktop/src/shell/narrow.rs b/apps/desktop/src/shell/narrow.rs
+index 3b45c9b..bb41fe8 100644
+--- a/apps/desktop/src/shell/narrow.rs
++++ b/apps/desktop/src/shell/narrow.rs
+@@ -57,3 +57,3 @@ impl NarrowHost for App {
+     fn layout_has_sidebar(&self) -> bool {
+-        self.tab_layout().has_sidebar()
++        !self.embedded_session() && self.tab_layout().has_sidebar()
+     }
+@@ -352,2 +352,6 @@ impl App {
+
++    pub(crate) fn embedded_session(&self) -> bool {
++        cfg!(target_arch = "wasm32") && matches!(*self.route, Route::Session { .. }) && !self.settings_open()
++    }
++
+     pub fn shows_sidebar(&self) -> bool {
+diff --git a/apps/desktop/src/shell/view/header/plugins/context.rs b/apps/desktop/src/shell/view/header/plugins/context.rs
+index 9631e1d..937f970 100644
+--- a/apps/desktop/src/shell/view/header/plugins/context.rs
++++ b/apps/desktop/src/shell/view/header/plugins/context.rs
+@@ -272,2 +272,7 @@ fn toggle_context_panel(app: &mut App, tx: &mut Tx) {
+     let key = "context:main";
++    // Narrow views have their own selection. The desktop tab may still be open but hidden.
++    if app.narrow() && app.embedded_session() {
++        crate::narrow::session::enter(app, &session, key, tx);
++        return;
++    }
+     let covered_by_new_tab = app
+diff --git a/apps/desktop/src/shell/view/mod.rs b/apps/desktop/src/shell/view/mod.rs
+index d99a9d2..0c0a624 100644
+--- a/apps/desktop/src/shell/view/mod.rs
++++ b/apps/desktop/src/shell/view/mod.rs
+@@ -178,3 +178,5 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
+     // A narrow window keeps top tabs' titlebar row in every layout, its tabs in a drawer.
+-    let layout = if narrow { crate::layout_state::TabLayout::Horizontal } else { s.tab_layout() };
++    // Vltra supplies navigation. Use the app's rowless chrome and keep the entire session shell.
++    let layout = if s.embedded_session() { crate::layout_state::TabLayout::Vertical }
++        else if narrow { crate::layout_state::TabLayout::Horizontal } else { s.tab_layout() };
+     // A phone's notch, status bar and home indicator (a browser's safe area; zero natively),
+diff --git a/apps/desktop/src/shell/view/session.rs b/apps/desktop/src/shell/view/session.rs
+index ca46da8..63b19db 100644
+--- a/apps/desktop/src/shell/view/session.rs
++++ b/apps/desktop/src/shell/view/session.rs
+@@ -57,3 +57,3 @@ pub(crate) fn session_page(s: &App, p: &Pal, id: &str) -> El {
+     if s.narrow() {
+-        return crate::narrow::session::page(s, p, id, || session_body(s, p, id, "conversation", false));
++        return crate::narrow::session::page(s, p, id, || session_body(s, p, id, "conversation", s.embedded_session()));
+     }
+diff --git a/apps/desktop/src/shell/web_api.rs b/apps/desktop/src/shell/web_api.rs
+index e2f47f3..280d202 100644
+--- a/apps/desktop/src/shell/web_api.rs
++++ b/apps/desktop/src/shell/web_api.rs
+@@ -389,2 +389,38 @@ pub fn dismiss_touch_keyboard_tx(s: &mut App, tx: &mut Tx) -> bool {
+
++pub fn covers_input(s: &App) -> bool {
++    crate::shell::input::keys::covers_input(s) || s.settings_open()
++        || s.kernel.slots.get(&crate::session_menu::MENUS).renaming().is_some()
++}
++
++pub fn terminal_focused(s: &App) -> bool {
++    s.terminal_focus().is_some()
++}
++
++pub fn focus_prompt(s: &mut App, tx: &mut Tx) {
++    if s.narrow() && s.narrow_view() != crate::narrow::machine::CONVERSATION {
++        let Some(id) = s.active_session_id().map(str::to_owned) else { return };
++        crate::narrow::session::enter(s, &id, crate::narrow::machine::CONVERSATION, tx);
++    }
++    s.focus_composer(tx);
++}
++
++pub fn toggle_terminal(s: &mut App, tx: &mut Tx) {
++    if s.narrow() {
++        let Some(id) = s.active_session_id().map(str::to_owned) else { return };
++        if s.narrow_view() == "terminal:main" {
++            crate::narrow::session::enter(s, &id, crate::narrow::machine::CONVERSATION, tx);
++            s.focus_composer(tx);
++        } else {
++            crate::narrow::session::enter(s, &id, "terminal:main", tx);
++            s.focus_terminal_surface();
++        }
++    } else {
++        s.toggle_terminal(tx);
++    }
++}
++
++pub fn ready_to_open(s: &App) -> bool {
++    s.live() && crate::restore::hydrated(s)
++}
++
+ pub fn active_session_id(s: &App) -> Option<&str> {
+diff --git a/apps/web/src/lib.rs b/apps/web/src/lib.rs
+index 385f546..47cb497 100644
+--- a/apps/web/src/lib.rs
++++ b/apps/web/src/lib.rs
+@@ -4,4 +4,2 @@
+
+-#[cfg(target_arch = "wasm32")]
+-mod browser_history;
+ #[cfg(target_arch = "wasm32")]
+diff --git a/apps/web/src/web.rs b/apps/web/src/web.rs
+index 6dab379..6bf6ca6 100644
+--- a/apps/web/src/web.rs
++++ b/apps/web/src/web.rs
+@@ -11,3 +11,39 @@ use wasm_bindgen::{JsCast, closure::Closure, prelude::wasm_bindgen};
+
+-use crate::{browser_history, icons};
++use crate::icons;
++
++thread_local! {
++    static PANE: std::cell::OnceCell<rune::AppHandle<App>> = const { std::cell::OnceCell::new() };
++}
++
++#[wasm_bindgen]
++pub fn command(key: String) {
++    PANE.with(|slot| {
++        let Some(handle) = slot.get() else { return };
++        handle.update(move |s, tx| {
++            if key.starts_with("ses_") {
++                s.open(&key, tx);
++                return;
++            }
++            let Some(id) = web_api::active_session_id(s) else { return };
++            let scroll = format!("scroll-{id}");
++            match key.as_str() {
++                "terminal" => web_api::toggle_terminal(s, tx),
++                "i" => web_api::focus_prompt(s, tx),
++                "G" => tx.scroll_to_bottom(scroll),
++                "u" | "d" => {
++                    if let Some(height) = s.timeline_fx.ends.recall.marks(id).viewport_height() {
++                        tx.scroll_by_f64(scroll, None, Some(f64::from(height) * if key == "u" { -0.5 } else { 0.5 }));
++                    }
++                }
++                _ => (),
++            }
++        });
++    });
++}
++
++#[wasm_bindgen]
++extern "C" {
++    fn vltraReady();
++    fn vltraFrame(id: Option<String>, painted: bool, covered: bool, terminal: bool);
++}
+
+@@ -174,3 +207,2 @@ pub fn start(server: Option<String>, password: Option<String>) {
+         });
+-        browser_history::listen(handle.clone());
+         sync_device_scale(handle.clone());
+@@ -236,3 +268,2 @@ pub fn start(server: Option<String>, password: Option<String>) {
+         });
+-        browser_history::listen(handle.clone());
+         sync_device_scale(handle.clone());
+@@ -259,2 +290,3 @@ pub fn start(server: Option<String>, password: Option<String>) {
+         .on_ready(move |_| {
++            PANE.with(|slot| { let _ = slot.set(handle.clone()); });
+             web_api::storage_presented();
+@@ -263,2 +298,7 @@ pub fn start(server: Option<String>, password: Option<String>) {
+         })
++        .on_frame_drawn(|rt| {
++            let s = &rt.state;
++            let active = web_api::active_session_id(s).filter(|_| !web_api::settings_open(s));
++            vltraFrame(active.map(str::to_owned), s.painted_session().is_some(), web_api::covers_input(s), web_api::terminal_focused(s));
++        })
+         .on_rest(web_api::rest)
+@@ -336,3 +372,8 @@ fn poll(s: &mut App, now: f64, tx: &mut rune::Tx) -> bool {
+     let changed = web_api::poll(s, now, tx);
+-    browser_history::sync(s);
++    // Opening before IndexedDB hydration makes restore skip the already-shown draft.
++    thread_local! { static READY: Cell<bool> = const { Cell::new(false) }; }
++    if !READY.get() && PANE.with(|slot| slot.get().is_some()) && web_api::ready_to_open(s) {
++        READY.set(true);
++        vltraReady();
++    }
+     changed
+diff --git a/crates/opencode-kit/src/client/mcp/web.rs b/crates/opencode-kit/src/client/mcp/web.rs
+index 3fb54d4..d5dae20 100644
+--- a/crates/opencode-kit/src/client/mcp/web.rs
++++ b/crates/opencode-kit/src/client/mcp/web.rs
+@@ -708,3 +708,3 @@ async fn fetch_ticket(server: &Server, options: &ClientMcpOptions, control: &Rc<
+     init.set_method("POST");
+-    init.set_credentials(web_sys::RequestCredentials::Omit);
++    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
+     init.set_signal(Some(&guard.abort.signal()));
+diff --git a/crates/opencode-kit/src/client/web.rs b/crates/opencode-kit/src/client/web.rs
+index b49be81..2ae26d2 100644
+--- a/crates/opencode-kit/src/client/web.rs
++++ b/crates/opencode-kit/src/client/web.rs
+@@ -293,3 +293,3 @@ async fn events_inner(
+     init.set_method("GET");
+-    init.set_credentials(web_sys::RequestCredentials::Omit);
++    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
+     init.set_signal(Some(&guard.abort().signal()));
+@@ -615,3 +615,3 @@ async fn fetch_info_once(server: &Server, timeout: Duration) -> InfoAttempt {
+     init.set_method("GET");
+-    init.set_credentials(web_sys::RequestCredentials::Omit);
++    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
+     init.set_signal(Some(&abort.signal()));
+diff --git a/crates/opencode-kit/src/model/preview.rs b/crates/opencode-kit/src/model/preview.rs
+index b5161d5..012c8bc 100644
+--- a/crates/opencode-kit/src/model/preview.rs
++++ b/crates/opencode-kit/src/model/preview.rs
+@@ -573,2 +573,8 @@ fn read_user_extras(r: &mut R<'_>, id: &str) -> Option<()> {
+     let files = read_files(r)?;
++    // A cached preview strips inline images over INLINE_MAX. Don't seed a broken thumbnail
++    // (or replace the live page's bytes) when only the server has the full prompt.
++    #[cfg(target_arch = "wasm32")]
++    if files.iter().any(|f| f.is_image() && f.media.is_none() && f.bytes.is_empty()) {
++        return None;
++    }
+     if !files.is_empty() {
+diff --git a/crates/ureq-web/src/lib.rs b/crates/ureq-web/src/lib.rs
+index a8f6391..12777d2 100644
+--- a/crates/ureq-web/src/lib.rs
++++ b/crates/ureq-web/src/lib.rs
+@@ -630,3 +630,3 @@ fn build(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8]>,
+     init.set_method(method);
+-    init.set_credentials(web_sys::RequestCredentials::Omit);
++    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
+     if manual_redirect {
+diff --git a/features/narrow/src/session.rs b/features/narrow/src/session.rs
+index 8d30c0d..2021ef2 100644
+--- a/features/narrow/src/session.rs
++++ b/features/narrow/src/session.rs
+@@ -100,3 +100,5 @@ pub fn page<H: NarrowHost + 'static>(s: &H, p: &Pal, id: &str, conversation: imp
+     let page = if shown == CONVERSATION {
+-        page.child(location_bar_memo(s, p, id, chrome.hairline)).child(conversation())
++        // The embedded conversation's header already includes the location.
++        let page = if cfg!(target_arch = "wasm32") { page } else { page.child(location_bar_memo(s, p, id, chrome.hairline)) };
++        page.child(conversation())
+     } else {

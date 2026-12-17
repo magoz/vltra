@@ -305,7 +305,7 @@ layer(platform, { buildPerTest: true })('Shell on a phone', it => {
       yield* play.expect(actions).toHaveText('Snooze…Open in a new tabCopy link')
       yield* play
         .expect(within(actions, HtmlLocator.role('link', { name: 'Open in a new tab' })))
-        .toHaveAttribute('target', '_blank')
+        .toHaveAttributes({ target: '_blank', href: '/?session=ses_a' })
 
       yield* play.click(within(actions, button('Copy link')))
       yield* play.expect(menu).toBeAbsent()

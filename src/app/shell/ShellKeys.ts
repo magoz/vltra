@@ -1,10 +1,4 @@
-import {
-  actionForChord,
-  actionForKey,
-  isAppChord,
-  leaderTimeout,
-  sessionDigit
-} from '#domain/Keymap'
+import { actionForChord, actionForKey, isAppChord, leaderWaits, sessionDigit } from '#domain/Keymap'
 import type { ChordEvent, Keymap } from '#domain/Keymap'
 import type { VltraScreen } from '#domain/VltraHref'
 import { canMarkDone } from '#domain/SessionState'
@@ -174,10 +168,6 @@ export const pressedKeyMessage = (
 
   return keyMessage(context, press, false)
 }
-
-/** Whether the leader still waits for its key at `timeStamp`. */
-export const leaderWaits = (leaderAt: number | null, timeStamp: number) =>
-  leaderAt !== null && timeStamp >= leaderAt && timeStamp - leaderAt < leaderTimeout
 
 /**
  * The capture listener, ahead of every element: the leader (`⌘G`: the next key is Vltra's,

@@ -10,6 +10,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # PROJECT KNOWLEDGE BASE
 
+**Production:** the Effect UI client and Node server with embedded Rune (`rune/README.md`).
+Build `pnpm rune:build` before `pnpm build:app`. The Next app's `app/*.tsx` chat, tab cleanup
+and proxy notes below describe the legacy app only. Test only with an isolated server.
+
 ## OVERVIEW
 
 Vltra is one view of every OpenCode session on one host, built around attention: which need me
@@ -71,7 +75,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 | Effect UI client (the port)      | `src/app/` (`App.ts`, `routes.ts`, `main.ts`), `vite.config.ts`       | Replaces the Next app; plans/effect-ui-port.md, see below    |
 | Live vltra (client)              | `src/app/queries/FollowVltra.ts`, `src/domain/LiveFeed.ts`            | Stream query over `/api/vltra/events`; reconnect, backoff    |
 | Browser RPCs (`/api/rpc`)        | `src/domain/SessionRpcs.ts`, `src/server/rpc/`, `src/app/rpc/`        | Same origin + JSON; handlers `*-rpc-handlers.server.ts`      |
-| Agents tab (client)              | `src/app/shell/Shell.ts`, `src/app/agents/`, `src/app/sessions/`      | Overrides, toasts, keys; chat frame `sessions/ChatFrame.ts`  |
+| Agents tab (client)              | `src/app/shell/Shell.ts`, `src/app/agents/`, `src/app/sessions/`      | Overrides, toasts, keys; chat mount `sessions/RunePane.ts`   |
 | Launcher (client)                | `src/app/components/LauncherDialog.ts`, `src/app/launches/`           | Shell-owned; `LaunchRpcs`; `followLaunch` opens when ready   |
 | Projects tab (client)            | `src/app/projects/`, `src/domain/ProjectRpcs.ts`, `ProjectActions.ts` | Shell fragments; state in the shell's Model; `Projects.ts`   |
 | Phone launcher (client)          | `src/app/components/LauncherPhone.ts`                                 | Views `LauncherDialog` draws when `phone`; its state there   |
@@ -140,7 +144,7 @@ Router, React 19, Effect 4, shadcn/ui (Base UI), Tailwind v4.
 - The client's keys (`src/app/shell/ShellKeys.ts`, pure, the user's keymap): a capture document
   listener for the leader (`leaderAt` in the Model, compared with the keys' `timeStamp`) and the
   installed app's chords, a bubble one for the rest. The chat frame's mount
-  (`src/app/sessions/ChatFrame.ts`) replays the chat's keys on Vltra's document
+  (`src/app/sessions/RunePane.ts`) replays the chat's keys on Vltra's document
   (`ChatKeys.ts`) and holds the focus of a session opened from the keyboard (`KeyboardFocus.ts`,
   module state, `trackInput` from `main.ts`); the shell acts in the chat through `OpenChat`. The
   shell loads lazily (`src/app/Pages.ts`, with the dialogs): `App.ts` never imports it. A deploy is
@@ -758,8 +762,8 @@ merge-base --is-ancestor`, answers kept; a PR head never fetched here counts as 
   `proxyClientMaxBodySize`, `1gb` in `next.config.ts` for pasted images and files), so the chat
   is same-origin, signed in by OpenCode's pairing cookie. The Node server offers
   `GET /api/vltra/chat/pair` (browser cookie check) and same-origin `POST`
-  (redeems a code for the HttpOnly cookie, `src/server/chat-pairing.ts`). `ChatFrame.ts` spots
-  OpenCode's connection form; only a 401 on that check shows `SessionPanel`'s Connect button.
+  (redeems a code for the HttpOnly cookie, `src/server/chat-pairing.ts`). `RunePane.ts` checks
+  before startup; only a 401 on that check shows `SessionPanel`'s Connect button.
   Same-origin lets Vltra take the
   chat's keys (`useChatFrame` / `forwardChatKeys` in `chat-keys.ts`: a capture listener on the
   frame's window replays each key on Vltra's document unless the chat owns it: typing, its
@@ -882,12 +886,13 @@ pnpm test              # unit + app + integration (vitest)
 pnpm build             # next build
 pnpm server:dev        # the Node server on 3950 (NODE_ENV=development; OPENCODE_URL to a throwaway)
 pnpm client:dev        # Vite on 3952, proxying /api and OpenCode's paths to server:dev
+pnpm rune:build        # pinned OpenCode web client → public/rune (see rune/README.md)
 pnpm client:build      # the Effect UI client → dist/client + dist/BUILD_ID (the server serves it)
 pnpm server:build      # the Node server → dist/server/main.js (vite.server.config.ts; packages external)
 pnpm build:app         # client:build + server:build: the new app's production build
 pnpm start:app         # node dist/server/main.js (VLTRA_HOST, VLTRA_PORT; deploy/README.md)
-pnpm verify            # format + typecheck + lint + test + build
-pnpm ship              # build:app + systemctl --user restart vltra (a service run from this checkout)
+pnpm verify            # format + typecheck + lint + test + Next, Rune and production builds
+pnpm ship              # Rune + staged client/server, swap, restart and verify vltra.service
 pnpm vltra:import-handled [--dry-run]  # one-off rollout: viewed root runs → handled (never auto-run)
 ```
 
@@ -900,7 +905,7 @@ value), and each follows the Watcher launches it started or found running at its
 **A checkout may be production.** `vltra.service` runs `node dist/server/main.js` from its
 checkout (check `systemctl --user status vltra`). `pnpm build:app` there rewrites `dist/` under the
 running server: open pages reload on the new build, but the server's code changes only with a
-restart. So ship with `pnpm ship` (build and restart together), and keep full checks and
+restart. So ship with `pnpm ship` (atomic exchange, rollback in `rune/README.md`), and keep full checks and
 experiments in a separate worktree. Commit before shipping: the working tree at build time is what
 goes live.
 

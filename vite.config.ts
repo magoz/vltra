@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DevToolsVite } from '@effect/ui-devtools/node'
@@ -19,6 +19,8 @@ import { openCodePaths } from './src/server/opencode-paths.ts'
 const root = fileURLToPath(new URL('.', import.meta.url))
 
 const outDir = resolve(root, 'dist/client')
+
+const runeFiles = ['pane.html', 'app.js', 'app_bg.wasm', 'chunk-loader.js', 'split-manifest.json']
 
 /** `VLTRA_SERVER_URL`, else `pnpm server:dev`'s. */
 const serverUrl = process.env.VLTRA_SERVER_URL ?? 'http://127.0.0.1:3950'
@@ -51,7 +53,7 @@ const toServer: ProxyOptions = {
 const serverProxy = Object.fromEntries(openCodePaths.map(path => [proxyKey(path), toServer]))
 
 /**
- * `dist/BUILD_ID`, which the server reads at boot (`src/server/main.ts`) and answers at
+ * `dist/BUILD_ID`, which the server reads at boot and again for each request to
  * `/api/vltra/version`, and the same id in `index.html`'s `vltra-build`, which the page compares
  * to notice a deploy: a hash of the build's file names, which carry their content's hashes, so the
  * same code keeps its id.
@@ -59,27 +61,53 @@ const serverProxy = Object.fromEntries(openCodePaths.map(path => [proxyKey(path)
 const buildId = (): Plugin => ({
   name: 'vltra:build-id',
   apply: 'build',
-  writeBundle(_options, bundle) {
-    const id = createHash('sha256')
-      .update(Object.keys(bundle).sort().join('\n'))
-      .digest('hex')
-      .slice(0, 20)
+  buildStart() {
+    for (const file of runeFiles) {
+      if (!existsSync(resolve(root, 'public/rune', file))) {
+        throw new Error(`Missing public/rune/${file}. Run pnpm rune:build before building Vltra.`)
+      }
+    }
+  },
+  writeBundle(options, bundle) {
+    // Shipping builds to a sibling release, never into the directory currently served.
+    const output = options.dir
 
-    const file = resolve(outDir, '..', 'BUILD_ID')
+    if (!output) throw new Error('Vltra needs a client output directory')
+
+    const hash = createHash('sha256').update(Object.keys(bundle).sort().join('\n'))
+
+    // Vite skips public files. The split manifest includes the main and deferred modules' hashes.
+    for (const file of runeFiles) {
+      if (file !== 'app_bg.wasm') hash.update(readFileSync(resolve(output, 'rune', file)))
+    }
+
+    const id = hash.digest('hex').slice(0, 20)
+
+    const file = resolve(output, '..', 'BUILD_ID')
 
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, `${id}\n`)
 
-    const page = resolve(outDir, 'index.html')
+    const page = resolve(output, 'index.html')
     const html = readFileSync(page, 'utf8')
 
-    const marked = html.replace(
+    let marked = html.replace(
       '<meta name="vltra-build" content="development" />',
       `<meta name="vltra-build" content="${id}" />`
     )
 
     if (marked === html) throw new Error('index.html has no vltra-build meta to mark')
 
+    // Both documents need the same immutable URL, independent of dashboard-only deploys.
+    const source = '/rune/app_bg.wasm'
+    const wasm = resolve(output, source.slice(1))
+    const digest = createHash('sha256').update(readFileSync(wasm)).digest('hex').slice(0, 20)
+    const url = `${clientAssetsPath}/rune-${digest}.wasm`
+    const pane = resolve(output, 'rune/pane.html')
+
+    linkSync(wasm, resolve(output, url.slice(1)))
+    marked = marked.replace(source, url)
+    writeFileSync(pane, readFileSync(pane, 'utf8').replace(source, url))
     writeFileSync(page, marked)
   }
 })
