@@ -5,6 +5,11 @@ which sessions need you (blocked on a permission or question, or finished and no
 which are working (and which look stuck), grouped by project and worktree. Open any session's
 chat inline, mark it done, move to the next one.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/agents-dark.png">
+  <img alt="Vltra Agents with six sessions needing attention, three working and the offline maps conversation open in Rune" src="docs/screenshots/agents-light.png">
+</picture>
+
 - **Agents**: what needs you beside the embedded [Rune chat](rune/README.md); `e` marks the
   open session done and opens the next.
 - **Projects**: every project and worktree, with PR status; retire merged worktrees.
@@ -15,6 +20,35 @@ chat inline, mark it done, move to the next one.
 Vltra is an OpenCode API client. It stores nothing of its own: the "done" marker lives in the
 session's OpenCode metadata (`metadata.vltra.handled`). See [`DESIGN.md`](DESIGN.md) for the full
 spec and [`AGENTS.md`](AGENTS.md) for the code map.
+
+## Screenshots
+
+All screenshots use fictional projects, conversations and activity.
+
+### Projects
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/projects-dark.png">
+  <img alt="Atlas sessions, worktrees, open pull requests and cleanup options" src="docs/screenshots/projects-light.png">
+</picture>
+
+### Stats
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/stats-dark.png">
+  <img alt="Thirty days of sessions, merged pull requests and prompts by project, with activity heatmaps" src="docs/screenshots/stats-light.png">
+</picture>
+
+### On the phone
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mobile-dark.png">
+  <img width="48%" alt="Agents on a phone with usage meters and session summaries" src="docs/screenshots/mobile-light.png">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/chat-dark.png">
+  <img width="48%" alt="The offline maps conversation open on a phone" src="docs/screenshots/chat-light.png">
+</picture>
 
 ## Security
 
@@ -67,6 +101,14 @@ pnpm verify   # format + typecheck + lint + test + build
 
 The integration suite starts an isolated `opencode serve` 2.6.1 (skipped if the binary is
 missing or another version) and never touches a live service.
+
+### Refresh screenshots
+
+After `pnpm rune:build`, run `pnpm screenshots` to regenerate `docs/screenshots/` in both themes.
+It uses `/usr/bin/chromium` when available; otherwise install Chromium with
+`pnpm exec playwright-core install chromium`. The script builds the client in a temporary directory
+and opens fresh offline browser contexts. [Fixtures](scripts/screenshots/) supply all API responses,
+including Rune's transcript. No Vltra or OpenCode server is needed.
 
 ## License
 
