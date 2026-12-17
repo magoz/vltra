@@ -20,7 +20,7 @@ import {
 // The session panel's toolbar and chat frame (the Next app's `session-panel.test.tsx`).
 
 /** The chat's keys: the default keymap, a browser tab, no leader waiting. */
-const keys = { keymap: defaultKeymap, installed: false, mac: false, leader: false }
+const keys = { keymap: defaultKeymap, installed: false, mac: false, leaderAt: null }
 
 const item = (fields: Partial<VltraRow> = {}) => ({
   row: row('ses_a', { title: 'Port the header', directory: '/repos/vltra-feat-x', ...fields }),
@@ -73,6 +73,18 @@ describe('SessionPanel', () => {
         .expect(connect)
         .toBeAbsent()
         .expectMount(chatFrame)
+    })
+  )
+
+  it.effect('routes New session to Vltra without replacing the open chat', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SessionPanel, props())
+
+      s.mounted(RunRunePane, ChatEvent.Loaded())
+        .mounted(RunRunePane, ChatEvent.RequestedNewSession())
+        .emitted(SessionPanelEvents.RequestedNewSession())
+        .expect(Locator.tag('iframe'))
+        .toHaveAttribute('title', 'Port the header')
     })
   )
 

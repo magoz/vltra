@@ -101,6 +101,10 @@ export type Keymap = {
 /** How long the leader waits for its key (OpenCode's and GitHub's 1.5 s). */
 export const leaderTimeout = 1500
 
+/** Both the shell and the frame replay use the host document's time origin. */
+export const leaderWaits = (leaderAt: number | null, timeStamp: number) =>
+  leaderAt !== null && timeStamp >= leaderAt && timeStamp - leaderAt < leaderTimeout
+
 /** A resolved keymap as data (a prop, a mount's args). */
 export const KeymapSchema = Schema.Struct({
   keys: Schema.Record(Schema.Literals(keyActions), Schema.String),

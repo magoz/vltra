@@ -14,12 +14,13 @@ repo=${OPENCODE_REPO:-$root/../opencode}
 cache=$root/node_modules/.cache/opencode-web/$rev
 mkdir -p "$cache"
 patch=$root/rune/session.patch
-if ! sha256sum --status -c "$cache/applied" 2>/dev/null; then
+digest=$(sha256sum < "$patch")
+if [[ ! -f $cache/applied || $(<"$cache/applied") != "$digest" ]]; then
   rm -f "$cache/applied"
   # Invalidate Cargo inputs even if a hunk was removed (the archive's mtimes predate the build).
   git -C "$repo" archive "$rev" packages/desktop | tar -mxf - -C "$cache"
   patch --batch --forward --fuzz=0 -p1 -d "$cache/packages/desktop" < "$patch"
-  sha256sum "$patch" > "$cache/applied"
+  printf '%s\n' "$digest" > "$cache/applied"
 fi
 cd "$cache/packages/desktop"
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4}

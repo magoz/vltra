@@ -10,9 +10,6 @@
 /** How long after a key a session it opens counts as opened from the keyboard. */
 const keyWindow = 1000
 
-/** How long the hold lasts at most: OpenCode waits up to 10 s for its composer. */
-const holdTimeout = 10_000
-
 /** When the last plain key came, and the last click or `⌘` / `⌃` chord (which give the caret). */
 const last = { key: 0, caret: 0 }
 
@@ -65,7 +62,7 @@ export const releaseFocus = () => {
 /**
  * When the session `frame` shows was just opened from the keyboard with the focus in Vltra (not
  * in the chat), keeps the focus there: each time the frame takes it, it goes back to where it was
- * (or to the page). Until a click (on the page or in the chat), `releaseFocus`, or `holdTimeout`.
+ * (or to the page). Until a click, `releaseFocus` or disposal, even across a slow first paint.
  * Call it as the session changes; returns the cleanup.
  */
 export const holdFocusFromKeyboard = (frame: HTMLIFrameElement): (() => void) => {
@@ -101,15 +98,15 @@ export const holdFocusFromKeyboard = (frame: HTMLIFrameElement): (() => void) =>
     if (event.target === frame) restore()
   }
 
-  const onBlur = () => window.setTimeout(restore)
-
-  const timeout = window.setTimeout(() => stop(), holdTimeout)
+  const onBlur = () =>
+    window.setTimeout(() => {
+      if (release === stop) restore()
+    })
 
   function stop() {
     if (release !== stop) return
 
     release = undefined
-    window.clearTimeout(timeout)
     document.removeEventListener('focusin', onFocusIn, { capture: true })
     window.removeEventListener('blur', onBlur)
     window.removeEventListener('pointerdown', stop, { capture: true })

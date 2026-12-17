@@ -411,24 +411,18 @@ fails). A wake time a browser kept before moved to the server on its next open.
 Tap a session for its panel (next to the tab: Agents' pane, a split on Projects and Stats; full
 screen on the phone): the session's chat, nothing else (no Summary tab; messages, changes, the
 prompt and subagents are all in the chat):
-- **The chat** → OpenCode's own web UI on the same server, framed, verified deep link
-  `https://<vltra host>/server/<base64url(origin)>/session/<id>`
-  (`app/src/shell/routes/session.ts`; server key = page origin). Vltra proxies OpenCode's web UI
-  and API (its root paths, `/api/*` except `/api/vltra/*`) to the loopback service, so the chat is
-  same-origin with Vltra: Vltra's keys work while the chat has focus (keys the chat does not own:
-  not while typing, `⌘K`, `⌘/` and Vltra's `⌘` chords always (OpenCode's palette is `⌘P`), `Esc` leaves the chat).
+- **The chat** → OpenCode's Rune client in one same-origin frame (`rune/README.md`). Vltra owns
+  selection, history and the launcher (including `/new`). Rune owns the editable title, context,
+  conversation, requests and composer. Switching sessions reuses the frame. Vltra's chords work
+  while typing; the terminal keeps its Ctrl keys. OpenCode's palette is `⌘P`.
 - **Pairing**: anyone with access to Vltra can pair their browser with OpenCode.
-  When OpenCode shows its connection form and rejects the browser's cookie, the pane shows
+  When OpenCode rejects the browser's cookie, the pane shows
   “This browser is signed out of OpenCode.” and **Connect to OpenCode** in the centre, on desktop
   and phone. A click pairs at Vltra's configured origin, checks the cookie and reopens the selected
-  chat in place. The toolbar stays. On failure: **Try again** or **Pair manually** (OpenCode's form).
+  chat in place. The toolbar stays. On failure: **Try again**.
   The server redeems the code; the page gets only an HttpOnly cookie.
-- **Toolbar**: only what Vltra adds: Reopen, open the chat in a new tab, and
-  **Open in terminal** (Mac only) → `ocb://session/<id>`, handled by a tiny URL-scheme app (in
-  the author's dotfiles) that opens a new Ghostty window running `ocb -s <id>` (`ocb`: a wrapper
-  that runs the `opencode` TUI against the remote server).
-  The OpenCode desktop app registers no URL scheme, so it cannot be targeted. The phone has its
-  own bar instead (see Phone above): Done, and the rest in a menu.
+- **Toolbar**: state, age, project and worktree, PR, Reopen, `>_` (toggle the persistent
+  session terminal) and close. On the phone: Back, state and location, Done and a menu.
 - Live via SSE. Installable to the phone home screen.
 
 **Launcher and worktrees (web; the terminal plugin uses the same Vltra routes):** a
@@ -688,9 +682,8 @@ OpenCode's state as Vltra already projects it; no notification state of its own.
   (endpoint, keys, label, when added). A device whose push service answers 404/410 is dropped;
   each app open re-sends the browser's subscription (a renewed one keeps working). Losing the
   file means turning each device on again.
-- **Service worker** `public/sw.js`, at `/sw.js`: the path OpenCode's web UI registers its own
-  at (the proxy keeps OpenCode's out), so the chat iframe's registration finds Vltra's and
-  changes nothing. Push and notification click only, no `fetch` handler (no offline, no
+- **Service worker** `public/sw.js`, at `/sw.js`: Vltra owns the registration; Rune's separate
+  worker is excluded. Push and notification click only, no `fetch` handler (no offline, no
   caching). Every push shows a notification (Safari revokes silent ones); a tap focuses an open
   Vltra window and moves it there (`vltra.open` message, a history entry), else opens one.
 - **Settings tab** (`?view=settings`): this browser's state (on, off, blocked by the browser, or

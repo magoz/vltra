@@ -1,8 +1,4 @@
-# Rune chat preview
-
-`experiment/rune-chat` runs at `https://v2.vltra.dev` on the tailnet. It uses **real sessions**
-on the same OpenCode 2.5.1 service as Vltra. Connect once per browser on this origin. Settings,
-host history and push state are separate; notification delivery is off.
+# Rune chat
 
 Vltra builds OpenCode 2.6.1's `opencode-web` (the shared desktop app compiled to WASM).
 One same-origin iframe isolates its global event handlers, canvas and lifetime. `pane.html`
@@ -21,8 +17,9 @@ HTTP, streaming and synchronization. Vltra owns selection, the URL, pairing and 
 - Replace browser history with a bridge to `App::open`, focus and scrolling. Open the first session
   after IndexedDB hydration: upstream skips loading a draft for an already displayed session.
   `src/app/sessions/RunePane.ts` reveals the pane when `painted_session()` matches the selection.
-  `i` focuses the editor; `u`, `d`, `G` scroll. Rune reports when menus, title editing or a
-  terminal own the keys.
+  `/new` opens Vltra's launcher. Follow a listed session, restore the selection for other routes.
+  `i` focuses the editor; `u` and `d` scroll half the measured timeline height, `G` to the end.
+  Rune reports when menus, title editing or a terminal own the keys.
 - Use `SameOrigin` credentials on the web client's requests so the 2.5.1 HttpOnly pairing cookie
   works through Vltra's proxy. Revisit this when updating the **server**: 2.6.0 changed pairing.
 
@@ -30,7 +27,7 @@ The desktop toolbar's **`>_`** toggles OpenCode's persistent terminal for the cu
 New shells start in the session directory on Box. Hide and reopen to resume; close a terminal tab
 to end it. In a narrow pane Rune switches between the conversation and the Terminal view.
 
-V2 uses Rune only, including the phone's **Open in a new tab**. It requires a browser with
+Vltra uses Rune, including the phone's **Open in a new tab**. It requires a browser with
 WebAssembly JSPI. A failed boot or panic offers **Retry**. `warmRune` starts streaming compilation
 of the main module (~38 MiB before compression) as soon as the first session list arrives on Agents
 or a session link (low priority, skipped with Data Saver). Vite gives the module an immutable
@@ -55,8 +52,17 @@ pnpm build:app
 ```
 
 Box has an isolated toolchain in `~/.cache/vltra-rune`. Build the pane before running the client.
-On Box, commit first, then `pnpm ship` from `~/dev/repos/vltra-v2` to
-rebuild and restart **vltra-v2**. The unit and Caddy route live in the Box repository.
+On Box, commit first, then `pnpm ship` from `vltra.service`'s working directory to rebuild and
+restart it. Save the previous `dist` outside the checkout first. To roll back, restore that
+whole directory (client, server and build ID together) and restart the same unit. Keep its origin,
+settings, host history and push files. Never run two notifiers against one service.
+
+## Recover a draft from the previous web UI
+
+Rune does not import the previous UI's unsent IndexedDB drafts. On the **same browser and origin**,
+open the old session link (`links.web` in `/api/vltra`, still served by the 2.5.1 proxy), then copy
+the draft into Rune. For a Rune draft on a preview origin, reopen that preview instead. Don't clear
+site data. Sent messages and session history live on the shared server.
 
 ## Update OpenCode
 
@@ -82,3 +88,6 @@ Send, reload and verify the image still opens. On cold load check for one large 
 starting before the session frame. Check the frame's `__runeBuildId` against the manifest's
 `build_id`, then open the terminal and review panels and verify their chunks load successfully.
 On a dashboard-only visit check that no frame starts.
+Try `/new` and cancel the launcher. Check the URL, toolbar and transcript still agree. Let the
+leader expire, then press it again followed by a shortcut in the composer. On a long transcript,
+check half-page scrolling. Open by number during a slow boot and check `i` still gives the caret.

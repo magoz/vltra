@@ -8,6 +8,17 @@ index 89526d3..d16b5c8 100644
 +        // The embed opens its first session after the window's drafts hydrate.
 +        if cfg!(target_arch = "wasm32") || explicit_session.is_some() { doc.last_active_url = None; }
          if !is_settings {
+@@ -758,2 +759,10 @@ impl App {
+     pub fn new_session(&mut self, tx: &mut Tx) {
++        #[cfg(target_arch = "wasm32")]
++        if self.embedded_session() {
++            // Commands, shortcuts and /new share this entry point. Don't create a hidden draft tab.
++            #[wasm_bindgen::prelude::wasm_bindgen]
++            extern "C" { fn vltraNewSession(); }
++            vltraNewSession();
++            return;
++        }
+         let home = self.settings_open() || self.route == Route::Home;
 diff --git a/apps/desktop/src/session/composer/dropzone.rs b/apps/desktop/src/session/composer/dropzone.rs
 index 91b55b2..38c69e8 100644
 --- a/apps/desktop/src/session/composer/dropzone.rs
@@ -129,7 +140,7 @@ diff --git a/apps/web/src/web.rs b/apps/web/src/web.rs
 index 6dab379..6bf6ca6 100644
 --- a/apps/web/src/web.rs
 +++ b/apps/web/src/web.rs
-@@ -11,3 +11,36 @@ use wasm_bindgen::{JsCast, closure::Closure, prelude::wasm_bindgen};
+@@ -11,3 +11,39 @@ use wasm_bindgen::{JsCast, closure::Closure, prelude::wasm_bindgen};
 
 -use crate::{browser_history, icons};
 +use crate::icons;
@@ -153,8 +164,11 @@ index 6dab379..6bf6ca6 100644
 +                "terminal" => web_api::toggle_terminal(s, tx),
 +                "i" => { s.focus_composer(tx); }
 +                "G" => tx.scroll_to_bottom(scroll),
-+                "u" => tx.scroll_page(scroll, -1),
-+                "d" => tx.scroll_page(scroll, 1),
++                "u" | "d" => {
++                    if let Some(height) = s.timeline_fx.ends.recall.marks(id).viewport_height() {
++                        tx.scroll_by_f64(scroll, None, Some(f64::from(height) * if key == "u" { -0.5 } else { 0.5 }));
++                    }
++                }
 +                _ => (),
 +            }
 +        });
@@ -164,7 +178,7 @@ index 6dab379..6bf6ca6 100644
 +#[wasm_bindgen]
 +extern "C" {
 +    fn vltraReady();
-+    fn vltraFrame(id: Option<String>, covered: bool, terminal: bool);
++    fn vltraFrame(id: Option<String>, outside: bool, covered: bool, terminal: bool);
 +}
 
 @@ -174,3 +207,2 @@ pub fn start(server: Option<String>, password: Option<String>) {
@@ -179,11 +193,12 @@ index 6dab379..6bf6ca6 100644
          .on_ready(move |_| {
 +            PANE.with(|slot| { let _ = slot.set(handle.clone()); });
              web_api::storage_presented();
-@@ -263,2 +295,6 @@ pub fn start(server: Option<String>, password: Option<String>) {
+@@ -263,2 +298,7 @@ pub fn start(server: Option<String>, password: Option<String>) {
          })
 +        .on_frame_drawn(|rt| {
 +            let s = &rt.state;
-+            vltraFrame(s.painted_session().map(|(id, _)| id.to_owned()), web_api::covers_input(s), web_api::terminal_focused(s));
++            let outside = web_api::active_session_id(s).is_none() || web_api::settings_open(s);
++            vltraFrame(s.painted_session().map(|(id, _)| id.to_owned()), outside, web_api::covers_input(s), web_api::terminal_focused(s));
 +        })
          .on_rest(web_api::rest)
 @@ -336,3 +372,8 @@ fn poll(s: &mut App, now: f64, tx: &mut rune::Tx) -> bool {

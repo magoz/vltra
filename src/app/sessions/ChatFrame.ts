@@ -32,12 +32,13 @@ export const ChatKeysSchema = Schema.Struct({
   keymap: KeymapSchema,
   installed: Schema.Boolean,
   mac: Schema.Boolean,
-  /** The leader is waiting for its key. */
-  leader: Schema.Boolean
+  leaderAt: Schema.NullOr(Schema.Number)
 })
 
 export type ChatEvent = Data.TaggedEnum<{
   RuneUnavailable: Record<never, never>
+  UnsupportedBrowser: Record<never, never>
+  RequestedNewSession: Record<never, never>
   Loaded: Record<never, never>
   SignedOut: Record<never, never>
   /** OpenCode moved the chat to a session Vltra lists: Vltra opens it too. */

@@ -1,4 +1,4 @@
-import { leaderTimeout } from '#domain/Keymap'
+import { leaderWaits } from '#domain/Keymap'
 import { Effect, Option, Predicate, Queue, Ref, Schema, Stream } from 'effect'
 import { Mount } from 'effect/ui'
 import { ChatEvent, ChatKeysSchema, OpenChat } from './ChatFrame.ts'
@@ -40,7 +40,6 @@ export const warmRune = Stream.fromEffect(
  * Wait for the requested transcript to paint before revealing it under Vltra's new title. */
 const mount = (frame: HTMLIFrameElement, first: Selection, emit: (event: ChatEvent) => void) => {
   let current = first
-  let leaderSince = first.keys.leader ? Date.now() : 0
   let stopHold = holdFocusFromKeyboard(frame)
   let stopKeys: (() => void) | undefined
   let timer: number | undefined
@@ -66,6 +65,13 @@ const mount = (frame: HTMLIFrameElement, first: Selection, emit: (event: ChatEve
   const open = () => {
     state = 'switching'
     command(current.sessionID)
+  }
+
+  // Don't leave Vltra's controls over Home, Settings, a draft or an unlisted session.
+  const restoreSelection = () => {
+    if (state !== 'shown') return
+    wait()
+    open()
   }
 
   const focus = (key: 'i' | 'terminal') => {
@@ -95,14 +101,18 @@ const mount = (frame: HTMLIFrameElement, first: Selection, emit: (event: ChatEve
       if (mayAutoFocus(pendingFocus !== undefined)) focus(pendingFocus ?? 'i')
       pendingFocus = undefined
       emit(ChatEvent.Loaded())
-    } else if (id !== current.sessionID && current.listed.includes(id)) {
+    } else if (id !== current.sessionID) {
+      if (!current.listed.includes(id)) return restoreSelection()
       current = { ...current, sessionID: id }
       emit(ChatEvent.Followed({ sessionID: id }))
     }
   }
 
   const start = async () => {
-    if (!('promising' in WebAssembly)) return failed()
+    if (!('WebAssembly' in window) || !('promising' in WebAssembly)) {
+      return emit(ChatEvent.UnsupportedBrowser())
+    }
+
     const status = await fetch('/api/vltra/chat/pair', { cache: 'no-store', signal })
 
     if (signal.aborted) return
@@ -119,13 +129,21 @@ const mount = (frame: HTMLIFrameElement, first: Selection, emit: (event: ChatEve
       stopKeys?.()
       stopKeys = forwardChatKeys(frame, () => ({
         ...current.keys,
-        leader: current.keys.leader && Date.now() - leaderSince < leaderTimeout
+        leader: leaderWaits(current.keys.leaderAt, performance.now())
       }))
     },
     { signal }
   )
   frame.addEventListener('rune-ready', open, { signal })
   frame.addEventListener('rune-painted', painted, { signal })
+  frame.addEventListener('rune-outside', restoreSelection, { signal })
+  frame.addEventListener(
+    'rune-new',
+    () => {
+      if (state === 'shown') emit(ChatEvent.RequestedNewSession())
+    },
+    { signal }
+  )
   frame.addEventListener('rune-failed', failed, { signal })
   frame.addEventListener('rune-signed-out', signedOut, { signal })
   document.addEventListener(
@@ -155,7 +173,6 @@ const mount = (frame: HTMLIFrameElement, first: Selection, emit: (event: ChatEve
       if (state === 'shown') command(key)
     },
     select(next: Selection) {
-      if (next.keys.leader && !current.keys.leader) leaderSince = Date.now()
       const changed = current.sessionID !== next.sessionID
       current = next
 

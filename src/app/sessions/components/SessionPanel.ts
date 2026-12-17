@@ -25,6 +25,7 @@ export const PanelItemSchema = Schema.Struct({
 
 export const SessionPanelEvents = UiSchema.TaggedEnum({
   RequestedClose: {},
+  RequestedNewSession: {},
   /** OpenCode moved its chat to another session Vltra lists. */
   Followed: { sessionID: Schema.String },
   RequestedDone: { sessionID: Schema.String },
@@ -38,6 +39,8 @@ export const SessionPanelMessage = UiSchema.TaggedEnum({
   ClickedRetry: {},
   ClickedTerminal: {},
   RuneUnavailable: {},
+  UnsupportedBrowser: {},
+  RequestedNewSession: {},
   LoadedChat: {},
   SignedOut: {},
   CheckedPairing: { available: Schema.Boolean },
@@ -141,7 +144,8 @@ export const SessionPanel = Html.component({
       'signedOut',
       'connecting',
       'failed',
-      'unavailable'
+      'unavailable',
+      'unsupported'
     ]),
     menuOpen: Schema.Boolean
   }),
@@ -154,6 +158,8 @@ export const SessionPanel = Html.component({
     ClickedRetry: $ => $.evolve({ chat: 'loading' }),
     ClickedTerminal: $ => $.evolve({}).run(ToggleTerminal.make({})),
     RuneUnavailable: $ => $.evolve({ chat: 'unavailable' }),
+    UnsupportedBrowser: $ => $.evolve({ chat: 'unsupported' }),
+    RequestedNewSession: $ => $.emit(SessionPanelEvents.RequestedNewSession()),
     LoadedChat: $ => ($.model.chat === 'loading' ? $.evolve({ chat: 'loaded' }) : $.model),
     SignedOut: $ =>
       $.model.chat === 'loaded' || $.model.chat === 'loading'
@@ -293,31 +299,40 @@ export const SessionPanel = Html.component({
         ? h.p
             .class('text-muted-foreground p-4')
             .children('This session is not listed in Vltra, so Vltra has no OpenCode link for it.')
-        : model.chat !== 'loading' && model.chat !== 'loaded' && model.chat !== 'checking'
-          ? ChatPrompt(h, model.chat)
-          : h.div.class('relative min-h-0 flex-1').children(
-              model.chat === 'loading' && RuneSkeleton(h),
-              h.iframe
-                .attrs({
-                  title,
-                  allow: 'clipboard-read; clipboard-write',
-                  referrerpolicy: 'no-referrer'
-                })
-                .class('absolute inset-0 block size-full border-0')
-                .onMount(
-                  RunRunePane({ sessionID, listed: h.props.listed, keys: h.props.keys }).pipe(
-                    Mount.map(event =>
-                      ChatEvent.$match(event, {
-                        RuneUnavailable: () => SessionPanelMessage.RuneUnavailable(),
-                        Loaded: () => SessionPanelMessage.LoadedChat(),
-                        SignedOut: () => SessionPanelMessage.SignedOut(),
-                        Followed: ({ sessionID: followed }) =>
-                          SessionPanelMessage.FollowedChat({ sessionID: followed })
-                      })
+        : model.chat === 'unsupported'
+          ? h.p
+              .attr('role', 'alert')
+              .class('p-4')
+              .children(
+                'Chat requires a browser with WebAssembly JSPI. Open Vltra in an up-to-date Chrome browser.'
+              )
+          : model.chat !== 'loading' && model.chat !== 'loaded' && model.chat !== 'checking'
+            ? ChatPrompt(h, model.chat)
+            : h.div.class('relative min-h-0 flex-1').children(
+                model.chat === 'loading' && RuneSkeleton(h),
+                h.iframe
+                  .attrs({
+                    title,
+                    allow: 'clipboard-read; clipboard-write',
+                    referrerpolicy: 'no-referrer'
+                  })
+                  .class('absolute inset-0 block size-full border-0')
+                  .onMount(
+                    RunRunePane({ sessionID, listed: h.props.listed, keys: h.props.keys }).pipe(
+                      Mount.map(event =>
+                        ChatEvent.$match(event, {
+                          RuneUnavailable: () => SessionPanelMessage.RuneUnavailable(),
+                          UnsupportedBrowser: () => SessionPanelMessage.UnsupportedBrowser(),
+                          RequestedNewSession: () => SessionPanelMessage.RequestedNewSession(),
+                          Loaded: () => SessionPanelMessage.LoadedChat(),
+                          SignedOut: () => SessionPanelMessage.SignedOut(),
+                          Followed: ({ sessionID: followed }) =>
+                            SessionPanelMessage.FollowedChat({ sessionID: followed })
+                        })
+                      )
                     )
                   )
-                )
-            )
+              )
     )
   }
 })

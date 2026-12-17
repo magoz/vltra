@@ -27,9 +27,18 @@
       window.addEventListener('runepanic', failed)
       window.opencodeAuthRejected = () => notify('rune-signed-out')
       window.vltraReady = () => queueMicrotask(() => notify('rune-ready'))
-      window.vltraFrame = (id, covered, terminal) => {
+      window.vltraNewSession = () => queueMicrotask(() => notify('rune-new'))
+      window.vltraFrame = (id, outside, covered, terminal) => {
         root.toggleAttribute('data-covered', covered || terminal)
         root.toggleAttribute('data-terminal', terminal)
+        // A session can have no painted transcript while it opens. Only reject a real route exit.
+        if (outside) {
+          if (root.dataset.session) {
+            delete root.dataset.session
+            queueMicrotask(() => notify('rune-outside'))
+          }
+          return
+        }
         if (!id || id === root.dataset.session) return
         root.dataset.session = id
         queueMicrotask(() => notify('rune-painted'))

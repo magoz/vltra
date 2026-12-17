@@ -29,13 +29,14 @@ export const OpenSessionPanel = ShellDef.fragment(
           keymap: state.keymap,
           installed: model.appWindow.standalone || model.appWindow.overlay,
           mac: h.props.mac,
-          leader: model.leaderAt !== null
+          leaderAt: model.leaderAt
         },
         phone: model.phone,
         now
       },
       onEmit: {
         RequestedClose: () => ShellMessage.RequestedCloseSessionPanel(),
+        RequestedNewSession: () => ShellMessage.ClickedNewSession(),
         Followed: ({ sessionID: followed }) =>
           ShellMessage.FollowedSessionPanel({ sessionID: followed }),
         RequestedDone: ({ sessionID: done }) => ShellMessage.ClickedDone({ sessionID: done }),

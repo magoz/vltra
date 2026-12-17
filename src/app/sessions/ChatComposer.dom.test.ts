@@ -25,6 +25,8 @@ const pointer = (fine: boolean) =>
 beforeEach(() => pointer(true))
 
 afterEach(() => {
+  releaseFocus()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   document.body.replaceChildren()
 })
@@ -57,6 +59,7 @@ describe('chat composer', () => {
   })
 
   it('a session opened from the keyboard keeps the focus in Vltra until a click or `i`', () => {
+    vi.useFakeTimers()
     trackInput()
 
     const frame = chatFrame()
@@ -70,7 +73,8 @@ describe('chat composer', () => {
 
     expect(isHoldingFocus()).toBe(true)
 
-    // Vltra's own auto-focus asks first, and leaves the keyboard alone.
+    // A cold WASM load can take longer than the old composer's ten-second timeout.
+    vi.advanceTimersByTime(15_000)
     expect(mayAutoFocus()).toBe(false)
     expect(document.activeElement).toBe(row)
 

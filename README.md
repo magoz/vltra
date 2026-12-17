@@ -5,8 +5,8 @@ which sessions need you (blocked on a permission or question, or finished and no
 which are working (and which look stuck), grouped by project and worktree. Open any session's
 chat inline, mark it done, move to the next one.
 
-- **Focus**: only what needs you; `h` marks the open session done and opens the next.
-- **Agents**: a board, `Need you | Working | Done`.
+- **Agents**: what needs you beside the embedded [Rune chat](rune/README.md); `e` marks the
+  open session done and opens the next.
 - **Projects**: every project and worktree, with PR status; retire merged worktrees.
 - **Stats**: charts of OpenCode's own usage data.
 - **Launcher** (`⌘K`): new session, or new worktree + task with a suggested branch name.
@@ -26,8 +26,9 @@ in a signed-out chat. Mutations reject cross-site requests.
 ## Requirements
 
 - Node 24, pnpm 11
-- OpenCode **2.2.6** running as a service on the same machine (`opencode serve --service`);
+- OpenCode **2.5.1** running as a service on the same machine (`opencode serve --service`);
   Vltra discovers it and never starts one
+- [Rune build prerequisites](rune/README.md#build) and a browser with WebAssembly JSPI
 - `git`, and `gh` (logged in) for PR status
 - HTTPS in front of it for the phone and Web Push (e.g. Caddy)
 
@@ -35,11 +36,13 @@ in a signed-out chat. Mutations reject cross-site requests.
 
 ```bash
 pnpm install
-pnpm dev                                    # https://vltra.localhost (portless)
-pnpm build && pnpm start -H 127.0.0.1 -p 3940
+pnpm rune:build
+pnpm build:app
+pnpm start:app                              # http://127.0.0.1:3940
 ```
 
-For development against a throwaway OpenCode server, set `OPENCODE_URL` / `OPENCODE_PASSWORD`.
+For development, set `OPENCODE_URL` / `OPENCODE_PASSWORD` to a throwaway service and run
+`pnpm server:dev` and `pnpm client:dev` separately after building Rune.
 
 ## Configure
 
@@ -60,7 +63,7 @@ All variables: [`AGENTS.md`](AGENTS.md#configuration).
 pnpm verify   # format + typecheck + lint + test + build
 ```
 
-The integration suite starts an isolated `opencode serve` 2.2.6 (skipped if the binary is
+The integration suite starts an isolated `opencode serve` 2.5.1 (skipped if the binary is
 missing or another version) and never touches a live service.
 
 ## License
