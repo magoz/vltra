@@ -42,6 +42,16 @@ export const serverRoutes = (options: Pick<ServerOptions, 'openCode' | 'build' |
     vltraApiRoutes(options.build),
     rpcRoutes,
     vltraNotFound,
+    // The published session link opens our Rune panel, not the service's standalone web app.
+    HttpRouter.add(
+      'GET',
+      '/server/:key/session/:id',
+      Effect.gen(function* () {
+        const { id } = yield* HttpRouter.params
+
+        return HttpServerResponse.redirect(`/?session=${encodeURIComponent(id ?? '')}`)
+      })
+    ),
     clientFilesRoutes(options.client),
     Layer.merge(
       chatPairingRoutes(options.openCode),

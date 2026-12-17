@@ -5,7 +5,7 @@ import type {
   Location,
   Model,
   OpenCodeClient,
-  OpenCodeEvent,
+  OpenCodeEvent as ProtocolEvent,
   Permission,
   Project,
   Session,
@@ -506,7 +506,7 @@ export const toFileChange = (diff: FileDiffInfo): FileChange => ({
   status: diff.status
 })
 
-type StatsOutput = Effect.Success<ReturnType<OpenCodeClient['session']['stats']>>
+type StatsOutput = Effect.Success<ReturnType<OpenCodeClient['experimental']['session']['stats']>>
 
 const toTokenCounts = (tokens: StatsOutput['tokens']): TokenCounts => ({
   input: tokens.input,
@@ -547,7 +547,12 @@ export const toSessionStats = (stats: StatsOutput): SessionStats => ({
   }))
 })
 
-type SessionLogItem = Stream.Success<ReturnType<OpenCodeClient['session']['log']>>
+// Replayed protocol events include resync; live job events allow explicit undefined progress.
+type OpenCodeEvent =
+  | ProtocolEvent
+  | Stream.Success<ReturnType<OpenCodeClient['event']['subscribe']>>
+
+type SessionLogItem = Stream.Success<ReturnType<OpenCodeClient['experimental']['session']['log']>>
 
 /** How a run ended, as recorded in the session's durable log. */
 export type RunEnd = { readonly outcome: Outcome; readonly reason: InterruptReason | undefined }

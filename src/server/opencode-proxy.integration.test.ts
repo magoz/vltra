@@ -276,7 +276,7 @@ describe('OpenCode proxy', () => {
 
       expect(yield* read(proxy.origin)).toEqual({
         origin: origin.origin,
-        cookie: 'oc_session=abc',
+        cookie: null,
         query: '/api/headers?x=1'
       })
       expect(yield* read('https://evil.example')).toMatchObject({
@@ -323,7 +323,7 @@ describe('OpenCode proxy', () => {
 
       expect(yield* decodeSeenFrame(yield* Queue.take(frames))).toEqual({
         origin: origin.origin,
-        cookie: 'oc_session=abc',
+        cookie: null,
         query: '/api/pty/pty_1/connect?ticket=t1'
       })
 

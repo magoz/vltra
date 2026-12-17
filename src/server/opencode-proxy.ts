@@ -8,12 +8,13 @@ import {
   HttpServerResponse
 } from 'effect/http'
 import type { NonEmptyReadonlyArray } from 'effect/Array'
-import type { Headers, HttpServerError } from 'effect/http'
+import type { HttpServerError } from 'effect/http'
 import * as Socket from 'effect/socket/Socket'
+import { openCodeWebUrl } from '@/lib/data/vltra/store'
+import { chatAuthorization } from '@/server/chat-credentials'
 import { isSameOrigin } from '@/server/http/same-origin'
 
-// Serves OpenCode's web UI and API from Vltra's own origin (DESIGN.md "Session panel"), as
-// `proxy.ts` does under Next: bodies stream both ways (the event stream, pasted images, no size
+// Serves OpenCode's API from Vltra's own origin. Bodies stream both ways (the event stream, pasted images, no size
 // cap), WebSockets (terminals) are bridged frame by frame, and redirects and compression pass
 // through untouched (the undici client neither follows nor decodes).
 
@@ -26,11 +27,12 @@ const hopByHop: ReadonlySet<string> = new Set([
   'te',
   'trailer',
   'upgrade',
-  'host'
+  'host',
+  'cookie'
 ])
 
 // A WebSocket's handshake is the upstream client's own; only the request's other headers (the
-// pairing cookie, `Origin`, the user agent) go to OpenCode.
+// authorization, `Origin`, the user agent) go to OpenCode.
 const handshakeOnly: ReadonlySet<string> = new Set([
   ...hopByHop,
   'content-length',
@@ -40,17 +42,14 @@ const handshakeOnly: ReadonlySet<string> = new Set([
   'sec-websocket-protocol'
 ])
 
-/**
- * The headers OpenCode gets. OpenCode honours its pairing cookie only when `Origin` (if sent)
- * names its own host (`authorizedSessionCookie` in `server/src/middleware/authorization.ts`), so a
- * request from Vltra's own origin carries the target's origin instead; any other origin passes
- * through and OpenCode refuses the cookie, as it would without the proxy.
- */
-export const forwardedHeaders = (
-  headers: Headers.Headers,
+// Cookies end here. Prefer explicit client credentials (including ocb) to browser pairing.
+const forwardedHeaders = (
+  request: HttpServerRequest.HttpServerRequest,
   target: URL,
+  web: URL,
   drop: ReadonlySet<string> = hopByHop
 ) => {
+  const headers = request.headers
   const forwarded: Record<string, string> = {}
 
   for (const [name, value] of Object.entries(headers)) {
@@ -60,6 +59,12 @@ export const forwardedHeaders = (
   const sameOrigin = isSameOrigin({ get: name => headers[name] ?? null })
 
   if (forwarded['origin'] !== undefined && sameOrigin) forwarded['origin'] = target.origin
+
+  if (forwarded['authorization'] === undefined && request.url.startsWith('/api/')) {
+    const authorization = chatAuthorization(request, web)
+
+    if (authorization !== undefined) forwarded['authorization'] = authorization
+  }
 
   return forwarded
 }
@@ -72,7 +77,7 @@ const isWebSocket = (request: HttpServerRequest.HttpServerRequest) =>
 
 const badGateway = HttpServerResponse.text('OpenCode is unreachable', { status: 502 })
 
-const proxyHttp = (request: HttpServerRequest.HttpServerRequest, target: URL) =>
+const proxyHttp = (request: HttpServerRequest.HttpServerRequest, target: URL, web: URL) =>
   Effect.gen(function* () {
     const method = request.method
 
@@ -84,7 +89,7 @@ const proxyHttp = (request: HttpServerRequest.HttpServerRequest, target: URL) =>
     const declaredLength = Number(request.headers['content-length'])
 
     const outgoing = HttpClientRequest.make(method)(upstreamUrl(request, target), {
-      headers: forwardedHeaders(request.headers, target)
+      headers: forwardedHeaders(request, target, web)
     })
 
     const withBody = HttpMethod.hasBody(method)
@@ -98,8 +103,8 @@ const proxyHttp = (request: HttpServerRequest.HttpServerRequest, target: URL) =>
 
     return HttpServerResponse.fromClientResponse(response)
   }).pipe(
-    Effect.catchTag('HttpClientError', error =>
-      Effect.as(Effect.logWarning('OpenCode proxy request failed', error), badGateway)
+    Effect.catchTag('HttpClientError', () =>
+      Effect.as(Effect.logWarning('OpenCode proxy request failed'), badGateway)
     )
   )
 
@@ -137,7 +142,7 @@ const pipe = (from: Socket.Socket, to: Socket.Writer) =>
 // answered as an HTTP error, never opened then closed.
 const refusedSocket = HttpServerResponse.text('OpenCode refused the WebSocket', { status: 502 })
 
-const proxyWebSocket = (request: HttpServerRequest.HttpServerRequest, target: URL) =>
+const proxyWebSocket = (request: HttpServerRequest.HttpServerRequest, target: URL, web: URL) =>
   Effect.gen(function* () {
     const url = upstreamUrl(request, target)
 
@@ -149,7 +154,7 @@ const proxyWebSocket = (request: HttpServerRequest.HttpServerRequest, target: UR
       .filter(protocol => protocol !== '')
 
     const upstream = yield* Socket.makeWebSocket(url.href, {
-      headers: forwardedHeaders(request.headers, target, handshakeOnly),
+      headers: forwardedHeaders(request, target, web, handshakeOnly),
       protocols,
       openTimeout: '10 seconds'
     })
@@ -168,23 +173,30 @@ const proxyWebSocket = (request: HttpServerRequest.HttpServerRequest, target: UR
         return HttpServerResponse.empty()
       })
     ).pipe(
-      Effect.catchTag('SocketError', error =>
-        Effect.as(Effect.logWarning('OpenCode refused a WebSocket', error.message), refusedSocket)
+      Effect.catchTag('SocketError', () =>
+        Effect.as(Effect.logWarning('OpenCode refused a WebSocket'), refusedSocket)
       )
     )
   })
 
 /** One handler for every OpenCode path: HTTP requests and WebSocket upgrades. */
 export const proxyOpenCode =
-  (target: URL) =>
+  (target: URL, web: URL) =>
   (
     request: HttpServerRequest.HttpServerRequest
   ): Effect.Effect<
     HttpServerResponse.HttpServerResponse,
     HttpServerError.HttpServerError,
     HttpClient.HttpClient | Socket.WebSocketConstructor
-  > =>
-    isWebSocket(request) ? proxyWebSocket(request, target) : proxyHttp(request, target)
+  > => {
+    if (URL.parse(request.url, target)?.origin !== target.origin) {
+      return Effect.succeed(HttpServerResponse.empty({ status: 400 }))
+    }
+
+    return isWebSocket(request)
+      ? proxyWebSocket(request, target, web)
+      : proxyHttp(request, target, web)
+  }
 
 /**
  * Routes `paths` (every method) to OpenCode at `target`, with the HTTP client and WebSocket
@@ -195,7 +207,7 @@ export const openCodeProxyRoutes = (target: URL, paths: ReadonlyArray<HttpRouter
     Effect.gen(function* () {
       const router = yield* HttpRouter.HttpRouter
       const context = yield* Effect.context<HttpClient.HttpClient | Socket.WebSocketConstructor>()
-      const handle = proxyOpenCode(target)
+      const handle = proxyOpenCode(target, yield* openCodeWebUrl.pipe(Effect.orDie))
 
       for (const path of paths) {
         yield* router.add('*', path, request => Effect.provideContext(handle(request), context))

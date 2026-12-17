@@ -492,7 +492,7 @@ const makeConnection = (
           const id = yield* decodeSessionId(sessionID)
 
           // `follow: false` replays the durable log and ends after its `log.synced` marker.
-          const end = yield* client.session.log({ sessionID: id, follow: false }).pipe(
+          const end = yield* client.experimental.session.log({ sessionID: id, follow: false }).pipe(
             Stream.takeUntil(item => item.type === 'log.synced'),
             Stream.runFold((): RunEnd | undefined => undefined, latestRunEnd),
             Effect.timeout(logTimeout),
@@ -609,7 +609,7 @@ const makeConnection = (
           return toSessionRecord(info)
         }),
       generateText: prompt =>
-        client.generate
+        client.experimental.generate
           .text({ prompt, model: Option.getOrUndefined(decodeModelRef(suggestionModel)) })
           .pipe(
             refusable('generate.text'),
@@ -619,7 +619,7 @@ const makeConnection = (
         Effect.gen(function* () {
           const project = projectID === undefined ? undefined : yield* decodeProjectId(projectID)
 
-          const stats = yield* client.session
+          const stats = yield* client.experimental.session
             .stats({ from, to, project, timezone, tools })
             .pipe(refusable('session.stats', statsTimeout))
 

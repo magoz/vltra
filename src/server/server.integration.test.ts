@@ -154,15 +154,44 @@ describe.skipIf(!binary.available)('Vltra server against a real opencode serve',
       if (setCookie === undefined) return yield* Effect.die('Missing pairing cookie')
 
       expect(setCookie.includes('HttpOnly')).toBe(true)
-      expect(setCookie.includes('SameSite=Lax')).toBe(true)
+      expect(setCookie.includes('SameSite=Strict')).toBe(true)
+      expect(setCookie.includes('Secure')).toBe(true)
+      expect(setCookie.startsWith('__Host-vltra-chat=')).toBe(true)
       expect(setCookie.includes(openCode.password)).toBe(false)
 
       const cookie = setCookie.split(';')[0] ?? ''
       const signedIn = { headers: { ...headers, cookie } }
 
       expect((yield* fetchFrom(pair, signedIn)).status).toBe(204)
-      expect((yield* fetchFrom(new URL('/api/info', origin), signedIn)).status).toBe(200)
+
+      const info = new URL('/api/info', origin)
+
+      const read = (extra: Record<string, string>) =>
+        fetchFrom(info, { headers: { ...signedIn.headers, ...extra } }).pipe(
+          Effect.map(r => r.status)
+        )
+
+      expect(yield* read({})).toBe(200)
+      expect(yield* read({ origin: 'https://other.test' })).toBe(401)
+      expect(yield* read({ origin: 'http://vltra.test' })).toBe(401)
+      expect(yield* read({ 'sec-fetch-site': 'same-site' })).toBe(403)
+      expect(yield* read({ 'x-forwarded-host': 'other.test' })).toBe(401)
+      expect(yield* read({ authorization: 'Basic invalid' })).toBe(401)
+      expect(yield* read({ cookie: `${cookie}x` })).toBe(401)
+
+      const get = { cookie, 'x-forwarded-host': 'vltra.test' }
+
+      expect((yield* fetchFrom(info, { headers: get })).status).toBe(401)
+      expect(
+        (yield* fetchFrom(info, { headers: { ...get, 'sec-fetch-site': 'same-origin' } })).status
+      ).toBe(200)
+      expect(
+        (yield* fetchFrom(pair, { headers: { ...get, 'sec-fetch-site': 'same-origin' } })).status
+      ).toBe(204)
       expect((yield* fetchFrom(pair)).status).toBe(401)
+      yield* openCode.stop
+      yield* openCode.start
+      expect((yield* fetchFrom(pair, signedIn)).status).toBe(204)
     }).pipe(Effect.scoped)
   )
 
@@ -290,17 +319,15 @@ describe.skipIf(!binary.available)('Vltra server against a real opencode serve',
 
       expect([apiAsPage.status, yield* textOf(apiAsPage)]).toEqual([404, '{"error":"Not found"}'])
 
-      // OpenCode's `/assets/` stays OpenCode's: never the client's page.
+      // Missing assets never fall back to the client's page.
       const openCodeAsset = yield* fetchFrom(at('/assets/nope.js'), asPage)
 
       expect(yield* textOf(openCodeAsset)).not.toBe(clientPage)
 
-      // OpenCode's web UI, same-origin.
-      const authorization = `Basic ${btoa(`opencode:${openCode.password}`)}`
-      const ui = yield* fetchFrom(at('/new-session'), { headers: { authorization } })
+      const ui = yield* fetchFrom(at('/server/local/session/ses_1'), asPage)
 
-      expect(ui.status).toBe(200)
-      expect(ui.headers.get('content-type')).toContain('text/html')
+      expect(ui.url).toBe(at('/?session=ses_1').href)
+      expect(yield* textOf(ui)).toBe(clientPage)
 
       // Shutdown with the event stream still open: the stream ends and the server stops well
       // within the 3 s deadline.

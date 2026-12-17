@@ -11,7 +11,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 # PROJECT KNOWLEDGE BASE
 
 **Production:** the Effect UI client and Node server with embedded Rune (`rune/README.md`).
-Build `pnpm rune:build` before `pnpm build:app`. The Next app's `app/*.tsx` chat, tab cleanup
+Build `pnpm rune:build` before `pnpm build:app`. OpenCode 2.6 uses JSON pairing. Vltra owns the
+HttpOnly chat cookie (`src/server/chat-pairing.ts`); only same-origin API requests use it as
+Basic auth (`chat-credentials.ts`, `opencode-proxy.ts`). The Next app's `app/*.tsx` chat, tab cleanup
 and proxy notes below describe the legacy app only. Test only with an isolated server.
 
 ## OVERVIEW
@@ -868,10 +870,10 @@ merge-base --is-ancestor`, answers kept; a PR head never fetched here counts as 
   `src/app/**/*.dom.test.ts`, what a Scene or Play cannot reach, the chat frame's keys and focus).
 - Effect tests use `@effect/vitest`; backoff/timeouts use `TestClock`. Fake services with typed
   layers (`src/lib/services/opencode/testing/fake-opencode.ts`); `vi.mock` is a lint error.
-- The integration suite starts a real, isolated `opencode serve` (v2.5.1) on a random loopback
+- The integration suite starts a real, isolated `opencode serve` (v2.6.1) on a random loopback
   port: temp HOME/XDG/TMPDIR/config, rebuilt env (no provider keys), dead outbound proxy, and an
   unavailable model, so it never calls a model or touches `~/.local/share/opencode` or the live
-  service. It skips with a message when the binary is missing or not 2.5.1 (`OPENCODE_BIN`).
+  service. It skips with a message when the binary is missing or not 2.6.1 (`OPENCODE_BIN`).
 - Never point any test at the live service (127.0.0.1:49374). Tests must pass `OPENCODE_URL` /
   `OPENCODE_PASSWORD` through the layer config and assert the connection URL.
 

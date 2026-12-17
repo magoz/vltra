@@ -417,11 +417,12 @@ prompt and subagents are all in the chat):
   to another root changes Vltra's selection immediately; children stay under their root. Vltra's chords work
   while typing; the terminal keeps its Ctrl keys. OpenCode's palette is `⌘P`.
 - **Pairing**: anyone with access to Vltra can pair their browser with OpenCode.
-  When OpenCode rejects the browser's cookie, the pane shows
+  When Vltra has no browser session or OpenCode rejects its token, the pane shows
   “This browser is signed out of OpenCode.” and **Connect to OpenCode** in the centre, on desktop
   and phone. A click pairs at Vltra's configured origin, checks the cookie and reopens the selected
   chat in place. The toolbar stays. On failure: **Try again**.
-  The server redeems the code; the page gets only an HttpOnly cookie.
+  Vltra redeems the code for a token, sets its own HttpOnly cookie and translates it to Basic
+  only for same-origin OpenCode API traffic. Explicit client credentials take precedence.
 - **Toolbar**: state, age, project and worktree, PR, Reopen, `>_` (toggle the persistent
   session terminal) and close. On the phone: Back, state and location, Done and a menu.
 - Live via SSE. Installable to the phone home screen.
@@ -704,7 +705,7 @@ On purpose:
 - **No database**: all state comes from OpenCode (including "seen"); vltra is stateless (its
   files hold the Web Push keys and devices, "Notifications", the user's settings, "Settings",
   and the host panel's last hour and day, "Host"; never session state).
-- **Effect pinned to `4.2.1`**, overriding `@opencode/client@2.5.1`'s exact `4.1.0` peer, so
+- **Effect pinned to `4.2.1`**, overriding `@opencode/client@2.6.1`'s exact `4.1.0` peer, so
   there is one Effect runtime; each client or Effect bump re-runs the integration suite.
 - **Long-lived watcher inside Node**: one watcher per process; routes and RPCs read its state
   (`patterns/LONG_LIVED_WATCHER.md`).

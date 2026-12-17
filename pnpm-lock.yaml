@@ -21,8 +21,8 @@ importers:
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1(patch_hash=3c629d22041e231c5369b91731e832ee85046713250f26920eba012be6032a40))(redis@6.2.1)
       '@opencode/client':
-        specifier: 2.5.1
-        version: 2.5.1(effect@4.2.1(patch_hash=3c629d22041e231c5369b91731e832ee85046713250f26920eba012be6032a40))
+        specifier: 2.6.1
+        version: 2.6.1(effect@4.2.1(patch_hash=3c629d22041e231c5369b91731e832ee85046713250f26920eba012be6032a40))
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -82,8 +82,8 @@ importers:
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1(patch_hash=3c629d22041e231c5369b91731e832ee85046713250f26920eba012be6032a40))(vitest@5.1.2(@types/node@24.19.0)(jsdom@27.4.0)(vite@8.3.8(@types/node@24.19.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))
       '@opencode/protocol':
-        specifier: 2.5.1
-        version: 2.5.1
+        specifier: 2.6.1
+        version: 2.6.1
       '@oxlint/plugins':
         specifier: 1.78.0
         version: 1.78.0
@@ -871,8 +871,8 @@ packages:
     resolution: {integrity: sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg==}
     engines: {node: '>= 8'}
 
-  '@opencode/client@2.5.1':
-    resolution: {integrity: sha512-BjRH9kN2Tazqr0Vr/dJE4NWzkxJTWodoBaBwLdfUC7AOn3NyMocRaQggEFrDyWHdXBpwg/1Uywt0d6JSVFKZ1w==}
+  '@opencode/client@2.6.1':
+    resolution: {integrity: sha512-qCLwqgv7wtEEot9AAagLPiQwivx0I+De1ICOcPxMEOG1/QFoQ6j7R9aU3x1Dhy3A5d9PaH8/3mZgHTCL48uoBA==}
     peerDependencies:
       effect: 4.2.1
       solid-js: '>=1.9.0'
@@ -882,11 +882,11 @@ packages:
       solid-js:
         optional: true
 
-  '@opencode/protocol@2.5.1':
-    resolution: {integrity: sha512-r6DUVq/WBs4JgldGWiOBpjs1/cMrKzfXtUjkevtsDvYzG9XURJahYu7f4rDd1Tl4j+YE6x/H9EgQG35ZM2EcXw==}
+  '@opencode/protocol@2.6.1':
+    resolution: {integrity: sha512-rdmGuZu2TzGsG4tSxXgj2nZKMnwUm6ePjHlL9tLQIegUWa4NmhvhuKMf7AmEfRm26tUPoSgHZjLzM8u++LMckw==}
 
-  '@opencode/schema@2.5.1':
-    resolution: {integrity: sha512-kiyhL+hGlK6gH1Tq7hSgGo+CYibDKUPVEHAr6tsQOAuzWppLC5BNVlxbr2RsXO8lXD2EykgGrcWtAOCcz5HSfA==}
+  '@opencode/schema@2.6.1':
+    resolution: {integrity: sha512-SWx0h7iJUaDL3OhL3/zsGKFxWq+bVBgMD6hJPpqTvX4ABCh4Dz4o2ANDbSrql2qe4WDxslZAp8iiCt1pNVMCZQ==}
 
   '@oxc-project/types@0.156.0':
     resolution: {integrity: sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==}
@@ -3958,19 +3958,19 @@ snapshots:
       '@nodelib/fs.scandir': 2.1.5
       fastq: 1.20.3
 
-  '@opencode/client@2.5.1(effect@4.2.1(patch_hash=3c629d22041e231c5369b91731e832ee85046713250f26920eba012be6032a40))':
+  '@opencode/client@2.6.1(effect@4.2.1(patch_hash=3c629d22041e231c5369b91731e832ee85046713250f26920eba012be6032a40))':
     dependencies:
-      '@opencode/protocol': 2.5.1
-      '@opencode/schema': 2.5.1
+      '@opencode/protocol': 2.6.1
+      '@opencode/schema': 2.6.1
     optionalDependencies:
       effect: 4.2.1(patch_hash=3c629d22041e231c5369b91731e832ee85046713250f26920eba012be6032a40)
 
-  '@opencode/protocol@2.5.1':
+  '@opencode/protocol@2.6.1':
     dependencies:
-      '@opencode/schema': 2.5.1
+      '@opencode/schema': 2.6.1
       effect: 4.2.1(patch_hash=3c629d22041e231c5369b91731e832ee85046713250f26920eba012be6032a40)
 
-  '@opencode/schema@2.5.1':
+  '@opencode/schema@2.6.1':
     dependencies:
       '@standard-schema/spec': 1.1.0
       effect: 4.2.1(patch_hash=3c629d22041e231c5369b91731e832ee85046713250f26920eba012be6032a40)

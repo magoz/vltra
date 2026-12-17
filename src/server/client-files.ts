@@ -2,8 +2,7 @@ import { Effect, Layer } from 'effect'
 import { HttpRouter, HttpServerRespondable, HttpStaticServer } from 'effect/http'
 
 /**
- * Where the client build puts its hashed chunks and assets (`vite.config.ts`'s `assetsDir`): never
- * `/assets/`, which is OpenCode's (its web UI, proxied for the chat).
+ * Where the client build puts its hashed chunks and assets (`vite.config.ts`'s `assetsDir`).
  */
 export const clientAssetsPath = '/_app'
 

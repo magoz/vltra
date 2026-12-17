@@ -58,16 +58,16 @@ must end after it starts"); Vltra shows it as empty.
 The launcher (`src/lib/data/vltra/launcher.ts`, `launches.ts`) adds these, each mapped in
 `mapping.ts` and exposed on `OpenCodeConnection`:
 
-| Purpose                   | Call                                                                 |
-| ------------------------- | -------------------------------------------------------------------- |
-| Register / resolve a repo | `GET /api/location?location[directory]=…` (`location.get`)           |
-| Create a worktree         | `POST /api/worktree { projectID, name }` (`worktree.create`)         |
-| Retire a worktree         | `DELETE /api/worktree { projectID, directory, force: false }`        |
-| Delete a session          | `DELETE /api/session/:id` (Projects' Delete; not found = done)       |
-| A worktree list           | `GET /api/worktree?projectID=…` (`[{ directory, strategy? }]`)       |
-| Create a session          | `POST /api/session { location: { directory }, title }`               |
-| Send the task             | `POST /api/session/:id/prompt { text }` (returns the queued message) |
-| One branch name           | `POST /api/experimental/generate { prompt }` (`generate.text`)       |
+| Purpose                   | Call                                                                             |
+| ------------------------- | -------------------------------------------------------------------------------- |
+| Register / resolve a repo | `GET /api/location?location[directory]=…` (`location.get`)                       |
+| Create a worktree         | `POST /api/worktree { projectID, name }` (`worktree.create`)                     |
+| Retire a worktree         | `DELETE /api/worktree { projectID, directory, force: false }`                    |
+| Delete a session          | `DELETE /api/session/:id` (Projects' Delete; not found = done)                   |
+| A worktree list           | `GET /api/worktree?projectID=…` (`[{ directory, strategy? }]`)                   |
+| Create a session          | `POST /api/session { location: { directory }, title }`                           |
+| Send the task             | `POST /api/session/:id/prompt { text }` (returns the queued message)             |
+| One branch name           | `POST /api/experimental/generate/text { prompt }` (`experimental.generate.text`) |
 
 - `location.get` registers the project of a directory OpenCode never opened and returns
   `{ directory, project: { id, directory, canonical } }`; Vltra keeps `project.canonical` as the
@@ -169,7 +169,8 @@ a session's panel posts `POST /api/session/:id/view { idle }` for OpenCode's unr
 
 ## Embedded chat
 
-The Effect UI client builds OpenCode's Rune app separately from the service. See
+The Effect UI client builds Rune separately. With 2.6.1 the server redeems `/auth/connect/:code`
+as JSON and proxies the paired token as Basic auth. OpenCode no longer sets browser cookies. See
 [`rune/README.md`](../rune/README.md) for the bridge, credentials, draft recovery and checks.
 
 ## Legacy Next web UI internals (chat iframe)

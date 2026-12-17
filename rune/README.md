@@ -23,8 +23,18 @@ HTTP, streaming and synchronization. Vltra owns selection, the URL, pairing and 
   `i` focuses the editor; `u` and `d` scroll half the measured timeline height, `G` to the end.
   Rune reports when menus, title editing or a terminal own the keys. The terminal keeps Ctrl
   chords; use the toolbar toggle to leave it when no Command key is available.
-- Use `SameOrigin` credentials on the web client's requests so the 2.5.1 HttpOnly pairing cookie
-  works through Vltra's proxy. Revisit this when updating the **server**: 2.6.0 changed pairing.
+- Use `SameOrigin` credentials for API, events and ticket requests. Drop these hunks once the
+  pinned client includes [upstream #72181](https://github.com/anomalyco/opencode/pull/72181).
+
+## Browser pairing
+
+Click **Connect to OpenCode** once per browser and origin. Vltra redeems a one-time code with
+`Accept: application/json` and sets its own host-only, HttpOnly, SameSite=Strict cookie
+(`__Host-vltra-chat` with Secure on HTTPS). No credentials in JS storage or the frame URL.
+The proxy strips cookies and uses the paired token for Basic auth on same-origin API requests,
+including SSE and WebSockets. Clients such as the terminal keep their own Authorization header.
+Password rotation revokes paired tokens; reopen the session and connect again. The old OpenCode
+cookie is ignored. Anyone on the private network with access to Vltra can pair.
 
 The desktop toolbar's **`>_`** toggles OpenCode's persistent terminal for the current session.
 New shells start in the session directory on Box. Hide and reopen to resume; close a terminal tab
@@ -65,10 +75,10 @@ settings, host history and push files. Never run two notifiers against one servi
 
 ## Recover a draft from the previous web UI
 
-Rune does not import the previous UI's unsent IndexedDB drafts. On the **same browser and origin**,
-open the old session link (`links.web` in `/api/vltra`, still served by the 2.5.1 proxy), then copy
-the draft into Rune. For a Rune draft on a preview origin, reopen that preview instead. Don't clear
-site data. Sent messages and session history live on the shared server.
+Rune does not import the previous UI's unsent IndexedDB drafts. Copy those before upgrading the
+server: 2.6 no longer serves that UI. Afterwards the original browser still holds the data in
+DevTools → Application → IndexedDB on that origin. Session links now open Vltra. For a Rune draft
+on a preview origin, reopen that preview. Sent messages and session history live on the server.
 
 ## Update OpenCode
 
@@ -81,7 +91,7 @@ session shell. Test the built client against the target server before shipping.
 ## Check against a throwaway service
 
 Use `startOpenCodeServer` from `src/lib/services/opencode/testing/opencode-server.ts` with the
-installed 2.5.1 binary and a local fake provider. Pass its URL and password to the Node server, set
+installed 2.6.1 binary and a local fake provider. Pass its URL and password to the Node server, set
 the web origin to the test server, isolate all state paths and disable notifications. Test two
 sessions with different text, the connection button, `1`/`2` switching, drafts, paste, model and
 agent menus, streaming, Stop, pending requests, closing/reopening and retry. Rename with Enter,

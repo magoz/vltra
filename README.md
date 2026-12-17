@@ -26,7 +26,7 @@ in a signed-out chat. Mutations reject cross-site requests.
 ## Requirements
 
 - Node 24, pnpm 11
-- OpenCode **2.5.1** running as a service on the same machine (`opencode serve --service`);
+- OpenCode **2.6.1** running as a service on the same machine (`opencode serve --service`);
   Vltra discovers it and never starts one
 - [Rune build prerequisites](rune/README.md#build) and a browser with WebAssembly JSPI
 - `git`, and `gh` (logged in) for PR status
@@ -65,7 +65,7 @@ All variables: [`AGENTS.md`](AGENTS.md#configuration).
 pnpm verify   # format + typecheck + lint + test + build
 ```
 
-The integration suite starts an isolated `opencode serve` 2.5.1 (skipped if the binary is
+The integration suite starts an isolated `opencode serve` 2.6.1 (skipped if the binary is
 missing or another version) and never touches a live service.
 
 ## License
