@@ -148,21 +148,23 @@ export const waitText = (row: VltraRow, now: number): Described | undefined => {
 }
 
 /**
- * The services a session left running (shells listening on a port): `serving :3000` (or
- * `serving :3000, :6006`), with their commands for a tooltip; else nothing.
+ * Show up to three distinct ports inline. Keep the full list in the tooltip when shortened.
  */
 export const servingText = (row: VltraRow): Described | undefined => {
   const services = servicesOf(row)
 
   if (services.length === 0) return undefined
 
-  const ports = Array.from(new Set(services.flatMap(service => service.ports))).toSorted(
-    (a, b) => a - b
-  )
+  const ports = Array.from(new Set(services.flatMap(service => service.ports)))
+    .toSorted((a, b) => a - b)
+    .map(port => `:${port}`)
+  const visible = ports.slice(0, 3)
+  const shortened = ports.length > visible.length
+  const commands = services.map(service => service.command).join('\n')
 
   return {
-    text: `serving ${ports.map(port => `:${port}`).join(', ')}`,
-    details: services.map(service => service.command).join('\n')
+    text: `serving ${visible.join(', ')}${shortened ? '…' : ''}`,
+    details: shortened ? `${ports.join(', ')}\n${commands}` : commands
   }
 }
 
