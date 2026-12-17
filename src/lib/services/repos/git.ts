@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { Option, Schema } from 'effect'
 import type { PullRequest, WorktreeOwner } from '@/domain/Vltra'
+import type { BranchHistory } from './service'
 
 // Pure readers for what git, gh and the dotfiles plugin write. Everything shaped by them stops
 // here.
@@ -72,6 +73,9 @@ const Marker = Schema.fromJsonString(
 
 const decodeMarker = Schema.decodeUnknownOption(Marker)
 
+const markerBranch = (marker: Option.Option<string>) =>
+  Option.map(Option.flatMap(marker, decodeMarker), value => value.branch)
+
 /**
  * Who owns a linked worktree, from its marker's text (if any): `dotfiles` only when the marker is
  * the plugin's and names the worktree's current branch.
@@ -80,10 +84,33 @@ export const markerOwner = (
   marker: Option.Option<string>,
   branch: string | undefined
 ): WorktreeOwner =>
-  Option.match(Option.flatMap(marker, decodeMarker), {
-    onNone: () => 'other',
-    onSome: value => (branch !== undefined && value.branch === branch ? 'dotfiles' : 'other')
-  })
+  branch !== undefined && Option.contains(markerBranch(marker), branch) ? 'dotfiles' : 'other'
+
+/** `%gD` with `--date=unix` gives the time HEAD moved, independent of the commit's date. */
+export const parseBranchHistory = (
+  output: string,
+  marker: Option.Option<string>
+): Option.Option<BranchHistory> => {
+  if (output.trim() === '') return Option.none()
+
+  const switches: Array<BranchHistory['switches'][number]> = []
+
+  for (const line of output.split('\n')) {
+    if (!line.includes('\tcheckout: moving from ')) continue
+
+    const match = /^HEAD@\{(\d+)\}\tcheckout: moving from (\S+) to (\S+)$/.exec(line)
+
+    if (!match?.[1] || !match[2] || !match[3]) return Option.none()
+
+    switches.push({ at: Number(match[1]) * 1000, from: match[2], to: match[3] })
+  }
+
+  const original = markerBranch(marker)
+
+  return Option.some(
+    Option.isSome(original) ? { original: original.value, switches } : { switches }
+  )
+}
 
 const PullRequestList = Schema.fromJsonString(
   Schema.Array(

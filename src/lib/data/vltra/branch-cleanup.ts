@@ -1,8 +1,10 @@
 import path from 'node:path'
 import { Effect, Option } from 'effect'
 import { NotACheckoutError } from '@/lib/data/vltra/errors'
+import { sessionBranches } from '@/lib/data/vltra/session-branches'
+import { VltraStore } from '@/lib/data/vltra/store'
 import type { BranchToDelete, DeleteBranchesInput } from '@/domain/ProjectRpcs'
-import type { BranchDeletions, BranchOutcome, LeftoverBranch } from '@/domain/Vltra'
+import type { BranchDeletions, BranchOutcome, LeftoverBranch, VltraSnapshot } from '@/domain/Vltra'
 import { Repos } from '@/lib/services/repos/service'
 import type { RepoBranches } from '@/lib/services/repos/service'
 
@@ -84,7 +86,8 @@ const settle = (
   primary: string,
   request: BranchToDelete,
   facts: RepoBranches,
-  fetchFailure: Option.Option<string>
+  fetchFailure: Option.Option<string>,
+  protectedNames: Effect.Effect<Option.Option<ReadonlySet<string>>, never, Repos>
 ) =>
   Effect.gen(function* () {
     const refusal = deletionRefusal(request, facts, fetchFailure)
@@ -94,6 +97,18 @@ const settle = (
         refusal.value.kind === 'gone'
           ? { name: request.name, outcome: 'gone' }
           : { name: request.name, outcome: 'kept', reason: refusal.value.reason }
+
+      return stays
+    }
+
+    const names = yield* protectedNames
+
+    if (Option.isNone(names) || names.value.has(request.name)) {
+      const stays: Settled = {
+        name: request.name,
+        outcome: 'kept',
+        reason: Option.isNone(names) ? 'could not check session branches' : 'used by a session'
+      }
 
       return stays
     }
@@ -137,8 +152,29 @@ const sweep = (primary: string, requests: ReadonlyArray<BranchToDelete>) =>
       }))
     }
 
+    // Recheck after the fetch, including sessions that started since the review opened. Share
+    // Git reads only within this sequential sweep and while the watcher's snapshot is unchanged.
+    const store = yield* VltraStore
+    let checked: { snapshot: VltraSnapshot; names: Option.Option<ReadonlySet<string>> } | undefined
+
+    const protectedNames = Effect.gen(function* () {
+      const snapshot = yield* store.snapshot
+
+      if (checked?.snapshot === snapshot) return checked.names
+
+      const repo = yield* repos.checkout(primary)
+
+      const names = Option.isNone(repo)
+        ? Option.none<ReadonlySet<string>>()
+        : yield* sessionBranches(repo.value, snapshot, facts.value.leftovers)
+
+      checked = { snapshot, names }
+
+      return names
+    })
+
     return yield* Effect.forEach(requests, request =>
-      settle(primary, request, facts.value, fetchFailure)
+      settle(primary, request, facts.value, fetchFailure, protectedNames)
     )
   })
 

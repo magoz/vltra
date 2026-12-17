@@ -26,6 +26,7 @@ import { inputClass } from '../kit/Input.ts'
 import { PushStatus } from '../push/PushStatus.ts'
 import { GetNotifications } from '../queries/GetNotifications.ts'
 import { GetSettings } from '../queries/GetSettings.ts'
+import { ReloadLauncherList } from '../shell/ShellCommands.ts'
 import {
   LoadPush,
   RemovePushDevice,
@@ -170,9 +171,12 @@ export const SettingsPage = Html.component({
 
       const step = $.evolve({ section, recording: null, note: null, wakeDraft: null })
 
-      return $.model.recording === null
-        ? step
-        : step.emit(SettingsPageEvents.ChangedRecording({ recording: false }))
+      const selected =
+        $.model.recording === null
+          ? step
+          : step.emit(SettingsPageEvents.ChangedRecording({ recording: false }))
+
+      return section === 'Maintenance' ? selected.run(ReloadLauncherList.make({})) : selected
     },
     ClickedCleanUpOldBranches: $ =>
       $.set($.model).emit(SettingsPageEvents.RequestedBranchCleanup()),
@@ -605,7 +609,7 @@ const maintenanceDetail = (count: number | null) => {
 
   if (count === 0) return 'No old branches to clean up.'
 
-  return 'Review local branches across all projects. Only branches with no worktree and all commits on GitHub qualify.'
+  return 'Only local branches with all commits on GitHub qualify. We skip checked-out branches and those used by sessions that are working, snoozed or need you.'
 }
 
 const Maintenance = (h: H, count: number | null) =>

@@ -59,7 +59,11 @@ const setUp = Effect.gen(function* () {
     Effect.gen(function* () {
       const created = yield* makeVltraStore(webUrl)
 
-      yield* created.commit(view => ({ ...view, model: fromSnapshot(snapshot, idle) }))
+      yield* created.commit(view => ({
+        ...view,
+        connection: { ...view.connection, status: 'connected' },
+        model: fromSnapshot(snapshot, idle)
+      }))
 
       return created
     })

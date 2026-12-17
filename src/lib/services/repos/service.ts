@@ -26,6 +26,16 @@ export type RepoBranches = {
   readonly leftovers: ReadonlyArray<LeftoverBranch>
 }
 
+/** HEAD is per checkout, including when detached. Switches are newest first, at second precision. */
+export type BranchHistory = {
+  readonly original?: string
+  readonly switches: ReadonlyArray<{
+    readonly at: number
+    readonly from: string
+    readonly to: string
+  }>
+}
+
 /**
  * `git fetch --prune origin` failed or timed out: origin's refs may be stale, so nothing may be
  * called safe on GitHub from them. `message` is user-safe.
@@ -49,6 +59,10 @@ export type ReposOperations = {
    * they belong to their primary. Missing roots and broken repositories are skipped.
    */
   readonly list: (extra: Iterable<string>) => Effect.Effect<ReadonlyArray<RepoCheckout>>
+  /** Re-read one primary's linked checkouts before cleaning up its branches. */
+  readonly checkout: (primary: string) => Effect.Effect<Option.Option<RepoCheckout>>
+  /** The worktree marker and HEAD reflog. None if Git could not supply a history. */
+  readonly branchHistory: (directory: string) => Effect.Effect<Option.Option<BranchHistory>>
   /**
    * The launcher roots that are plain folders: a directory that is not a repository and has no
    * repository (or linked worktree) among its children, so `list` finds nothing in it. Canonical

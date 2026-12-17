@@ -1,7 +1,12 @@
 import { describe, expect, it } from '@effect/vitest'
-import { Effect, Option } from 'effect'
+import { Effect, Layer, Option } from 'effect'
+import { fromSnapshot } from '@/domain/VltraModel'
+import { loadLauncher } from '@/lib/data/vltra/launcher'
+import { makeVltraStore, VltraStore } from '@/lib/data/vltra/store'
+import { baseTime, sessionRecord, webUrl } from '@/lib/data/vltra/testing/fixtures'
+import { emptySnapshot } from '@/lib/services/opencode/testing/fake-opencode'
 import { deleteBranches, deletionRefusal, onlyHereText } from '@/lib/data/vltra/branch-cleanup'
-import type { LeftoverBranch } from '@/domain/Vltra'
+import type { LeftoverBranch, RepoWorktree } from '@/domain/Vltra'
 import type { RepoBranches } from '@/lib/services/repos/service'
 import { makeFakeRepos } from '@/lib/services/repos/testing/fake-repos'
 
@@ -41,7 +46,13 @@ const setUp = Effect.gen(function* () {
 
   yield* repos.setBranches(vltra, facts)
 
-  return repos
+  const store = yield* makeVltraStore(webUrl)
+  yield* store.commit(view => ({
+    ...view,
+    connection: { ...view.connection, status: 'connected' }
+  }))
+
+  return { ...repos, store, layer: Layer.merge(repos.layer, Layer.succeed(VltraStore, store)) }
 })
 
 describe('deletionRefusal', () => {
@@ -98,6 +109,183 @@ describe('deletionRefusal', () => {
 })
 
 describe('deleteBranches', () => {
+  it.effect(
+    'excludes working, blocked, snoozed and unanswered sessions in their own checkout only',
+    () =>
+      Effect.gen(function* () {
+        const repos = yield* setUp
+        const idle = baseTime + 2500
+        const directories = ['working', 'blocked', 'snoozed', 'answer', 'done']
+
+        const worktrees = directories.map((name): RepoWorktree => ({
+          directory: `${vltra}-${name}`,
+          owner: 'other'
+        }))
+
+        yield* repos.setRepos([{ name: 'vltra', directory: vltra, worktrees }])
+
+        const sessions = directories.map(name => {
+          const row = sessionRecord(name, { directory: `${vltra}-${name}/src`, idle })
+
+          if (name === 'done') return { ...row, handled: idle }
+
+          if (name === 'snoozed') return { ...row, snoozed: { idle, until: idle + 86400000 } }
+
+          return row
+        })
+
+        const model = fromSnapshot(
+          {
+            ...emptySnapshot,
+            projects: [{ id: 'prj_vltra', directory: vltra }],
+            sessions,
+            running: ['working'],
+            permissions: [{ id: 'per_1', sessionID: 'blocked', action: 'bash', resources: [] }]
+          },
+          idle,
+          new Map()
+        )
+
+        yield* repos.store.commit(view => ({ ...view, model }))
+
+        for (const name of directories) {
+          yield* repos.setHistory(`${vltra}-${name}`, {
+            original: `original/${name}`,
+            switches: [
+              { at: baseTime + 5000, from: `later/${name}`, to: 'main' },
+              { at: baseTime + 4000, from: `used/${name}`, to: `later/${name}` },
+              { at: baseTime + 1000, from: `start/${name}`, to: `used/${name}` }
+            ]
+          })
+        }
+
+        const leftovers = directories.flatMap(name =>
+          ['start', 'used', 'later', 'original'].map(prefix =>
+            branch(`${prefix}/${name}`, true, sha('a'))
+          )
+        )
+
+        yield* repos.setBranches(vltra, { ...facts, leftovers })
+        const list = yield* loadLauncher.pipe(Effect.provide(repos.layer))
+        const entry = list.entries[0]
+        expect(entry?.kind === 'repo' && entry.branches?.map(item => item.name)).toEqual([
+          'later/snoozed',
+          'later/answer',
+          'start/done',
+          'used/done',
+          'later/done',
+          'original/done'
+        ])
+      })
+  )
+
+  it.effect('keeps the branch of a reopened session whose worktree is gone', () =>
+    Effect.gen(function* () {
+      const repos = yield* setUp
+      const directory = `${vltra}-feat-merged`
+      const session = sessionRecord('reopened', { directory, idle: baseTime, reopened: baseTime })
+
+      const model = fromSnapshot(
+        {
+          ...emptySnapshot,
+          projects: [{ id: session.projectID, directory: vltra }],
+          sessions: [session]
+        },
+        baseTime,
+        new Map([[directory, true]])
+      )
+
+      yield* repos.store.commit(view => ({ ...view, model }))
+
+      const result = yield* deleteBranches({
+        repo: vltra,
+        branches: [{ kind: 'github', name: 'feat/merged' }]
+      }).pipe(Effect.provide(repos.layer))
+
+      expect(result.branches).toEqual([
+        { name: 'feat/merged', outcome: 'kept', reason: 'used by a session' }
+      ])
+      expect(yield* repos.deleted).toEqual([])
+    })
+  )
+
+  it.effect('checks again when a session starts after review and keeps only its branches', () =>
+    Effect.gen(function* () {
+      const repos = yield* setUp
+      const other = branch('feat/other', true, sha('d'))
+      yield* repos.setBranches(vltra, { ...facts, leftovers: [...facts.leftovers, other] })
+      const list = yield* loadLauncher.pipe(Effect.provide(repos.layer))
+      expect(list.entries[0]).toMatchObject({ branches: [...facts.leftovers, other] })
+
+      const model = fromSnapshot(
+        {
+          ...emptySnapshot,
+          sessions: [sessionRecord('active', { directory: `${vltra}/src` })],
+          running: ['active']
+        },
+        baseTime,
+        new Map()
+      )
+
+      yield* repos.store.commit(view => ({ ...view, model }))
+      yield* repos.setHistory(vltra, {
+        switches: [
+          { from: 'feat/merged', to: 'main', at: baseTime + 1000 },
+          { from: 'feat/other', to: 'feat/merged', at: baseTime - 1000 }
+        ]
+      })
+
+      const result = yield* deleteBranches({
+        repo: vltra,
+        branches: [
+          { kind: 'github', name: 'feat/merged' },
+          { kind: 'github', name: 'feat/other' }
+        ]
+      }).pipe(Effect.provide(repos.layer))
+
+      expect(result.branches).toEqual([
+        { name: 'feat/merged', outcome: 'kept', reason: 'used by a session' },
+        { name: 'feat/other', outcome: 'deleted' }
+      ])
+      expect(yield* repos.deleted).toEqual([{ primary: vltra, name: 'feat/other' }])
+    })
+  )
+
+  it.effect('keeps branches if session history or the OpenCode connection is unavailable', () =>
+    Effect.gen(function* () {
+      const repos = yield* setUp
+
+      const model = fromSnapshot(
+        { ...emptySnapshot, sessions: [sessionRecord('answer', { idle: baseTime })] },
+        baseTime,
+        new Map()
+      )
+
+      yield* repos.store.commit(view => ({ ...view, model }))
+      yield* repos.setHistory(vltra, undefined)
+
+      const remove = deleteBranches({
+        repo: vltra,
+        branches: [{ kind: 'github', name: 'feat/merged' }]
+      }).pipe(Effect.provide(repos.layer))
+
+      const kept = {
+        branches: [
+          { name: 'feat/merged', outcome: 'kept', reason: 'could not check session branches' }
+        ]
+      }
+
+      expect(yield* remove).toEqual(kept)
+      yield* repos.setHistory(vltra, { switches: [] })
+      yield* repos.store.commit(view => ({
+        ...view,
+        connection: { ...view.connection, status: 'disconnected' }
+      }))
+      expect(yield* remove).toEqual(kept)
+      expect(yield* repos.deleted).toEqual([])
+    })
+  )
+
   it.effect('fetches, reads GitHub fresh, deletes what is safe and keeps the rest with why', () =>
     Effect.gen(function* () {
       const repos = yield* setUp

@@ -28,6 +28,7 @@ import {
   markerFile,
   markerOwner,
   onGitHub,
+  parseBranchHistory,
   parsePrHeads,
   parsePullRequests,
   parseRefs,
@@ -193,18 +194,18 @@ export const makeRepos = (options: ReposOptions) =>
           .map(child => path.join(root, child))
       })
 
-    /** The linked worktree's owner, from the marker in its private git dir. */
-    const ownerOf = (directory: string, branch: string | undefined) =>
+    const worktreeMarker = (directory: string) =>
       Effect.gen(function* () {
         const dotGit = yield* option(fs.readFileString(path.join(directory, '.git')))
         const gitDir = Option.flatMap(dotGit, text => gitDirOf(directory, text))
 
-        const marker = Option.isNone(gitDir)
+        return Option.isNone(gitDir)
           ? Option.none<string>()
           : yield* option(fs.readFileString(path.join(gitDir.value, markerFile)))
-
-        return markerOwner(marker, branch)
       })
+
+    const ownerOf = (directory: string, branch: string | undefined) =>
+      Effect.map(worktreeMarker(directory), marker => markerOwner(marker, branch))
 
     const checkout = (directory: string) =>
       Effect.gen(function* () {
@@ -473,6 +474,21 @@ export const makeRepos = (options: ReposOptions) =>
     const branchGit = (cwd: string, args: ReadonlyArray<string>) =>
       branchPermits.withPermits(1)(run('git', args, cwd, gitTimeout))
 
+    const branchHistory: ReposOperations['branchHistory'] = directory =>
+      Effect.gen(function* () {
+        const marker = yield* worktreeMarker(directory)
+
+        const output = yield* branchGit(directory, [
+          'reflog',
+          'show',
+          '--date=unix',
+          '--format=%gD%x09%gs',
+          'HEAD'
+        ])
+
+        return Option.flatMap(succeeded(output), text => parseBranchHistory(text, marker))
+      })
+
     const memos = yield* Ref.make<ReadonlyMap<string, BranchMemo>>(new Map())
 
     /** Whether `tip` is an ancestor of `head`: git's yes or no never changes, so it is kept. */
@@ -674,6 +690,8 @@ export const makeRepos = (options: ReposOptions) =>
 
     const operations: ReposOperations = {
       list,
+      checkout,
+      branchHistory,
       folders,
       inspect,
       pullRequest,

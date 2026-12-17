@@ -403,8 +403,8 @@ may have changed them); a change saves the whole set at once (put back, with a t
 fails). A wake time a browser kept before moved to the server on its next open.
 - **Maintenance**: `Clean up N old branches…` covers every repository, including quiet projects.
   Review by repository in a dialog (phone: a sheet); untick branches to keep. The list is fixed
-  when opened. Each repo checks GitHub again before deleting local branches. Worktrees, branches
-  only on this machine and remote branches stay.
+  when opened. Each repo checks sessions and GitHub again before deleting local branches.
+  Worktrees, branches only on this machine and remote branches stay.
 - **Keyboard shortcuts**: a list of actions with their keys, then the
   `⌘` chords (the leader among them). `1`–`9` cannot be an action's (they open sessions). Click a
   key, press the new one (Esc cancels); a key another action has swaps the two, and a note says
@@ -501,8 +501,13 @@ OpenCode.
 - **Branches**: retiring used to keep branches, so repos piled up local branches with no
   worktree. A leftover branch is a local branch checked out in no worktree (the primary
   included) and not the default branch (origin/HEAD's, else main/master); repos without an
-  `origin` have none. It is **on GitHub** when its tip is in a branch origin has now, or is the
-  head of a PR for that branch or an ancestor of it (any PR state: GitHub keeps a PR's commits
+  `origin` have none. Cleanup skips branches used by working, snoozed and needs-you sessions.
+  OpenCode gives Vltra a directory; the checkout's HEAD reflog tells which branches were in use
+  from session creation through the latest answer (through now while working or blocked). Keep
+  the original worktree branch too, by marker or worktree name. If the connection or a required
+  history is unavailable, skip that repository. A branch is **on GitHub** when its tip is in a
+  branch origin has now, or is the head of a PR for that branch or an ancestor of it (any PR
+  state: GitHub keeps a PR's commits
   after its branch is deleted); else it is **only on this machine**. The list's word is only for
   display; every deletion is decided on the server at that moment: `git fetch --prune origin`
   first (a failed fetch refuses every on-GitHub deletion: stale remote refs could vouch for

@@ -393,6 +393,25 @@ const verdicts = (leftovers: ReadonlyArray<LeftoverBranch>) =>
   )
 
 describe('ReposLive branches', () => {
+  it.live('reads HEAD switches only in their checkout and retains its original marker', () =>
+    Effect.gen(function* () {
+      const repos = yield* Repos
+      const directory = path.join(lab, 'switched')
+      addWorktree(solo, directory, 'feat/original')
+      writeMarker(directory, 'feat/original')
+      git(directory, 'switch', '-q', '-c', 'fix/follow-up')
+      const history = Option.getOrUndefined(yield* repos.branchHistory(directory))
+      expect(history?.original).toBe('feat/original')
+      expect(history?.switches[0]).toEqual({
+        from: 'feat/original',
+        to: 'fix/follow-up',
+        at: expect.any(Number)
+      })
+      expect(yield* repos.branchHistory(solo)).toEqual(Option.some({ switches: [] }))
+      expect(yield* repos.branchHistory(notes)).toEqual(Option.none())
+    }).pipe(Effect.provide(reposLayer()))
+  )
+
   it.live('classifies leftover branches: on GitHub by origin or a PR head, else only here', () =>
     Effect.gen(function* () {
       const repos = yield* Repos

@@ -242,6 +242,9 @@ describe('retireRefusal', () => {
       Option.some('The primary checkout cannot be retired')
     )
     expect(retireRefusal(Option.none(), rows)).toEqual(Option.some('Not a git checkout'))
+    expect(retireRefusal(worktreeInfo({ directory: vltra }), rows)).toEqual(
+      Option.some('A session there is snoozed or needs attention')
+    )
   })
 })
 
@@ -267,7 +270,11 @@ const services = (
         Effect.gen(function* () {
           const store = yield* makeVltraStore(webUrl)
 
-          yield* store.commit(view => ({ ...view, model }))
+          yield* store.commit(view => ({
+            ...view,
+            model,
+            connection: { ...view.connection, status: 'connected' }
+          }))
 
           return store
         })

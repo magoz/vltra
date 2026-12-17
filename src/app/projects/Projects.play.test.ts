@@ -612,6 +612,15 @@ layer(shellPlatform('/?view=projects'), { buildPerTest: true })('Projects', it =
       })
   )
 
+  it.effect('opening Maintenance refreshes the branch list before review', () =>
+    Effect.gen(function* () {
+      const { play, launcherList } = yield* mountProjects(acrossProjects())
+      yield* Ref.set(launcherList, projectsLauncher([], leftoverBranches))
+      yield* openMaintenance(play)
+      yield* play.expect(button('Clean up 2 old branches…')).toExist()
+    })
+  )
+
   it.effect('a launcher refresh cannot add branches to an open confirmation', () =>
     Effect.gen(function* () {
       const { play, projects, launcherList } = yield* mountProjects(

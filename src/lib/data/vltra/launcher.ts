@@ -7,6 +7,7 @@ import { busySessions, isWithin, latestSessionIn } from '@/domain/Checkouts'
 import type { RetireWorktreeInput } from '@/domain/ProjectRpcs'
 import { NotACheckoutError, RetireRefusedError } from '@/lib/data/vltra/errors'
 import { folderGone } from '@/lib/data/vltra/folders'
+import { sessionBranches } from '@/lib/data/vltra/session-branches'
 import { snapshotRows } from '@/lib/data/vltra/snapshot'
 import { VltraStore } from '@/lib/data/vltra/store'
 import { removeTestDatabases } from '@/lib/data/vltra/test-databases'
@@ -225,9 +226,22 @@ export const loadLauncher = Effect.gen(function* () {
   const classifyBranches = Effect.forEach(
     checkouts,
     repo =>
-      Effect.map(repos.branches({ primary: repo.directory, fresh: false }), found =>
-        Option.map(found, facts => [repo.directory, facts.leftovers] as const)
-      ),
+      Effect.gen(function* () {
+        const found = yield* repos.branches({ primary: repo.directory, fresh: false })
+
+        if (Option.isNone(found)) return Option.none()
+
+        const { leftovers } = found.value
+
+        if (leftovers.length === 0) return Option.some([repo.directory, leftovers] as const)
+
+        const protectedNames = yield* sessionBranches(repo, view.snapshot, leftovers)
+
+        return Option.map(
+          protectedNames,
+          names => [repo.directory, leftovers.filter(branch => !names.has(branch.name))] as const
+        )
+      }),
     // All at once, as the PR lookups: `Repos` bounds the git and `gh` runs, and a repository
     // waiting on its first PR heads must not hold up the next ones (one wait, not one a batch).
     { concurrency: 'unbounded' }
@@ -328,7 +342,7 @@ export const openCheckout = (input: OpenCheckoutInput) =>
 
 /**
  * Why a worktree cannot be retired from Vltra, if it cannot: only a linked worktree on a branch
- * (dotfiles-marked or Pi-made) whose sessions are all idle (none working or blocked). Detached
+ * (dotfiles-marked or Pi-made) whose root sessions are Done and subagents idle. Detached
  * checkouts stay: `worktree-manage` refuses them too.
  */
 export const retireRefusal = (
@@ -351,6 +365,10 @@ export const retireRefusal = (
     return Option.some(
       `${busy.length} ${busy.length === 1 ? 'session there is' : 'sessions there are'} working or blocked`
     )
+  }
+
+  if (rows.some(row => row.state === 'finished' && isWithin(row.directory, info.value.directory))) {
+    return Option.some('A session there is snoozed or needs attention')
   }
 
   return Option.none()

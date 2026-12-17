@@ -1,11 +1,12 @@
 import { Effect, Layer, Option, Ref } from 'effect'
 import type { PullRequest, RepoCheckout } from '@/domain/Vltra'
 import { BranchDeleteError, GitFetchError, Repos } from '@/lib/services/repos/service'
-import type { CheckoutInfo, RepoBranches } from '@/lib/services/repos/service'
+import type { BranchHistory, CheckoutInfo, RepoBranches } from '@/lib/services/repos/service'
 
 export type FakeRepos = {
   readonly layer: Layer.Layer<Repos>
   readonly setRepos: (repos: ReadonlyArray<RepoCheckout>) => Effect.Effect<void>
+  readonly setHistory: (directory: string, value: BranchHistory | undefined) => Effect.Effect<void>
   readonly setFolders: (folders: ReadonlyArray<string>) => Effect.Effect<void>
   readonly setPullRequest: (repo: string, branch: string, pr: PullRequest) => Effect.Effect<void>
   /** The `extra` directories of every `list` call. */
@@ -76,6 +77,7 @@ export const makeFakeRepos = (
 ) =>
   Effect.gen(function* () {
     const repos = yield* Ref.make(initial)
+    const histories = yield* Ref.make<ReadonlyMap<string, Option.Option<BranchHistory>>>(new Map())
     const folders = yield* Ref.make(initialFolders)
     const prs = yield* Ref.make<ReadonlyMap<string, PullRequest>>(new Map())
     const listed = yield* Ref.make<ReadonlyArray<ReadonlyArray<string>>>([])
@@ -100,6 +102,12 @@ export const makeFakeRepos = (
           Ref.get(repos)
         ),
       folders: Ref.get(folders),
+      checkout: primary =>
+        Effect.map(Ref.get(repos), list =>
+          Option.fromNullishOr(list.find(repo => repo.directory === primary))
+        ),
+      branchHistory: directory =>
+        Effect.map(Ref.get(histories), map => map.get(directory) ?? Option.some({ switches: [] })),
       inspect: directory => Effect.map(Ref.get(repos), list => inspectIn(list, directory)),
       pullRequest: ({ repo, branch }) =>
         Effect.map(Ref.get(prs), map => map.get(prKey(repo, branch)) ?? { state: 'none' }),
@@ -177,6 +185,8 @@ export const makeFakeRepos = (
     const fake: FakeRepos = {
       layer,
       setRepos: value => Ref.set(repos, value),
+      setHistory: (directory, value) =>
+        Ref.update(histories, map => new Map(map).set(directory, Option.fromNullishOr(value))),
       setFolders: value => Ref.set(folders, value),
       setPullRequest: (repo, branch, pr) =>
         Ref.update(prs, map => new Map(map).set(prKey(repo, branch), pr)),
