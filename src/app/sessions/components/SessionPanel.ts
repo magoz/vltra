@@ -202,8 +202,8 @@ export const SessionPanel = Html.component({
     const { sessionID, item, pr } = h.props
     const row = item?.row
     const title = row === undefined ? sessionID : sessionTitle(row)
-    // Once painted, Rune owns the visible title and its inline editor.
-    const showTitle = model.chat !== 'loaded' || row === undefined
+    // Keep the toolbar steady while Rune's title placeholder gives way to its inline editor.
+    const showTitle = row === undefined || (model.chat !== 'loading' && model.chat !== 'loaded')
 
     return h.div.class('flex h-full min-h-0 flex-col').children(
       h.props.phone
@@ -296,12 +296,7 @@ export const SessionPanel = Html.component({
         : model.chat !== 'loading' && model.chat !== 'loaded' && model.chat !== 'checking'
           ? ChatPrompt(h, model.chat)
           : h.div.class('relative min-h-0 flex-1').children(
-              model.chat === 'loading' &&
-                h.div
-                  .class(
-                    'text-muted-foreground pointer-events-none absolute inset-x-0 top-0 z-10 p-4'
-                  )
-                  .children(h.p.attr('aria-busy', 'true').children('Loading OpenCode…')),
+              model.chat === 'loading' && RuneSkeleton(h),
               h.iframe
                 .attrs({
                   title,
@@ -326,6 +321,49 @@ export const SessionPanel = Html.component({
     )
   }
 })
+
+/** Rune's apps/web shell skeleton, sized to the embedded pane (including narrow desktop splits). */
+const RuneSkeleton = (h: H) =>
+  h.div
+    .attrs({ role: 'status', 'aria-label': 'Loading session' })
+    .class('pointer-events-none absolute inset-0 @container')
+    .children(
+      h.div
+        .attr('aria-hidden', 'true')
+        .class(
+          'border-hairline dark:bg-card absolute inset-2 flex flex-col overflow-hidden rounded-[10px] border bg-white @max-[768px]:inset-x-0.5'
+        )
+        .children(
+          h.div
+            .class(
+              'border-hairline flex h-9 shrink-0 items-center justify-around border-b @min-[768px]:hidden'
+            )
+            .children(
+              h.span.class('bg-muted h-2.5 w-12 rounded-lg'),
+              h.span.class('bg-muted h-2.5 w-14 rounded-lg'),
+              h.span.class('bg-muted h-2.5 w-10 rounded-lg')
+            ),
+          h.div
+            .class('flex h-12 shrink-0 items-center justify-between px-4')
+            .children(
+              h.span.class('bg-muted h-2.5 w-33 rounded-lg'),
+              h.span.class('bg-muted h-2.5 w-13 rounded-lg opacity-60')
+            ),
+          h.div
+            .class(
+              'border-hairline mx-auto mt-auto mb-3 flex h-22.5 w-[calc(100%-24px)] max-w-[720px] flex-col justify-between rounded-[12px] border p-2 pt-5 pl-4'
+            )
+            .children(
+              h.span.class('bg-muted h-2.5 w-[32%] max-w-42 rounded-lg opacity-60'),
+              h.div
+                .class('flex items-center justify-between')
+                .children(
+                  h.span.class('bg-muted h-4.5 w-18 rounded-[5px] opacity-60'),
+                  h.span.class('bg-muted size-7 rounded-[6px]')
+                )
+            )
+        )
+    )
 
 const promptLabel = {
   unavailable: 'Retry',

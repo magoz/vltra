@@ -47,6 +47,7 @@ const chatFrame = RunRunePane({
 
 describe('SessionPanel', () => {
   const connect = HtmlLocator.role('button', { name: 'Connect to OpenCode' })
+  const loading = HtmlLocator.role('status', { name: 'Loading session' })
 
   it.effect('replaces only the signed-out chat and remounts it after a verified pairing', () =>
     Effect.gen(function* () {
@@ -124,7 +125,7 @@ describe('SessionPanel', () => {
         .toBeAbsent()
         .expect(Locator.tag('iframe'))
         .toHaveAttribute('title', 'Port the header')
-        .expect(Locator.text('Loading OpenCode…'))
+        .expect(loading)
         .toExist()
         .expectMount(chatFrame)
         .mounted(RunRunePane, ChatEvent.Loaded())
@@ -145,7 +146,7 @@ describe('SessionPanel', () => {
       const s = yield* HtmlScene.make(SessionPanel, props())
 
       s.mounted(RunRunePane, ChatEvent.Loaded())
-        .expect(Locator.text('Loading OpenCode…'))
+        .expect(loading)
         .toBeAbsent()
         .mounted(RunRunePane, ChatEvent.Followed({ sessionID: 'ses_b' }))
         .emitted(SessionPanelEvents.Followed({ sessionID: 'ses_b' }))
