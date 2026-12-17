@@ -8,30 +8,83 @@ index 89526d3..d16b5c8 100644
 +        // The embed opens its first session after the window's drafts hydrate.
 +        if cfg!(target_arch = "wasm32") || explicit_session.is_some() { doc.last_active_url = None; }
          if !is_settings {
+diff --git a/apps/desktop/src/shell/panels.rs b/apps/desktop/src/shell/panels.rs
+index df95388..65ccde1 100644
+--- a/apps/desktop/src/shell/panels.rs
++++ b/apps/desktop/src/shell/panels.rs
+@@ -175,3 +175,3 @@ impl PanelsHost for App {
+         PanelChrome {
+-            top: c.top(),
++            top: if cfg!(target_arch = "wasm32") && self.active_session_id().is_some() && !self.settings_open() { 8.0 } else { c.top() },
+             foot: c.foot(),
+diff --git a/apps/desktop/src/shell/tabs/actions.rs b/apps/desktop/src/shell/tabs/actions.rs
+index 9169a3a..d9ee90d 100644
+--- a/apps/desktop/src/shell/tabs/actions.rs
++++ b/apps/desktop/src/shell/tabs/actions.rs
+@@ -264,2 +264,3 @@ impl App {
+     pub(crate) fn sidebar_shown_w(&self) -> f32 {
++        if cfg!(target_arch = "wasm32") && self.active_session_id().is_some() && !self.settings_open() { return 0.0; }
+         if *self.sidebar_open && self.shows_sidebar() { crate::view::sidebar::effective_w(self) } else { 0.0 }
 diff --git a/apps/desktop/src/shell/view/mod.rs b/apps/desktop/src/shell/view/mod.rs
-index d99a9d2..1d3b349 100644
+index d99a9d2..ea43c89 100644
 --- a/apps/desktop/src/shell/view/mod.rs
 +++ b/apps/desktop/src/shell/view/mod.rs
-@@ -244,2 +244,11 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
+@@ -244,2 +244,28 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
          None if crate::servers::connect_screen::should_show(s) => crate::servers::connect_screen::view(s, p, cx),
 +        #[cfg(target_arch = "wasm32")]
 +        None if !s.settings_open() && matches!(&*s.route, Route::Session { .. }) => {
 +            let Route::Session { id, .. } = &*s.route else { unreachable!() };
 +            let page = match crate::session_state::panel(s, p, id) {
 +                Some(panel) => panel,
++                None if s.narrow() && s.narrow_view() != crate::narrow::machine::CONVERSATION => session_page(s, p, id),
 +                None => session::session_body(s, p, id, "session", false),
 +            };
-+            col().key("panel").role("main").w_full().h_full().fill(p.bg_base).child(page)
++            let panel = col().key("panel").role("main").grow(1.0).min_w(0.0).h_full().fill(p.bg_base)
++                .on_background_press(|s: &mut App| {
++                    let side = s.kernel.slots.get_mut(&crate::panels::SIDE);
++                    side.focus.blur();
++                    side.menu.close();
++                }).child(page);
++            let reg = s.bottom_has_candidate().then(|| s.resolve_side_region()).flatten();
++            let w = if s.side_mounted() || reg.is_some() {
++                cx.layout_with("zoom", |r| r[2]).unwrap_or(0.0)
++            } else { 0.0 };
++            if w > 0.0 { s.kernel.slots.get(&crate::panels::SIDE).laid_w.set(w); }
++            let dock = crate::panels::view::bottom_dock(s, reg.as_deref(), p, cx);
++            let side = crate::panels::view::side_region(s, p, w, 0.0, [0.0, 0.0], cx);
++            col().key("window-main").w_full().h_full()
++                .child(row().w_full().grow(1.0).min_h(0.0).child(panel).child(side)
++                    .children(crate::panels::view::resize_handle(s, p, w)))
++                .children(dock)
 +        }
          None => shell(s, cx, zoom),
 diff --git a/apps/desktop/src/shell/web_api.rs b/apps/desktop/src/shell/web_api.rs
-index e2f47f3..e84adc9 100644
+index e2f47f3..c36e157 100644
 --- a/apps/desktop/src/shell/web_api.rs
 +++ b/apps/desktop/src/shell/web_api.rs
-@@ -417,2 +417,10 @@ pub fn dismiss_touch_keyboard_tx(s: &mut App, tx: &mut Tx) -> bool {
+@@ -417,2 +417,29 @@ pub fn dismiss_touch_keyboard_tx(s: &mut App, tx: &mut Tx) -> bool {
 
 +pub fn covers_input(s: &App) -> bool {
 +    crate::shell::input::keys::covers_input(s) || s.settings_open()
++}
++
++pub fn terminal_focused(s: &App) -> bool {
++    s.terminal_focus().is_some()
++}
++
++pub fn toggle_terminal(s: &mut App, tx: &mut Tx) {
++    if s.narrow() {
++        let Some(id) = s.active_session_id().map(str::to_owned) else { return };
++        if s.narrow_view() == "terminal:main" {
++            crate::narrow::session::enter(s, &id, crate::narrow::machine::CONVERSATION, tx);
++            s.focus_composer(tx);
++        } else {
++            crate::narrow::session::enter(s, &id, "terminal:main", tx);
++            s.focus_terminal_surface();
++        }
++    } else {
++        s.toggle_terminal(tx);
++    }
 +}
 +
 +pub fn ready_to_open(s: &App) -> bool {
@@ -49,10 +102,10 @@ index 385f546..47cb497 100644
 -mod browser_history;
  #[cfg(target_arch = "wasm32")]
 diff --git a/apps/web/src/web.rs b/apps/web/src/web.rs
-index 6dab379..2be9660 100644
+index 6dab379..6bf6ca6 100644
 --- a/apps/web/src/web.rs
 +++ b/apps/web/src/web.rs
-@@ -11,3 +11,35 @@ use wasm_bindgen::{JsCast, closure::Closure, prelude::wasm_bindgen};
+@@ -11,3 +11,36 @@ use wasm_bindgen::{JsCast, closure::Closure, prelude::wasm_bindgen};
 
 -use crate::{browser_history, icons};
 +use crate::icons;
@@ -73,6 +126,7 @@ index 6dab379..2be9660 100644
 +            let Some(id) = web_api::active_session_id(s) else { return };
 +            let scroll = format!("scroll-{id}");
 +            match key.as_str() {
++                "terminal" => web_api::toggle_terminal(s, tx),
 +                "i" => { s.focus_composer(tx); }
 +                "G" => tx.scroll_to_bottom(scroll),
 +                "u" => tx.scroll_page(scroll, -1),
@@ -86,29 +140,29 @@ index 6dab379..2be9660 100644
 +#[wasm_bindgen]
 +extern "C" {
 +    fn vltraReady();
-+    fn vltraFrame(id: Option<String>, covered: bool);
++    fn vltraFrame(id: Option<String>, covered: bool, terminal: bool);
 +}
 
-@@ -174,3 +206,2 @@ pub fn start(server: Option<String>, password: Option<String>) {
+@@ -174,3 +207,2 @@ pub fn start(server: Option<String>, password: Option<String>) {
          });
 -        browser_history::listen(handle.clone());
          sync_device_scale(handle.clone());
-@@ -236,3 +267,2 @@ pub fn start(server: Option<String>, password: Option<String>) {
+@@ -236,3 +268,2 @@ pub fn start(server: Option<String>, password: Option<String>) {
          });
 -        browser_history::listen(handle.clone());
          sync_device_scale(handle.clone());
-@@ -259,2 +289,3 @@ pub fn start(server: Option<String>, password: Option<String>) {
+@@ -259,2 +290,3 @@ pub fn start(server: Option<String>, password: Option<String>) {
          .on_ready(move |_| {
 +            PANE.with(|slot| { let _ = slot.set(handle.clone()); });
              web_api::storage_presented();
-@@ -263,2 +294,6 @@ pub fn start(server: Option<String>, password: Option<String>) {
+@@ -263,2 +295,6 @@ pub fn start(server: Option<String>, password: Option<String>) {
          })
 +        .on_frame_drawn(|rt| {
 +            let s = &rt.state;
-+            vltraFrame(s.painted_session().map(|(id, _)| id.to_owned()), web_api::covers_input(s));
++            vltraFrame(s.painted_session().map(|(id, _)| id.to_owned()), web_api::covers_input(s), web_api::terminal_focused(s));
 +        })
          .on_rest(web_api::rest)
-@@ -336,3 +371,8 @@ fn poll(s: &mut App, now: f64, tx: &mut rune::Tx) -> bool {
+@@ -336,3 +372,8 @@ fn poll(s: &mut App, now: f64, tx: &mut rune::Tx) -> bool {
      let changed = web_api::poll(s, now, tx);
 -    browser_history::sync(s);
 +    // Opening before IndexedDB hydration makes restore skip the already-shown draft.

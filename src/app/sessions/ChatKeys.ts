@@ -22,6 +22,8 @@ const overlaySelector = '[role="dialog"], [role="alertdialog"], [role="menu"], [
 
 const controlSelector = 'a, button, summary, [role="button"], [role="tab"]'
 
+const inTerminal = (doc: Document) => doc.documentElement.hasAttribute('data-terminal')
+
 const scrollKeys: ReadonlyArray<string> = [
   'ArrowDown',
   'ArrowUp',
@@ -125,6 +127,9 @@ export const forwardChatKeys = (
   const onKey = (event: KeyboardEvent) => {
     const current = context()
 
+    // Shell controls (Ctrl+C, Ctrl+D, Ctrl+K…) win over installed-app shortcuts.
+    if (!current.leader && event.ctrlKey && inTerminal(frameDocument)) return
+
     // In the installed app there are no browser tabs: the digits are Vltra's (`isVltraChord`).
     if (!current.installed && isBrowserTabKey(event)) {
       event.stopImmediatePropagation()
@@ -173,6 +178,8 @@ export const forwardChatKeys = (
 
   const onUnusedEscape = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+
+    if (inTerminal(frameDocument)) return
 
     event.preventDefault()
     frame.blur()

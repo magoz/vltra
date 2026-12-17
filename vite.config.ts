@@ -122,7 +122,6 @@ const devTools = (): ReadonlyArray<Plugin> => {
 }
 
 export default defineConfig({
-  define: { 'import.meta.env.VLTRA_RUNE': hasRune },
   plugins: [clientBoundary(root), tailwindcss(), webManifestPlugin(), buildId(), ...devTools()],
   // The Next app's PostCSS config is not the client's: Tailwind runs as a Vite plugin.
   css: { postcss: {} },

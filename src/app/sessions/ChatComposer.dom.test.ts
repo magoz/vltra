@@ -1,32 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { autoFocusComposer, focusComposer } from './ChatComposer.ts'
-import { holdFocusFromKeyboard, isHoldingFocus, releaseFocus, trackInput } from './KeyboardFocus.ts'
+import {
+  holdFocusFromKeyboard,
+  isHoldingFocus,
+  mayAutoFocus,
+  releaseFocus,
+  trackInput
+} from './KeyboardFocus.ts'
 
 // The chat's composer and the keyboard's focus hold in jsdom (the Next app's
 // `chat-composer.test.ts`): a real same-origin frame.
 
-/** A same-origin chat frame; `composer` adds OpenCode's prompt editor (as it does once loaded). */
+/** A same-origin Rune frame. */
 const chatFrame = () => {
   const frame = document.createElement('iframe')
 
   document.body.append(frame)
 
-  const frameDocument = frame.contentDocument
-
-  if (frameDocument === null) throw new Error('no frame document')
-
-  const composer = () => {
-    const editor = frameDocument.createElement('div')
-
-    editor.setAttribute('data-component', 'composer-editor')
-    editor.setAttribute('contenteditable', 'true')
-    editor.textContent = 'draft'
-    frameDocument.body.append(editor)
-
-    return editor
-  }
-
-  return { frame, frameDocument, composer }
+  return frame
 }
 
 const pointer = (fine: boolean) =>
@@ -40,31 +30,21 @@ afterEach(() => {
 })
 
 describe('chat composer', () => {
-  it('focuses the composer once it shows, caret at the end', async () => {
+  it('allows autofocus only after a dialog closes', () => {
     // The project filter leaves its popup mounted even when closed.
     const popup = document.createElement('div')
 
     popup.setAttribute('role', 'dialog')
-    popup.setAttribute('data-closed', '')
     document.body.append(popup)
-
-    const { frame, frameDocument, composer } = chatFrame()
-    const stop = autoFocusComposer(frame, false)
-    const editor = composer()
-
-    await vi.waitFor(() => expect(frameDocument.activeElement).toBe(editor))
-    expect(frame.contentWindow?.getSelection()?.focusOffset).toBe(1)
-    stop()
+    expect(mayAutoFocus()).toBe(false)
+    popup.setAttribute('data-closed', '')
+    expect(mayAutoFocus()).toBe(true)
   })
 
-  it('leaves the keyboard alone on a phone, or while Vltra has a field focused', async () => {
-    const phone = chatFrame()
-
+  it('leaves the keyboard alone on a phone, or while Vltra has a field focused', () => {
     pointer(false)
-    phone.composer()
-    autoFocusComposer(phone.frame, false)
-
-    expect(phone.frameDocument.activeElement).toBe(phone.frameDocument.body)
+    expect(mayAutoFocus()).toBe(false)
+    expect(mayAutoFocus(true)).toBe(true)
 
     pointer(true)
 
@@ -73,28 +53,13 @@ describe('chat composer', () => {
     document.body.append(field)
     field.focus()
 
-    const busy = chatFrame()
-
-    busy.composer()
-    autoFocusComposer(busy.frame, false)
-
-    expect(document.activeElement).toBe(field)
+    expect(mayAutoFocus()).toBe(false)
   })
 
-  it('focusComposer is false without a composer (a subagent session, still loading)', () => {
-    const { frame, composer } = chatFrame()
-
-    expect(focusComposer(frame)).toBe(false)
-
-    composer()
-
-    expect(focusComposer(frame)).toBe(true)
-  })
-
-  it('a session opened from the keyboard keeps the focus in Vltra until a click or `i`', async () => {
+  it('a session opened from the keyboard keeps the focus in Vltra until a click or `i`', () => {
     trackInput()
 
-    const { frame, frameDocument, composer } = chatFrame()
+    const frame = chatFrame()
     const row = document.createElement('button')
 
     document.body.append(row)
@@ -106,26 +71,22 @@ describe('chat composer', () => {
     expect(isHoldingFocus()).toBe(true)
 
     // Vltra's own auto-focus asks first, and leaves the keyboard alone.
-    const editor = composer()
-
-    autoFocusComposer(frame, false)
+    expect(mayAutoFocus()).toBe(false)
     expect(document.activeElement).toBe(row)
 
     // OpenCode pulls the focus into the frame (its composer on a session change): it comes back.
     frame.focus()
     expect(document.activeElement).toBe(row)
 
-    // `i` (focusComposer) ends the hold and gives the chat the caret.
-    expect(focusComposer(frame)).toBe(true)
-    expect(isHoldingFocus()).toBe(false)
-    await vi.waitFor(() => expect(frameDocument.activeElement).toBe(editor))
+    releaseFocus()
+    expect(mayAutoFocus()).toBe(true)
     stop()
   })
 
   it('a session opened with a click (or a ⌘ chord) gets the caret', () => {
     trackInput()
 
-    const { frame } = chatFrame()
+    const frame = chatFrame()
     const at = (ms: number) => vi.setSystemTime(new Date(Date.UTC(2026, 11, 7, 12, 0, 0, ms)))
 
     vi.useFakeTimers()

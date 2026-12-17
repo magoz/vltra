@@ -12,17 +12,21 @@ HTTP, streaming and synchronization. Vltra owns selection, the URL, pairing and 
 `session.patch` changes three things under `packages/desktop`:
 
 - On a session route render the official `session_body` without the header, tab strip or sidebar.
-  Keep the app's overlay dispatcher. Features that require other shell panels may need **Full UI**.
+  Keep the app's overlays, resizable side panel and bottom dock.
 - Replace browser history with a bridge to `App::open`, focus and scrolling. Open the first session
   after IndexedDB hydration: upstream skips loading a draft for an already displayed session.
   `src/app/sessions/RunePane.ts` reveals the pane when `painted_session()` matches the selection.
-  `i` focuses the editor; `u`, `d`, `G` scroll. Rune reports when its menus own the keys.
+  `i` focuses the editor; `u`, `d`, `G` scroll. Rune reports when menus or a terminal own the keys.
 - Use `SameOrigin` credentials on the web client's requests so the 2.5.1 HttpOnly pairing cookie
   works through Vltra's proxy. Revisit this when updating the **server**: 2.6.0 changed pairing.
 
-**Full UI** (phone: **More → Full UI**) switches to the server's own web app. It has separate
-drafts. Browsers without JSPI, a failed boot or a panic also use that fallback. First load is
-large (~45 MiB of WASM before compression); switching sessions reuses the running client.
+The desktop toolbar's **`>_`** toggles OpenCode's persistent terminal for the current session.
+New shells start in the session directory on Box. Hide and reopen to resume; close a terminal tab
+to end it. In a narrow pane Rune switches between the conversation and the Terminal view.
+
+V2 uses Rune only, including the phone's **Open in a new tab**. It requires a browser with
+WebAssembly JSPI. A failed boot or panic offers **Retry**. First load is ~45 MiB of WASM before
+compression; switching sessions reuses the running client.
 
 ## Build
 
@@ -39,8 +43,8 @@ pnpm rune:build
 pnpm build:app
 ```
 
-Box has an isolated toolchain in `~/.cache/vltra-rune`. The client build without a generated pane
-uses the original iframe. On Box, commit first, then `pnpm ship` from `~/dev/repos/vltra-v2` to
+Box has an isolated toolchain in `~/.cache/vltra-rune`. Build the pane before running the client.
+On Box, commit first, then `pnpm ship` from `~/dev/repos/vltra-v2` to
 rebuild and restart **vltra-v2**. The unit and Caddy route live in the Box repository.
 
 ## Update OpenCode
@@ -57,5 +61,6 @@ Use `startOpenCodeServer` from `src/lib/services/opencode/testing/opencode-serve
 installed 2.5.1 binary and a local fake provider. Pass its URL and password to the Node server, set
 the web origin to the test server, isolate all state paths and disable notifications. Test two
 sessions with different text, the connection button, `1`/`2` switching, drafts, paste, model and
-agent menus, streaming, Stop, pending requests, closing/reopening and Full UI → Rune. Verify the
-canvas pixels or a screenshot: the title alone changes before the conversation draws.
+agent menus, streaming, Stop, pending requests, closing/reopening and retry. Verify the
+canvas pixels or a screenshot: the title alone changes before the conversation draws. In a wide
+and a narrow pane, toggle the terminal, run `pwd`, switch sessions, resume and close the tab.

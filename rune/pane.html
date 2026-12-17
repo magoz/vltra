@@ -27,8 +27,9 @@
       window.addEventListener('runepanic', failed)
       window.opencodeAuthRejected = () => notify('rune-signed-out')
       window.vltraReady = () => queueMicrotask(() => notify('rune-ready'))
-      window.vltraFrame = (id, covered) => {
-        root.toggleAttribute('data-covered', covered)
+      window.vltraFrame = (id, covered, terminal) => {
+        root.toggleAttribute('data-covered', covered || terminal)
+        root.toggleAttribute('data-terminal', terminal)
         if (!id || id === root.dataset.session) return
         root.dataset.session = id
         queueMicrotask(() => notify('rune-painted'))

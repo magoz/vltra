@@ -106,6 +106,23 @@ describe('forwardChatKeys', () => {
     expect(vltra).toEqual([])
   })
 
+  it('keeps shell control keys in the terminal while Cmd+K still opens the launcher', () => {
+    const { frameDocument, context, press, chat, vltra } = chatFrame
+    context.current = { ...context.current, installed: true, mac: true }
+    const input = frameDocument.querySelector('textarea')
+
+    if (!input) throw new Error('missing fixture')
+
+    frameDocument.documentElement.toggleAttribute('data-terminal', true)
+    press('c', input, { code: 'KeyC', ctrlKey: true })
+    press('k', input, { code: 'KeyK', metaKey: true })
+    press('d', input, { code: 'KeyD', ctrlKey: true })
+    press('k', input, { code: 'KeyK', ctrlKey: true })
+
+    expect(chat).toEqual(['c', 'd', 'k'])
+    expect(vltra).toEqual(['k'])
+  })
+
   it("leaves the keys Vltra does not take to the chat (OpenCode's type-to-focus)", () => {
     const event = chatFrame.press('x')
 

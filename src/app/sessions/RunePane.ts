@@ -1,11 +1,10 @@
 import { leaderTimeout } from '#domain/Keymap'
 import { Effect, Option, Queue, Ref, Schema, Stream } from 'effect'
 import { Mount } from 'effect/ui'
-import { mayAutoFocus } from './ChatComposer.ts'
 import { ChatEvent, ChatKeysSchema, OpenChat } from './ChatFrame.ts'
 import type { ChatKey } from './ChatFrame.ts'
 import { forwardChatKeys } from './ChatKeys.ts'
-import { holdFocusFromKeyboard, releaseFocus } from './KeyboardFocus.ts'
+import { holdFocusFromKeyboard, mayAutoFocus, releaseFocus } from './KeyboardFocus.ts'
 
 const selection = {
   sessionID: Schema.String,
@@ -23,12 +22,12 @@ const mount = (frame: HTMLIFrameElement, first: Selection, emit: (event: ChatEve
   let stopHold = holdFocusFromKeyboard(frame)
   let stopKeys: (() => void) | undefined
   let timer: number | undefined
-  let focusRequested = false
+  let pendingFocus: 'i' | 'terminal' | undefined
   let state: 'starting' | 'switching' | 'shown' = 'starting'
   const controller = new AbortController()
   const { signal } = controller
   const failed = () => emit(ChatEvent.RuneUnavailable())
-  const signedOut = () => emit(ChatEvent.ConnectionFormChanged({ visible: true }))
+  const signedOut = () => emit(ChatEvent.SignedOut())
 
   const command = (detail: string) => {
     frame.contentWindow?.dispatchEvent(new CustomEvent('rune-command', { detail }))
@@ -47,16 +46,16 @@ const mount = (frame: HTMLIFrameElement, first: Selection, emit: (event: ChatEve
     command(current.sessionID)
   }
 
-  const focus = () => {
+  const focus = (key: 'i' | 'terminal') => {
     const doc = frame.contentDocument
 
     // Rune enables its IME textarea once the canvas has taken focus.
     const target =
-      doc?.querySelector<HTMLElement>('textarea:not([inert])') ??
+      (key === 'i' ? doc?.querySelector<HTMLElement>('textarea:not([inert])') : undefined) ??
       doc?.querySelector<HTMLCanvasElement>('canvas[data-rune-canvas]')
 
     target?.focus({ preventScroll: true })
-    command('i')
+    command(key)
   }
 
   const painted = () => {
@@ -71,7 +70,8 @@ const mount = (frame: HTMLIFrameElement, first: Selection, emit: (event: ChatEve
       frame.inert = false
       frame.style.opacity = ''
 
-      if (mayAutoFocus(focusRequested)) focus()
+      if (mayAutoFocus(pendingFocus !== undefined)) focus(pendingFocus ?? 'i')
+      pendingFocus = undefined
       emit(ChatEvent.Loaded())
     } else if (id !== current.sessionID && current.listed.includes(id)) {
       current = { ...current, sessionID: id }
@@ -120,17 +120,17 @@ const mount = (frame: HTMLIFrameElement, first: Selection, emit: (event: ChatEve
 
   return {
     key(key: ChatKey) {
-      // A quick `j i` can arrive before the first frame. Allow its autofocus then.
-      if (key === 'i') {
+      // A quick `j i` or terminal click can arrive before the new session paints.
+      if (key === 'i' || key === 'terminal') {
         releaseFocus()
-        focusRequested = true
+
+        if (state === 'shown') return focus(key)
+        pendingFocus = key
+
+        return
       }
 
-      if (state !== 'shown') return
-
-      if (key === 'i') return focus()
-
-      command(key)
+      if (state === 'shown') command(key)
     },
     select(next: Selection) {
       if (next.keys.leader && !current.keys.leader) leaderSince = Date.now()
@@ -138,7 +138,7 @@ const mount = (frame: HTMLIFrameElement, first: Selection, emit: (event: ChatEve
       current = next
 
       if (!changed) return
-      focusRequested = false
+      pendingFocus = undefined
       stopHold()
       stopHold = holdFocusFromKeyboard(frame)
       wait()

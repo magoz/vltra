@@ -7,18 +7,7 @@ import { countRows, isSnoozed } from '#domain/SessionState'
 import { HostRange } from '#domain/Vltra'
 import type { VltraScreen } from '#domain/VltraHref'
 import { wakeText } from '#domain/SnoozeTime'
-import {
-  Clock,
-  Duration,
-  Effect,
-  Equal,
-  Layer,
-  Option,
-  Predicate,
-  Ref,
-  Schema,
-  Stream
-} from 'effect'
+import { Clock, Duration, Effect, Equal, Layer, Option, Predicate, Schema, Stream } from 'effect'
 import { KeyValueStore } from 'effect/persistence'
 import { AsyncResult } from 'effect/reactivity'
 import { Command, Component, Mount, QueryPersistence, Router, Subscription } from 'effect/ui'
@@ -63,9 +52,8 @@ import {
   withSession
 } from '../routes.ts'
 import type { DashboardRoute } from '../routes.ts'
-import { OpenChat } from '../sessions/ChatFrame.ts'
-import type { ChatKey } from '../sessions/ChatFrame.ts'
-import { CheckPairing, PairChat } from '../sessions/components/SessionPanel.ts'
+import { inChat, OpenChat } from '../sessions/ChatFrame.ts'
+import { CheckPairing, PairChat, ToggleTerminal } from '../sessions/components/SessionPanel.ts'
 import { Sessions } from '../sessions/services/Sessions.ts'
 import {
   LoadPush,
@@ -181,18 +169,6 @@ export class SaveHostRange extends Command.Service<SaveHostRange>()('host/SaveHo
     })
   )
 }
-
-/** The current mount translates Vltra's commands into frame or canvas actions. */
-const inChat = <Args>(key: (args: Args) => ChatKey) =>
-  Effect.map(
-    OpenChat,
-    chat => (args: Args) =>
-      Effect.gen(function* () {
-        const surface = yield* Ref.get(chat.surface)
-
-        if (Option.isSome(surface)) surface.value(key(args))
-      })
-  )
 
 /** `u` / `d`: the chat's conversation half a page up (`-1`) or down (`1`). */
 export class ScrollChat extends Command.Service<ScrollChat>()('sessions/ScrollChat', {
@@ -1483,6 +1459,7 @@ export const shellLayer = <E, R>(
     ScrollChat.layer,
     ScrollChatToEnd.layer,
     FocusComposer.layer,
+    ToggleTerminal.layer,
     CheckVersion.layer,
     ReloadLauncherList.layer,
     StartSession.layer,

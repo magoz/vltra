@@ -8,7 +8,6 @@ import {
   withOverrides
 } from '#domain/Board'
 import type { AgentsList, BoardRow, LiveVltra } from '#domain/Board'
-import { doneTabs } from '#domain/ChatRoute'
 import { resolveKeymap } from '#domain/Keymap'
 import type { Keymap } from '#domain/Keymap'
 import { defaultWakeTime, parseWakeTime } from '#domain/SnoozeTime'
@@ -114,9 +113,6 @@ export const filterOptions = (view: LiveVltra, project: string | undefined) => {
     ? projects
     : [...projects, { id: project, name: projectName(view, project) }]
 }
-
-/** Done sessions but the open one: their tabs leave the chat's tab strip. */
-export const doneOtherThan = (view: LiveVltra, open: string) => doneTabs(view.rows, open)
 
 /** The runs whose latest answer the phone's needs-you cards show: each finished one's. */
 export const summaryArgs = (state: ShellState) =>
