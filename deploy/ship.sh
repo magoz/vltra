@@ -3,8 +3,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # A preview or development checkout must never rebuild or restart the live instance.
-if [[ $(systemctl --user show vltra.service -p WorkingDirectory --value) != "$(pwd -P)" ]]; then
-  echo 'Run pnpm ship in vltra.service’s WorkingDirectory.' >&2
+unit=vltra.service
+if [[ ${VLTRA_SHIP_PREVIEW:-} == 1 ]]; then
+  unit=vltra-v2.service
+  : "${VLTRA_PORT:?Set the preview port}"
+fi
+if [[ $(systemctl --user show "$unit" -p WorkingDirectory --value) != "$(pwd -P)" ]]; then
+  echo "Run pnpm ship in $unit’s WorkingDirectory." >&2
   exit 1
 fi
 
@@ -13,11 +18,18 @@ fi
 gitdir=$(git rev-parse --absolute-git-dir)
 exec 9>"$gitdir/vltra-ship.lock"
 flock -n 9 || { echo 'Another ship is running.' >&2; exit 1; }
-pnpm rune:build
 stage=$(mktemp -d "$gitdir/vltra-release.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
-pnpm client:build --outDir "$stage/client"
-pnpm server:build --outDir "$stage/server"
+if [[ -n ${VLTRA_PREBUILT:-} ]]; then
+  # Ship the tested bytes during coordinated downtime, without rebuilding Rust on the host.
+  [[ -z $(git status --porcelain) && $(<"$VLTRA_PREBUILT/COMMIT") == "$(git rev-parse HEAD)" ]]
+  cp -a "$VLTRA_PREBUILT/dist/." "$stage/"
+  (cd "$stage" && sha256sum --quiet -c "$VLTRA_PREBUILT/SHA256SUMS")
+else
+  pnpm rune:build
+  pnpm client:build --outDir "$stage/client"
+  pnpm server:build --outDir "$stage/server"
+fi
 [[ -s $stage/BUILD_ID && -s $stage/client/index.html && -s $stage/server/main.js ]]
 # From the exchange until health is known the stage may be the only working copy.
 trap - EXIT
@@ -28,11 +40,11 @@ ready() {
     "http://127.0.0.1:${VLTRA_PORT:-3940}/api/vltra/version") || return 1
   [[ $version == "{\"build\":\"$(<dist/BUILD_ID)\"}" ]]
 }
-if ! systemctl --user restart vltra.service || ! ready; then
+if ! systemctl --user restart "$unit" || ! ready; then
   echo 'Startup failed; restoring previous release.' >&2
   mv --exchange --no-copy -T "$stage" dist
   trap 'rm -rf -- "$stage"' EXIT
-  systemctl --user restart vltra.service
+  systemctl --user restart "$unit"
   exit 1
 fi
 previous=$gitdir/vltra-previous

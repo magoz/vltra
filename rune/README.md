@@ -73,6 +73,11 @@ previous `dist`. To roll back a successful ship, run
 `mv --exchange --no-copy -T <previous-release> dist` and restart the same unit. Keep its origin,
 settings, host history and push files. Never run two notifiers against one service.
 
+For a coordinated server upgrade, `VLTRA_PREBUILT=/absolute/release pnpm ship` accepts a trusted
+release directory with `dist/`, `COMMIT` (full HEAD), and `SHA256SUMS` relative to `dist/`.
+It requires a clean checkout and verifies the staged files before the exchange. Install the matching
+locked dependencies first. The preview uses `VLTRA_SHIP_PREVIEW=1` and its own `VLTRA_PORT`.
+
 ## Recover a draft from the previous web UI
 
 Rune does not import the previous UI's unsent IndexedDB drafts. Copy those before upgrading the

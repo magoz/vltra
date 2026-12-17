@@ -158,6 +158,7 @@ export const servingText = (row: VltraRow): Described | undefined => {
   const ports = Array.from(new Set(services.flatMap(service => service.ports)))
     .toSorted((a, b) => a - b)
     .map(port => `:${port}`)
+
   const visible = ports.slice(0, 3)
   const shortened = ports.length > visible.length
   const commands = services.map(service => service.command).join('\n')
