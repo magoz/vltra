@@ -1,0 +1,152 @@
+diff --git a/apps/desktop/src/app.rs b/apps/desktop/src/app.rs
+index 89526d3..d16b5c8 100644
+--- a/apps/desktop/src/app.rs
++++ b/apps/desktop/src/app.rs
+@@ -442,3 +442,4 @@ impl App {
+         let explicit_session = arg("--session");
+-        if explicit_session.is_some() { doc.last_active_url = None; }
++        // The embed opens its first session after the window's drafts hydrate.
++        if cfg!(target_arch = "wasm32") || explicit_session.is_some() { doc.last_active_url = None; }
+         if !is_settings {
+diff --git a/apps/desktop/src/shell/view/mod.rs b/apps/desktop/src/shell/view/mod.rs
+index d99a9d2..1d3b349 100644
+--- a/apps/desktop/src/shell/view/mod.rs
++++ b/apps/desktop/src/shell/view/mod.rs
+@@ -244,2 +244,11 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
+         None if crate::servers::connect_screen::should_show(s) => crate::servers::connect_screen::view(s, p, cx),
++        #[cfg(target_arch = "wasm32")]
++        None if !s.settings_open() && matches!(&*s.route, Route::Session { .. }) => {
++            let Route::Session { id, .. } = &*s.route else { unreachable!() };
++            let page = match crate::session_state::panel(s, p, id) {
++                Some(panel) => panel,
++                None => session::session_body(s, p, id, "session", false),
++            };
++            col().key("panel").role("main").w_full().h_full().fill(p.bg_base).child(page)
++        }
+         None => shell(s, cx, zoom),
+diff --git a/apps/desktop/src/shell/web_api.rs b/apps/desktop/src/shell/web_api.rs
+index e2f47f3..e84adc9 100644
+--- a/apps/desktop/src/shell/web_api.rs
++++ b/apps/desktop/src/shell/web_api.rs
+@@ -417,2 +417,10 @@ pub fn dismiss_touch_keyboard_tx(s: &mut App, tx: &mut Tx) -> bool {
+
++pub fn covers_input(s: &App) -> bool {
++    crate::shell::input::keys::covers_input(s) || s.settings_open()
++}
++
++pub fn ready_to_open(s: &App) -> bool {
++    s.live() && crate::restore::hydrated(s)
++}
++
+ pub fn active_session_id(s: &App) -> Option<&str> {
+diff --git a/apps/web/src/lib.rs b/apps/web/src/lib.rs
+index 385f546..47cb497 100644
+--- a/apps/web/src/lib.rs
++++ b/apps/web/src/lib.rs
+@@ -4,4 +4,2 @@
+
+-#[cfg(target_arch = "wasm32")]
+-mod browser_history;
+ #[cfg(target_arch = "wasm32")]
+diff --git a/apps/web/src/web.rs b/apps/web/src/web.rs
+index 6dab379..2be9660 100644
+--- a/apps/web/src/web.rs
++++ b/apps/web/src/web.rs
+@@ -11,3 +11,35 @@ use wasm_bindgen::{JsCast, closure::Closure, prelude::wasm_bindgen};
+
+-use crate::{browser_history, icons};
++use crate::icons;
++
++thread_local! {
++    static PANE: std::cell::OnceCell<rune::AppHandle<App>> = const { std::cell::OnceCell::new() };
++}
++
++#[wasm_bindgen]
++pub fn command(key: String) {
++    PANE.with(|slot| {
++        let Some(handle) = slot.get() else { return };
++        handle.update(move |s, tx| {
++            if key.starts_with("ses_") {
++                s.open(&key, tx);
++                return;
++            }
++            let Some(id) = web_api::active_session_id(s) else { return };
++            let scroll = format!("scroll-{id}");
++            match key.as_str() {
++                "i" => { s.focus_composer(tx); }
++                "G" => tx.scroll_to_bottom(scroll),
++                "u" => tx.scroll_page(scroll, -1),
++                "d" => tx.scroll_page(scroll, 1),
++                _ => (),
++            }
++        });
++    });
++}
++
++#[wasm_bindgen]
++extern "C" {
++    fn vltraReady();
++    fn vltraFrame(id: Option<String>, covered: bool);
++}
+
+@@ -174,3 +206,2 @@ pub fn start(server: Option<String>, password: Option<String>) {
+         });
+-        browser_history::listen(handle.clone());
+         sync_device_scale(handle.clone());
+@@ -236,3 +267,2 @@ pub fn start(server: Option<String>, password: Option<String>) {
+         });
+-        browser_history::listen(handle.clone());
+         sync_device_scale(handle.clone());
+@@ -259,2 +289,3 @@ pub fn start(server: Option<String>, password: Option<String>) {
+         .on_ready(move |_| {
++            PANE.with(|slot| { let _ = slot.set(handle.clone()); });
+             web_api::storage_presented();
+@@ -263,2 +294,6 @@ pub fn start(server: Option<String>, password: Option<String>) {
+         })
++        .on_frame_drawn(|rt| {
++            let s = &rt.state;
++            vltraFrame(s.painted_session().map(|(id, _)| id.to_owned()), web_api::covers_input(s));
++        })
+         .on_rest(web_api::rest)
+@@ -336,3 +371,8 @@ fn poll(s: &mut App, now: f64, tx: &mut rune::Tx) -> bool {
+     let changed = web_api::poll(s, now, tx);
+-    browser_history::sync(s);
++    // Opening before IndexedDB hydration makes restore skip the already-shown draft.
++    thread_local! { static READY: Cell<bool> = const { Cell::new(false) }; }
++    if !READY.get() && PANE.with(|slot| slot.get().is_some()) && web_api::ready_to_open(s) {
++        READY.set(true);
++        vltraReady();
++    }
+     changed
+diff --git a/crates/opencode-kit/src/client/mcp/web.rs b/crates/opencode-kit/src/client/mcp/web.rs
+index 3fb54d4..d5dae20 100644
+--- a/crates/opencode-kit/src/client/mcp/web.rs
++++ b/crates/opencode-kit/src/client/mcp/web.rs
+@@ -708,3 +708,3 @@ async fn fetch_ticket(server: &Server, options: &ClientMcpOptions, control: &Rc<
+     init.set_method("POST");
+-    init.set_credentials(web_sys::RequestCredentials::Omit);
++    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
+     init.set_signal(Some(&guard.abort.signal()));
+diff --git a/crates/opencode-kit/src/client/web.rs b/crates/opencode-kit/src/client/web.rs
+index b49be81..2ae26d2 100644
+--- a/crates/opencode-kit/src/client/web.rs
++++ b/crates/opencode-kit/src/client/web.rs
+@@ -293,3 +293,3 @@ async fn events_inner(
+     init.set_method("GET");
+-    init.set_credentials(web_sys::RequestCredentials::Omit);
++    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
+     init.set_signal(Some(&guard.abort().signal()));
+@@ -615,3 +615,3 @@ async fn fetch_info_once(server: &Server, timeout: Duration) -> InfoAttempt {
+     init.set_method("GET");
+-    init.set_credentials(web_sys::RequestCredentials::Omit);
++    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
+     init.set_signal(Some(&abort.signal()));
+diff --git a/crates/ureq-web/src/lib.rs b/crates/ureq-web/src/lib.rs
+index a8f6391..12777d2 100644
+--- a/crates/ureq-web/src/lib.rs
++++ b/crates/ureq-web/src/lib.rs
+@@ -630,3 +630,3 @@ fn build(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8]>,
+     init.set_method(method);
+-    init.set_credentials(web_sys::RequestCredentials::Omit);
++    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
+     if manual_redirect {

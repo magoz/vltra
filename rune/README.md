@@ -4,27 +4,32 @@
 on the same OpenCode 2.5.1 service as Vltra. Connect once per browser on this origin. Settings,
 host history and push state are separate; notification delivery is off.
 
-The Effect UI session panel mounts one canvas. OpenCode 2.6.0's `session-view` renders the
-timeline, composer, question and permission docks. `opencode-kit` parses pages and applies live
-events. `src/app/sessions/RunePane.ts` owns same-origin HTTP and SSE so OpenCode's HttpOnly cookie
-works without exposing credentials to the pane. Switching cancels reads, swaps the transcript and
-waits for the new frame before showing the canvas. No router inside the pane.
+Vltra builds OpenCode 2.6.0's `opencode-web` (the shared desktop app compiled to WASM).
+One same-origin iframe isolates its global event handlers, canvas and lifetime. `pane.html`
+starts it against this origin. OpenCode owns the transcript, composer, drafts, pickers, requests,
+HTTP, streaming and synchronization. Vltra owns selection, the URL, pairing and host shortcuts.
 
-- `i` focuses the editor. `u`, `d`, `G` scroll. Session keys work outside the editor.
-- Text only, latest 80 message records. Drafts live in this tab's memory, keyed by session. An
-  accepted send clears only the matching draft; an uncertain write is never retried automatically.
-- **Full UI** (phone: **More → Full UI**) opens the existing chat for attachments, model selection,
-  commands, mentions, older history and advanced approvals. Drafts aren't shared with it. Subagent
-  requests, conditional forms and unsupported browsers use the full UI automatically.
-- CPU rendering, WebAssembly JSPI required. The initial download is large (about 40 MB uncompressed);
-  subsequent sessions reuse the module. Mobile keyboard behavior needs real-device testing.
+`session.patch` changes three things under `packages/desktop`:
+
+- On a session route render the official `session_body` without the header, tab strip or sidebar.
+  Keep the app's overlay dispatcher. Features that require other shell panels may need **Full UI**.
+- Replace browser history with a bridge to `App::open`, focus and scrolling. Open the first session
+  after IndexedDB hydration: upstream skips loading a draft for an already displayed session.
+  `src/app/sessions/RunePane.ts` reveals the pane when `painted_session()` matches the selection.
+  `i` focuses the editor; `u`, `d`, `G` scroll. Rune reports when its menus own the keys.
+- Use `SameOrigin` credentials on the web client's requests so the 2.5.1 HttpOnly pairing cookie
+  works through Vltra's proxy. Revisit this when updating the **server**: 2.6.0 changed pairing.
+
+**Full UI** (phone: **More → Full UI**) switches to the server's own web app. It has separate
+drafts. Browsers without JSPI, a failed boot or a panic also use that fallback. First load is
+large (~45 MiB of WASM before compression); switching sessions reuses the running client.
 
 ## Build
 
-Use the repo's Node and pnpm versions. Provide a local clone at `../opencode` (or `OPENCODE_REPO`,
-absolute path) containing tag `v2.6.0`. `build.sh` extracts the pinned commit into `node_modules/.cache`
-without modifying the clone. The Rust host is compiled there with the upstream workspace's crates
-and wasm flags, the locked Rune revision and the matching fonts. Generated files stay in `public/rune`.
+Use the repo's Node and pnpm versions, PowerShell 7 (`pwsh`), GNU patch and a local clone at
+`../opencode` (or `OPENCODE_REPO`, absolute path) containing tag `v2.6.0`. `build.sh` extracts
+the pinned commit into `node_modules/.cache`, applies the patch there and runs OpenCode's own
+`scripts/web.ps1` to build the client and stage its assets and licenses in `public/rune`.
 
 ```sh
 rustup toolchain install 1.99.1 --target wasm32-unknown-unknown
@@ -38,11 +43,19 @@ Box has an isolated toolchain in `~/.cache/vltra-rune`. The client build without
 uses the original iframe. On Box, commit first, then `pnpm ship` from `~/dev/repos/vltra-v2` to
 rebuild and restart **vltra-v2**. The unit and Caddy route live in the Box repository.
 
+## Update OpenCode
+
+Fetch the release tag. Update `rev` in `build.sh` to its full commit ID, check the toolchain and
+wasm-bindgen versions against `rust-toolchain.toml` and `Cargo.lock`, then run `pnpm rune:build`.
+If the patch conflicts, rebase it on a fresh extraction of `packages/desktop` and regenerate with
+`git diff -U1` from there. Review upstream changes to boot, storage, credential handling and the
+session shell. Test the built client against the target server before shipping.
+
 ## Check against a throwaway service
 
 Use `startOpenCodeServer` from `src/lib/services/opencode/testing/opencode-server.ts` with the
-installed 2.5.1 binary and unavailable model. Pass its URL and password to the Node server, set
+installed 2.5.1 binary and a local fake provider. Pass its URL and password to the Node server, set
 the web origin to the test server, isolate all state paths and disable notifications. Test two
-sessions with different text, the connection button, `1`/`2` switching, drafts, rejected and
-accepted sends, pending permissions and forms, closing/reopening, and Full UI → Rune. Verify the
+sessions with different text, the connection button, `1`/`2` switching, drafts, paste, model and
+agent menus, streaming, Stop, pending requests, closing/reopening and Full UI → Rune. Verify the
 canvas pixels or a screenshot: the title alone changes before the conversation draws.

@@ -38,14 +38,15 @@ export const focusComposer = (frame: HTMLIFrameElement): boolean => {
  * pop the keyboard up), not opened from the keyboard (`isHoldingFocus`), and Vltra itself is not
  * busy with it (a field, a dialog).
  */
-const mayAutoFocus = () => {
-  if (!window.matchMedia('(pointer: fine)').matches || isHoldingFocus()) return false
+export const mayAutoFocus = (requested = false) => {
+  if ((!requested && !window.matchMedia('(pointer: fine)').matches) || isHoldingFocus())
+    return false
 
   const active = document.activeElement
 
   return (
     active?.closest('input, textarea, select, [contenteditable="true"]') == null &&
-    document.querySelector('[role="dialog"], [role="alertdialog"]') === null
+    document.querySelector(':is([role="dialog"], [role="alertdialog"]):not([data-closed])') === null
   )
 }
 

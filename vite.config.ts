@@ -20,6 +20,8 @@ const root = fileURLToPath(new URL('.', import.meta.url))
 
 const outDir = resolve(root, 'dist/client')
 
+const hasRune = existsSync(resolve(root, 'public/rune/pane.html'))
+
 /** `VLTRA_SERVER_URL`, else `pnpm server:dev`'s. */
 const serverUrl = process.env.VLTRA_SERVER_URL ?? 'http://127.0.0.1:3950'
 
@@ -60,10 +62,15 @@ const buildId = (): Plugin => ({
   name: 'vltra:build-id',
   apply: 'build',
   writeBundle(_options, bundle) {
-    const id = createHash('sha256')
-      .update(Object.keys(bundle).sort().join('\n'))
-      .digest('hex')
-      .slice(0, 20)
+    const hash = createHash('sha256').update(Object.keys(bundle).sort().join('\n'))
+
+    // Vite skips public files. OpenCode stamps app.js with its build hash, including the WASM.
+    if (hasRune) {
+      hash.update(readFileSync(resolve(root, 'public/rune/app.js')))
+      hash.update(readFileSync(resolve(root, 'public/rune/pane.html')))
+    }
+
+    const id = hash.digest('hex').slice(0, 20)
 
     const file = resolve(outDir, '..', 'BUILD_ID')
 
@@ -115,7 +122,7 @@ const devTools = (): ReadonlyArray<Plugin> => {
 }
 
 export default defineConfig({
-  define: { 'import.meta.env.VLTRA_RUNE': existsSync(resolve(root, 'public/rune/vltra_bg.wasm')) },
+  define: { 'import.meta.env.VLTRA_RUNE': hasRune },
   plugins: [clientBoundary(root), tailwindcss(), webManifestPlugin(), buildId(), ...devTools()],
   // The Next app's PostCSS config is not the client's: Tailwind runs as a Vite plugin.
   css: { postcss: {} },

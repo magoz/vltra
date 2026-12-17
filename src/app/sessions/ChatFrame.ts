@@ -173,6 +173,7 @@ export const closeChatTabs = (
 
 /** What the chat frame reports. */
 export type ChatEvent = Data.TaggedEnum<{
+  RuneUnavailable: Record<never, never>
   Loaded: Record<never, never>
   /** OpenCode's full-page connection form appeared or went away, even without a navigation. */
   ConnectionFormChanged: { readonly visible: boolean }

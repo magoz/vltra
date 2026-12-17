@@ -41,6 +41,13 @@ afterEach(() => {
 
 describe('chat composer', () => {
   it('focuses the composer once it shows, caret at the end', async () => {
+    // The project filter leaves its popup mounted even when closed.
+    const popup = document.createElement('div')
+
+    popup.setAttribute('role', 'dialog')
+    popup.setAttribute('data-closed', '')
+    document.body.append(popup)
+
     const { frame, frameDocument, composer } = chatFrame()
     const stop = autoFocusComposer(frame, false)
     const editor = composer()

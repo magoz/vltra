@@ -61,6 +61,11 @@ export const isBrowserTabKey = (event: KeyboardEvent) =>
 export const isStopEscape = (event: KeyboardEvent, frameDocument: Document) => {
   if (event.key !== 'Escape' || event.isComposing) return false
 
+  // Rune draws its overlays on a canvas; its textarea isn't wrapped in a composer element.
+  const root = frameDocument.documentElement
+
+  if (root.hasAttribute('data-session')) return !root.hasAttribute('data-covered')
+
   if (frameDocument.querySelector(overlaySelector) !== null) return false
 
   const active = frameDocument.activeElement
@@ -136,6 +141,13 @@ export const forwardChatKeys = (
 
       return
     }
+
+    if (
+      frameDocument.documentElement.hasAttribute('data-covered') &&
+      !current.leader &&
+      !isVltraChord(event, current)
+    )
+      return
 
     if (event.defaultPrevented || chatOwnsKey(event, frameDocument.activeElement, current)) return
 

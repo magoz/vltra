@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, interactive-widget=resizes-content"
+    />
+    <title>OpenCode</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
+      }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      const notify = name => window.frameElement?.dispatchEvent(new Event(name))
+      const failed = () => notify('rune-failed')
+      const root = document.documentElement
+      window.addEventListener('runepanic', failed)
+      window.opencodeAuthRejected = () => notify('rune-signed-out')
+      window.vltraReady = () => queueMicrotask(() => notify('rune-ready'))
+      window.vltraFrame = (id, covered) => {
+        root.toggleAttribute('data-covered', covered)
+        if (!id || id === root.dataset.session) return
+        root.dataset.session = id
+        queueMicrotask(() => notify('rune-painted'))
+      }
+      try {
+        const app = await import('./app.js')
+        window.__runeWasm = await app.default()
+        window.addEventListener('rune-command', event => {
+          if (event.detail.startsWith('ses_')) delete root.dataset.session
+          app.command(event.detail)
+        })
+        await app.start(location.origin)
+      } catch (error) {
+        console.error(error)
+        failed()
+      }
+    </script>
+  </body>
+</html>

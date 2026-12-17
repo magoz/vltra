@@ -5,25 +5,26 @@ cd "$(dirname "$0")/.."
 root=$PWD
 if [[ -x ${HOME}/.cache/vltra-rune/cargo/bin/cargo && -z ${CARGO_HOME:-} ]]; then
   export CARGO_HOME=$HOME/.cache/vltra-rune/cargo RUSTUP_HOME=$HOME/.cache/vltra-rune/rustup
-  export PATH=$CARGO_HOME/bin:$HOME/.cache/vltra-rune:$PATH
+  export PATH=$CARGO_HOME/bin:$HOME/.cache/vltra-rune:$HOME/.cache/vltra-rune/powershell:$PATH
 fi
 export RAYON_NUM_THREADS=${RAYON_NUM_THREADS:-3}
 rev=9399e28ed575268f8fedd04d790b7c32c0352b54
 repo=${OPENCODE_REPO:-$root/../opencode}
-cache=$root/node_modules/.cache/vltra-rune/$rev
-if [[ ! -f $cache/extracted ]]; then
-  mkdir -p "$cache"
-  git -C "$repo" archive "$rev" packages/desktop | tar -xf - -C "$cache"
-  touch "$cache/extracted"
+cache=$root/node_modules/.cache/opencode-web/$rev
+mkdir -p "$cache"
+patch=$root/rune/session.patch
+if ! sha256sum --status -c "$cache/applied" 2>/dev/null; then
+  rm -f "$cache/applied"
+  # Invalidate Cargo inputs even if a hunk was removed (the archive's mtimes predate the build).
+  git -C "$repo" archive "$rev" packages/desktop | tar -mxf - -C "$cache"
+  patch --batch --forward --fuzz=0 -p1 -d "$cache/packages/desktop" < "$patch"
+  sha256sum "$patch" > "$cache/applied"
 fi
 cd "$cache/packages/desktop"
-mkdir -p pane/src
-cp "$root/rune/Cargo.toml" "$root/rune/Cargo.lock" pane/
-cp "$root/rune/src/lib.rs" pane/src/
-cargo build --locked --manifest-path pane/Cargo.toml --target wasm32-unknown-unknown -j 4
+export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4}
+export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=64
 out=$root/public/rune
-wasm-bindgen --target web --out-dir "$out" --out-name vltra pane/target/wasm32-unknown-unknown/debug/vltra_pane.wasm
-mkdir -p "$out/fonts"
-cp apps/web/fonts/{InterVariable,OpenMono-Regular,OpenMono-Bold,OpenMono-Italic}.woff2 "$out/fonts/"
-git -C "$repo" show "$rev:LICENSE" > "$out/opencode-license.txt"
-cp "$root/rune/rune-license.txt" "$out/"
+pwsh -NoProfile -File scripts/web.ps1 -FastRelease -NoServe -Out "$out"
+# Vltra owns pairing, browser history and the service worker.
+rm "$out/sw.js" "$out/boot.js" "$out/index.html"
+cp "$root/rune/rune-license.txt" "$root/rune/pane.html" "$out/"

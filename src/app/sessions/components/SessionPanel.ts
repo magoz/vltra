@@ -36,8 +36,6 @@ export const SessionPanelEvents = UiSchema.TaggedEnum({
 export const SessionPanelMessage = UiSchema.TaggedEnum({
   ToggledChat: {},
   RuneUnavailable: {},
-  WriteFailed: {},
-  DismissedFailure: {},
   LoadedChat: {},
   ChangedConnectionForm: { visible: Schema.Boolean },
   CheckedPairing: { available: Schema.Boolean },
@@ -149,20 +147,16 @@ export const SessionPanel = Html.component({
       'manual'
     ]),
     menuOpen: Schema.Boolean,
-    rune: Schema.Boolean,
-    failedSession: Schema.NullOr(Schema.String)
+    rune: Schema.Boolean
   }),
   message: SessionPanelMessage,
   events: SessionPanelEvents,
   restore: false
 }).make({
-  init: () => ({ chat: 'loading', menuOpen: false, rune: hasRune, failedSession: null }),
+  init: () => ({ chat: 'loading', menuOpen: false, rune: hasRune }),
   update: {
-    ToggledChat: $ =>
-      $.evolve({ rune: !$.model.rune, menuOpen: false, chat: 'loading', failedSession: null }),
+    ToggledChat: $ => $.evolve({ rune: !$.model.rune, menuOpen: false, chat: 'loading' }),
     RuneUnavailable: $ => $.evolve({ rune: false, chat: 'loading' }),
-    WriteFailed: $ => $.evolve({ failedSession: $.props.sessionID }),
-    DismissedFailure: $ => $.evolve({ failedSession: null }),
     LoadedChat: $ => ($.model.chat === 'loading' ? $.evolve({ chat: 'loaded' }) : $.model),
     ChangedConnectionForm: ($, { visible }) => {
       const { chat } = $.model
@@ -220,14 +214,7 @@ export const SessionPanel = Html.component({
     const row = item?.row
     const title = row === undefined ? sessionID : sessionTitle(row)
 
-    const supported =
-      model.chat !== 'manual' &&
-      row !== undefined &&
-      row.permissions.length === row.pending.permissions &&
-      row.forms.length === row.pending.forms &&
-      !row.forms.some(form =>
-        form.fields.some(field => field.type === 'external' || field.when?.length)
-      )
+    const supported = model.chat !== 'manual' && row !== undefined
 
     const rune = supported && model.rune
 
@@ -348,74 +335,37 @@ export const SessionPanel = Html.component({
                     'text-muted-foreground pointer-events-none absolute inset-x-0 top-0 z-10 p-4'
                   )
                   .children(h.p.attr('aria-busy', 'true').children('Loading OpenCode…')),
-              model.failedSession === sessionID &&
-                h.div
-                  .attr('role', 'alert')
-                  .class(
-                    'bg-background text-destructive absolute inset-x-0 top-0 z-10 flex justify-between border-b p-3 text-xs'
-                  )
-                  .children(
-                    'Could not confirm the action. Check the session before retrying.',
-                    h.button
-                      .attr('type', 'button')
-                      .on('click', SessionPanelMessage.DismissedFailure())
-                      .children('Dismiss')
-                  ),
-              rune
-                ? h.canvas
-                    .attrs({ id: 'vltra-pane', 'aria-label': title, tabindex: '0' })
-                    .class('absolute inset-0 block size-full')
-                    .onMount(
-                      RunRunePane({
-                        sessionID,
-                        running: row.running,
-                        idle: row.idle,
-                        permissions: row.permissions.map(ask => ask.id),
-                        forms: row.forms.map(form => form.id)
-                      }).pipe(
-                        Mount.map(notice => {
-                          switch (notice) {
-                            case 'ready':
-                              return SessionPanelMessage.LoadedChat()
-                            case 'signedOut':
-                              return SessionPanelMessage.ChangedConnectionForm({ visible: true })
-                            case 'fallback':
-                              return SessionPanelMessage.RuneUnavailable()
-                            case 'writeFailed':
-                              return SessionPanelMessage.WriteFailed()
-                            case 'accepted':
-                              return SessionPanelMessage.DismissedFailure()
-                          }
-                        })
-                      )
-                    )
-                : h.iframe
-                    .attrs({
-                      title,
-                      allow: 'clipboard-read; clipboard-write',
-                      referrerpolicy: 'no-referrer'
-                    })
-                    .class('absolute inset-0 block size-full border-0')
-                    .onMount(
-                      RunChatFrame({
+              h.iframe
+                .attrs({
+                  title,
+                  allow: 'clipboard-read; clipboard-write',
+                  referrerpolicy: 'no-referrer'
+                })
+                .class('absolute inset-0 block size-full border-0')
+                .onMount(
+                  (rune
+                    ? RunRunePane({ sessionID, listed: h.props.listed, keys: h.props.keys })
+                    : RunChatFrame({
                         sessionID,
                         url: row.links.web,
                         listed: h.props.listed,
                         done: h.props.done,
                         keys: h.props.keys
-                      }).pipe(
-                        Mount.map(event =>
-                          ChatEvent.$match(event, {
-                            Loaded: () => SessionPanelMessage.LoadedChat(),
-                            ConnectionFormChanged: ({ visible }) =>
-                              SessionPanelMessage.ChangedConnectionForm({ visible }),
-                            Followed: ({ sessionID: followed }) =>
-                              SessionPanelMessage.FollowedChat({ sessionID: followed }),
-                            WentHome: () => SessionPanelMessage.WentHomeChat()
-                          })
-                        )
-                      )
+                      })
+                  ).pipe(
+                    Mount.map(event =>
+                      ChatEvent.$match(event, {
+                        RuneUnavailable: () => SessionPanelMessage.RuneUnavailable(),
+                        Loaded: () => SessionPanelMessage.LoadedChat(),
+                        ConnectionFormChanged: ({ visible }) =>
+                          SessionPanelMessage.ChangedConnectionForm({ visible }),
+                        Followed: ({ sessionID: followed }) =>
+                          SessionPanelMessage.FollowedChat({ sessionID: followed }),
+                        WentHome: () => SessionPanelMessage.WentHomeChat()
+                      })
                     )
+                  )
+                )
             )
     )
   }

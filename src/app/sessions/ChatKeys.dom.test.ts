@@ -86,6 +86,26 @@ describe('forwardChatKeys', () => {
     expect(event.defaultPrevented).toBe(true)
   })
 
+  it('lets Rune close its own picker but never stops a run with Escape in its editor', () => {
+    const { frameDocument, press, chat, vltra } = chatFrame
+    const root = frameDocument.documentElement
+    const editor = frameDocument.querySelector('textarea')
+
+    if (!editor) throw new Error('missing fixture')
+
+    frameDocument.querySelector('[role="dialog"]')?.remove()
+    root.dataset['session'] = 'ses_a'
+    root.toggleAttribute('data-covered', true)
+    press('j')
+    press('Escape', editor)
+    root.toggleAttribute('data-covered', false)
+    const escape = press('Escape', editor)
+
+    expect(escape.defaultPrevented).toBe(true)
+    expect(chat).toEqual(['j', 'Escape'])
+    expect(vltra).toEqual([])
+  })
+
   it("leaves the keys Vltra does not take to the chat (OpenCode's type-to-focus)", () => {
     const event = chatFrame.press('x')
 

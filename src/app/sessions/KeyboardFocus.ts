@@ -16,7 +16,7 @@ const holdTimeout = 10_000
 /** When the last plain key came, and the last click or `⌘` / `⌃` chord (which give the caret). */
 const last = { key: 0, caret: 0 }
 
-export const openedWithKeys = () => Date.now() - last.key <= keyWindow && last.key >= last.caret
+const openedWithKeys = () => Date.now() - last.key <= keyWindow && last.key >= last.caret
 
 let tracking = false
 
