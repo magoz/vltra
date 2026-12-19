@@ -104,7 +104,7 @@ All 18 tests passed.`
 const route = `/api/session/${id}`
 
 export const chat = {
-  '/api/info': { version: '2.6.1', pid: 1, urls: [], paths: { tmp: '/tmp' } },
+  '/api/info': { version: '2.6.4', pid: 1, urls: [], paths: { tmp: '/tmp' } },
   '/api/location': { directory, project: { id: projectID, directory, canonical: directory } },
   '/api/session': { data: [session], cursor: {} },
   '/api/session/active': [],

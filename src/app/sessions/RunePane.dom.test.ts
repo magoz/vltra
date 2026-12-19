@@ -1,7 +1,7 @@
 import { defaultKeymap } from '#domain/Keymap'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ChatEvent } from './ChatFrame.ts'
-import { mountRune } from './RunePane.ts'
+import { mountRune, supportsRune } from './RunePane.ts'
 
 const selection = (sessionID: string) => ({
   sessionID,
@@ -42,6 +42,22 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   document.body.replaceChildren()
+})
+
+describe('Rune browser support', () => {
+  it('accepts standard asynchronous WebAssembly without JSPI', () => {
+    const { validate, compileStreaming } = WebAssembly
+    vi.stubGlobal('WebAssembly', { validate, compileStreaming })
+    expect(supportsRune()).toBe(true)
+  })
+
+  it('rejects a browser missing the required WASM features', () => {
+    vi.stubGlobal('WebAssembly', {
+      compileStreaming: WebAssembly.compileStreaming,
+      validate: () => false
+    })
+    expect(supportsRune()).toBe(false)
+  })
 })
 
 describe('Rune navigation', () => {

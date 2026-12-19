@@ -1,6 +1,6 @@
 # Rune chat
 
-Vltra builds OpenCode 2.6.1's `opencode-web` (the shared desktop app compiled to WASM).
+Vltra builds OpenCode 2.6.4's `opencode-web` (the shared desktop app compiled to WASM).
 One same-origin iframe isolates its global event handlers, canvas and lifetime. `pane.html`
 starts it against this origin. OpenCode owns the transcript, composer, drafts, pickers, requests,
 HTTP, streaming and synchronization. Vltra owns selection, the URL, pairing and host shortcuts.
@@ -10,12 +10,8 @@ HTTP, streaming and synchronization. Vltra owns selection, the URL, pairing and 
 - Keep the app's `shell` → `session_page` composition. Vltra replaces the tab strip and sidebar.
   On narrow screens keep the session switcher and use the same editable header and context ring
   in place of the location-only row. Click the title to rename, the ring for context usage.
-- Route browser file drops through the app's drop zone and file picker's attachment pipeline.
-  Rune hands the browser client file handles; the desktop drop handler takes local paths.
-  Skip a saved transcript preview if it stripped an inline image's bytes (over 4 KiB); read the
-  complete prompt from the server so the preview cannot leave a broken thumbnail on reload.
 - Replace browser history with a bridge to `App::open`, focus and scrolling. Open the first session
-  after IndexedDB hydration: upstream skips loading a draft for an already displayed session.
+  after IndexedDB hydration. Vltra's URL selects the session, even on a cold load.
   Skip both the saved URL and `resolve_landing`'s fallback to the last visible tab during boot.
   `src/app/sessions/RunePane.ts` reveals the pane on the selected route once `painted_session()`
   is present (it returns only the active route, never a held or loading transcript).
@@ -30,13 +26,10 @@ HTTP, streaming and synchronization. Vltra owns selection, the URL, pairing and 
   While conversation Find has focus, Escape closes it and `⌘G` (`Ctrl+G` off Mac) steps to the
   next match, with Shift for the previous one. `Ctrl+G` remains the leader on Mac. Once the
   composer has focus it keeps its usual shortcuts even if the Find bar is still visible.
-- Use `SameOrigin` credentials for API, events and ticket requests. Drop these hunks once the
-  pinned client includes [upstream #72181](https://github.com/anomalyco/opencode/pull/72181).
-- Retry a visible web terminal's dropped connection after 1, 2 and 4 seconds. Rune's terminal
-  poll schedules the next wake. Each attempt gets a fresh snapshot and ticket for the same PTY;
-  it never resends input or starts a shell. Ten seconds connected resets the budget. Remove the
-  terminal hunks when the pinned client covers [#71218](https://github.com/anomalyco/opencode/issues/71218)
-  ([upstream PR #72331](https://github.com/anomalyco/opencode/pull/72331)).
+
+OpenCode 2.6.4 handles same-origin credentials, dropped files, draft and image restoration,
+and terminal reconnection upstream. A visible terminal retries the same PTY after 1, 2 and 4
+seconds. Ten seconds connected resets the budget.
 
 ## Browser pairing
 
@@ -52,9 +45,10 @@ The desktop toolbar's **`>_`** toggles OpenCode's persistent terminal for the cu
 New shells start in the session directory on Box. Hide and reopen to resume; close a terminal tab
 to end it. In a narrow pane Rune switches between the conversation and the Terminal view.
 
-Vltra uses Rune, including the phone's **Open in a new tab**. It requires a browser with
-WebAssembly JSPI. A failed boot or panic offers **Retry**. `warmRune` starts streaming compilation
-of the main module (~38 MiB before compression) as soon as the first session list arrives on Agents
+Vltra uses Rune, including the phone's **Open in a new tab**. The client uses standard async
+WebAssembly (Safari/iOS 17.4+, Firefox 112+, Chrome/Edge 114+). A failed boot or panic offers
+**Retry**. `warmRune` starts streaming compilation
+of the main module (~44 MiB before compression) as soon as the first session list arrives on Agents
 or a session link (low priority, skipped with Data Saver). Vite gives the module an immutable
 content-hashed URL. `pane.html` reuses a matching compile, otherwise loads its own. Only the frame
 starts the app, after pairing; switching sessions reuses the running client. The frame loads
@@ -64,7 +58,7 @@ compiled module and its exports before startup. Review, Files and Terminal can t
 ## Build
 
 Use the repo's Node and pnpm versions, PowerShell 7 (`pwsh`), GNU patch and a local clone at
-`../opencode` (or `OPENCODE_REPO`, absolute path) containing tag `v2.6.1`. `build.sh` extracts
+`../opencode` (or `OPENCODE_REPO`, absolute path) containing tag `v2.6.4`. `build.sh` extracts
 the pinned commit into `node_modules/.cache`, applies the patch there and runs OpenCode's own
 `scripts/web.ps1` to build the client and stage its assets and licenses in `public/rune`.
 
@@ -108,7 +102,7 @@ session shell. Test the built client against the target server before shipping.
 ## Check against a throwaway service
 
 Use `startOpenCodeServer` from `src/lib/services/opencode/testing/opencode-server.ts` with the
-installed 2.6.1 binary and a local fake provider. Pass its URL and password to the Node server, set
+installed 2.6.4 binary and a local fake provider. Pass its URL and password to the Node server, set
 the web origin to the test server, isolate all state paths and disable notifications. Test two
 sessions with different text, the connection button, `1`/`2` switching, drafts, paste, model and
 agent menus, streaming, Stop, pending requests, closing/reopening and retry. Rename with Enter,

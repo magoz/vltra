@@ -141,7 +141,7 @@ const groups = projects.map(name => {
 
 export const snapshot: VltraSnapshot = {
   generatedAt: now,
-  connection: { ...connected, version: '2.6.1' },
+  connection: { ...connected, version: '2.6.4' },
   launches: [],
   counts: countRows([...history, ...tasks.map(task => task.session)], now),
   projects: groups.map(group => group.project)

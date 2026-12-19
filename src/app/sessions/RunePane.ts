@@ -21,13 +21,26 @@ const selection = {
 
 type Selection = Schema.Struct.Type<typeof selection>
 
+// OpenCode Web's boot.js probe: reference types, SIMD and extended constants. The pane also
+// compiles the response stream directly. Standard async WASM no longer requires JSPI.
+export const supportsRune = () =>
+  'WebAssembly' in window &&
+  'compileStreaming' in WebAssembly &&
+  'validate' in WebAssembly &&
+  WebAssembly.validate(
+    new Uint8Array([
+      0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 1, 111, 0, 3, 2, 1, 0, 6, 9, 1, 127, 0, 65, 1, 65,
+      2, 106, 11, 10, 23, 1, 21, 0, 253, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 26, 11
+    ])
+  )
+
 // Let the session list arrive first. Compile once alongside pairing and the frame's JS;
 // only pane.html instantiates the module. A failed warm-up falls back to normal boot.
 export const warmRune = Stream.fromEffect(
   Effect.sync(() => {
     if (typeof window === 'undefined' || 'vltraRune' in window) return
 
-    if (!('WebAssembly' in window) || !('promising' in WebAssembly)) return
+    if (!supportsRune()) return
 
     const url = document.querySelector<HTMLMetaElement>('meta[name="vltra-rune"]')?.content
     const connection = 'connection' in navigator ? navigator.connection : undefined
@@ -239,7 +252,7 @@ export const RunRunePane = Mount.makeStream(
           Effect.forkScoped
         )
 
-        if (!('WebAssembly' in window) || !('promising' in WebAssembly)) {
+        if (!supportsRune()) {
           emit(ChatEvent.UnsupportedBrowser())
 
           return

@@ -169,7 +169,7 @@ a session's panel posts `POST /api/session/:id/view { idle }` for OpenCode's unr
 
 ## Embedded chat
 
-The Effect UI client builds Rune separately. With 2.6.1 the server redeems `/auth/connect/:code`
+The Effect UI client builds Rune separately. With 2.6.4 the server redeems `/auth/connect/:code`
 as JSON and proxies the paired token as Basic auth. OpenCode no longer sets browser cookies. See
 [`rune/README.md`](../rune/README.md) for the bridge, credentials, draft recovery and checks.
 

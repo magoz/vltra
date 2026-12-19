@@ -55,11 +55,6 @@ For each affected Vltra checkout:
 
 ### Rebase the embedded client
 
-- **Next Rune upgrade (v2.6.2 or later):** confirm the target includes
-  [OpenCode #72181](https://github.com/anomalyco/opencode/pull/72181), then remove the four
-  `RequestCredentials::SameOrigin` changes from `rune/session.patch`. Keep Vltra's HttpOnly
-  pairing and the other Rune changes. Verify pairing, reload, SSE and terminal access in
-  isolation, then remove this reminder and update `rune/README.md`.
 - Use `OPENCODE_REPO` for the verified local upstream clone. Compare `packages/desktop` across
   releases, especially `apps/web` startup, storage, session composition, auth and the WASM bridge.
   Compare the Rust toolchain, wasm-bindgen version in `Cargo.lock` and build script requirements.

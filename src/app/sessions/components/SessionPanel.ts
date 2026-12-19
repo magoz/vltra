@@ -306,7 +306,7 @@ export const SessionPanel = Html.component({
               .attr('role', 'alert')
               .class('p-4')
               .children(
-                'Chat requires a browser with WebAssembly JSPI. Open Vltra in an up-to-date Chrome browser.'
+                'Chat requires WebAssembly. Update Safari, Firefox, Chrome or Edge and try again.'
               )
           : model.chat !== 'loading' && model.chat !== 'loaded' && model.chat !== 'checking'
             ? ChatPrompt(h, model.chat)

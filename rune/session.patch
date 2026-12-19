@@ -1,14 +1,14 @@
 diff --git a/apps/desktop/src/app.rs b/apps/desktop/src/app.rs
-index 89526d3..d16b5c8 100644
+index 5326ac5..b08dc6d 100644
 --- a/apps/desktop/src/app.rs
 +++ b/apps/desktop/src/app.rs
-@@ -442,3 +442,4 @@ impl App {
+@@ -443,3 +443,4 @@ impl App {
          let explicit_session = arg("--session");
 -        if explicit_session.is_some() { doc.last_active_url = None; }
 +        // The embed opens its first session after the window's drafts hydrate.
 +        if cfg!(target_arch = "wasm32") || explicit_session.is_some() { doc.last_active_url = None; }
          if !is_settings {
-@@ -758,2 +759,10 @@ impl App {
+@@ -762,2 +763,10 @@ impl App {
      pub fn new_session(&mut self, tx: &mut Tx) {
 +        #[cfg(target_arch = "wasm32")]
 +        if self.embedded_session() {
@@ -19,36 +19,11 @@ index 89526d3..d16b5c8 100644
 +            return;
 +        }
          let home = self.settings_open() || self.route == Route::Home;
-diff --git a/apps/desktop/src/session/composer/dropzone.rs b/apps/desktop/src/session/composer/dropzone.rs
-index 91b55b2..38c69e8 100644
---- a/apps/desktop/src/session/composer/dropzone.rs
-+++ b/apps/desktop/src/session/composer/dropzone.rs
-@@ -67,2 +67,10 @@ fn tree_drag(s: &App, paths: &[PathBuf]) -> bool {
- pub(crate) fn screen(el: El, covered: bool) -> El {
-+    // Browser drops carry handles, not paths. Use the picker's draft-scoped batch reader.
-+    #[cfg(target_arch = "wasm32")]
-+    let el = el.on_drop_file_handles(move |s: &mut App, files, tx| {
-+        if !covered && accepts_drop(s) {
-+            drop(s, &[], tx);
-+            crate::attachments::handle_picked_file_handles(s, Ok(Some(files.to_vec())), tx);
-+        }
-+    });
-     el.on_drop_files(drop)
-@@ -83,3 +91,8 @@ pub(crate) fn screen(el: El, covered: bool) -> El {
-         })
--        .on_drop_hover(hover)
-+        // Rune skips path filters during opaque browser drags. Only offer a visible prompt.
-+        .on_drop_hover(move |s: &mut App, over, tx| {
-+            #[cfg(target_arch = "wasm32")]
-+            let over = over && !covered && accepts_drop(s);
-+            hover(s, over, tx);
-+        })
- }
 diff --git a/apps/desktop/src/shell/narrow.rs b/apps/desktop/src/shell/narrow.rs
-index 3b45c9b..bb41fe8 100644
+index 5ade4bd..4870c8a 100644
 --- a/apps/desktop/src/shell/narrow.rs
 +++ b/apps/desktop/src/shell/narrow.rs
-@@ -57,3 +57,3 @@ impl NarrowHost for App {
+@@ -59,3 +59,3 @@ impl NarrowHost for App {
      fn layout_has_sidebar(&self) -> bool {
 -        self.tab_layout().has_sidebar()
 +        !self.embedded_session() && self.tab_layout().has_sidebar()
@@ -61,19 +36,20 @@ index 3b45c9b..bb41fe8 100644
 +
      pub fn shows_sidebar(&self) -> bool {
 diff --git a/apps/desktop/src/shell/nav/route.rs b/apps/desktop/src/shell/nav/route.rs
+index 6b5a94d..841a231 100644
 --- a/apps/desktop/src/shell/nav/route.rs
 +++ b/apps/desktop/src/shell/nav/route.rs
-@@ -10,2 +10,5 @@ impl crate::App {
-     pub(crate) fn resolve_landing(&mut self, tx: &mut rune::Tx) -> bool {
-+        // Vltra chooses the first route after draft hydration. Selecting the last tab here
-+        // would open it empty during hydration and overwrite its stored draft.
-+        if cfg!(target_arch = "wasm32") { return false; }
-         if *self.route != Route::Home || self.settings_open() || self.window.is_settings()
+@@ -16,3 +16,4 @@ impl crate::App {
+         }
+-        if *self.gestures.home_open {
++        // The host chooses the first session; never show an unrelated saved tab or new draft.
++        if cfg!(target_arch = "wasm32") || *self.gestures.home_open {
+             return false;
 diff --git a/apps/desktop/src/shell/view/header/plugins/context.rs b/apps/desktop/src/shell/view/header/plugins/context.rs
-index 9631e1d..937f970 100644
+index 1c5140c..ad3f860 100644
 --- a/apps/desktop/src/shell/view/header/plugins/context.rs
 +++ b/apps/desktop/src/shell/view/header/plugins/context.rs
-@@ -272,2 +272,7 @@ fn toggle_context_panel(app: &mut App, tx: &mut Tx) {
+@@ -281,2 +281,7 @@ fn toggle_context_panel(app: &mut App, tx: &mut Tx) {
      let key = "context:main";
 +    // Narrow views have their own selection. The desktop tab may still be open but hidden.
 +    if app.narrow() && app.embedded_session() {
@@ -82,10 +58,10 @@ index 9631e1d..937f970 100644
 +    }
      let covered_by_new_tab = app
 diff --git a/apps/desktop/src/shell/view/mod.rs b/apps/desktop/src/shell/view/mod.rs
-index d99a9d2..0c0a624 100644
+index 73315eb..6b4098f 100644
 --- a/apps/desktop/src/shell/view/mod.rs
 +++ b/apps/desktop/src/shell/view/mod.rs
-@@ -178,3 +178,5 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
+@@ -172,3 +172,5 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
      // A narrow window keeps top tabs' titlebar row in every layout, its tabs in a drawer.
 -    let layout = if narrow { crate::layout_state::TabLayout::Horizontal } else { s.tab_layout() };
 +    // Vltra supplies navigation. Use the app's rowless chrome and keep the entire session shell.
@@ -93,7 +69,7 @@ index d99a9d2..0c0a624 100644
 +        else if narrow { crate::layout_state::TabLayout::Horizontal } else { s.tab_layout() };
      // A phone's notch, status bar and home indicator (a browser's safe area; zero natively),
 diff --git a/apps/desktop/src/shell/view/session.rs b/apps/desktop/src/shell/view/session.rs
-index ca46da8..63b19db 100644
+index 8dcbba9..87a7b42 100644
 --- a/apps/desktop/src/shell/view/session.rs
 +++ b/apps/desktop/src/shell/view/session.rs
 @@ -57,3 +57,3 @@ pub(crate) fn session_page(s: &App, p: &Pal, id: &str) -> El {
@@ -102,7 +78,7 @@ index ca46da8..63b19db 100644
 +        return crate::narrow::session::page(s, p, id, || session_body(s, p, id, "conversation", s.embedded_session()));
      }
 diff --git a/apps/desktop/src/shell/web_api.rs b/apps/desktop/src/shell/web_api.rs
-index e2f47f3..280d202 100644
+index 614d2ec..230dfb2 100644
 --- a/apps/desktop/src/shell/web_api.rs
 +++ b/apps/desktop/src/shell/web_api.rs
 @@ -389,2 +389,43 @@ pub fn dismiss_touch_keyboard_tx(s: &mut App, tx: &mut Tx) -> bool {
@@ -150,7 +126,7 @@ index e2f47f3..280d202 100644
 +
  pub fn active_session_id(s: &App) -> Option<&str> {
 diff --git a/apps/web/src/lib.rs b/apps/web/src/lib.rs
-index 385f546..47cb497 100644
+index e01318d..09949af 100644
 --- a/apps/web/src/lib.rs
 +++ b/apps/web/src/lib.rs
 @@ -4,4 +4,2 @@
@@ -159,7 +135,7 @@ index 385f546..47cb497 100644
 -mod browser_history;
  #[cfg(target_arch = "wasm32")]
 diff --git a/apps/web/src/web.rs b/apps/web/src/web.rs
-index 6dab379..6bf6ca6 100644
+index aff1bd6..e3dc95a 100644
 --- a/apps/web/src/web.rs
 +++ b/apps/web/src/web.rs
 @@ -11,3 +11,39 @@ use wasm_bindgen::{JsCast, closure::Closure, prelude::wasm_bindgen};
@@ -203,15 +179,15 @@ index 6dab379..6bf6ca6 100644
 +    fn vltraFrame(id: Option<String>, painted: bool, covered: bool, terminal: bool, question: bool, find: bool);
 +}
 
-@@ -174,3 +207,2 @@ pub fn start(server: Option<String>, password: Option<String>) {
+@@ -174,3 +210,2 @@ pub fn start(server: Option<String>, password: Option<String>) {
          });
 -        browser_history::listen(handle.clone());
          sync_device_scale(handle.clone());
-@@ -236,3 +268,2 @@ pub fn start(server: Option<String>, password: Option<String>) {
+@@ -236,3 +271,2 @@ pub fn start(server: Option<String>, password: Option<String>) {
          });
 -        browser_history::listen(handle.clone());
          sync_device_scale(handle.clone());
-@@ -259,2 +290,3 @@ pub fn start(server: Option<String>, password: Option<String>) {
+@@ -259,2 +293,3 @@ pub fn start(server: Option<String>, password: Option<String>) {
          .on_ready(move |_| {
 +            PANE.with(|slot| { let _ = slot.set(handle.clone()); });
              web_api::storage_presented();
@@ -223,326 +199,26 @@ index 6dab379..6bf6ca6 100644
 +            vltraFrame(active.map(str::to_owned), s.painted_session().is_some(), web_api::covers_input(s), web_api::terminal_focused(s), s.question_shown(), web_api::find_focused(s));
 +        })
          .on_rest(web_api::rest)
-@@ -336,3 +372,8 @@ fn poll(s: &mut App, now: f64, tx: &mut rune::Tx) -> bool {
+@@ -336,3 +376,8 @@ fn poll(s: &mut App, now: f64, tx: &mut rune::Tx) -> bool {
      let changed = web_api::poll(s, now, tx);
 -    browser_history::sync(s);
-+    // Opening before IndexedDB hydration makes restore skip the already-shown draft.
++    // Let Vltra choose the first session once both storage and the connection are ready.
 +    thread_local! { static READY: Cell<bool> = const { Cell::new(false) }; }
 +    if !READY.get() && PANE.with(|slot| slot.get().is_some()) && web_api::ready_to_open(s) {
 +        READY.set(true);
 +        vltraReady();
 +    }
      changed
-diff --git a/crates/opencode-kit/src/client/mcp/web.rs b/crates/opencode-kit/src/client/mcp/web.rs
-index 3fb54d4..d5dae20 100644
---- a/crates/opencode-kit/src/client/mcp/web.rs
-+++ b/crates/opencode-kit/src/client/mcp/web.rs
-@@ -708,3 +708,3 @@ async fn fetch_ticket(server: &Server, options: &ClientMcpOptions, control: &Rc<
-     init.set_method("POST");
--    init.set_credentials(web_sys::RequestCredentials::Omit);
-+    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
-     init.set_signal(Some(&guard.abort.signal()));
-diff --git a/crates/opencode-kit/src/client/web.rs b/crates/opencode-kit/src/client/web.rs
-index b49be81..2ae26d2 100644
---- a/crates/opencode-kit/src/client/web.rs
-+++ b/crates/opencode-kit/src/client/web.rs
-@@ -293,3 +293,3 @@ async fn events_inner(
-     init.set_method("GET");
--    init.set_credentials(web_sys::RequestCredentials::Omit);
-+    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
-     init.set_signal(Some(&guard.abort().signal()));
-@@ -615,3 +615,3 @@ async fn fetch_info_once(server: &Server, timeout: Duration) -> InfoAttempt {
-     init.set_method("GET");
--    init.set_credentials(web_sys::RequestCredentials::Omit);
-+    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
-     init.set_signal(Some(&abort.signal()));
-diff --git a/crates/opencode-kit/src/model/preview.rs b/crates/opencode-kit/src/model/preview.rs
-index b5161d5..012c8bc 100644
---- a/crates/opencode-kit/src/model/preview.rs
-+++ b/crates/opencode-kit/src/model/preview.rs
-@@ -573,2 +573,8 @@ fn read_user_extras(r: &mut R<'_>, id: &str) -> Option<()> {
-     let files = read_files(r)?;
-+    // A cached preview strips inline images over INLINE_MAX. Don't seed a broken thumbnail
-+    // (or replace the live page's bytes) when only the server has the full prompt.
-+    #[cfg(target_arch = "wasm32")]
-+    if files.iter().any(|f| f.is_image() && f.media.is_none() && f.bytes.is_empty()) {
-+        return None;
-+    }
-     if !files.is_empty() {
-diff --git a/crates/ureq-web/src/lib.rs b/crates/ureq-web/src/lib.rs
-index a8f6391..12777d2 100644
---- a/crates/ureq-web/src/lib.rs
-+++ b/crates/ureq-web/src/lib.rs
-@@ -630,3 +630,3 @@ fn build(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8]>,
-     init.set_method(method);
--    init.set_credentials(web_sys::RequestCredentials::Omit);
-+    init.set_credentials(web_sys::RequestCredentials::SameOrigin);
-     if manual_redirect {
 diff --git a/features/narrow/src/session.rs b/features/narrow/src/session.rs
-index 8d30c0d..2021ef2 100644
+index 75026be..c6161a8 100644
 --- a/features/narrow/src/session.rs
 +++ b/features/narrow/src/session.rs
-@@ -100,3 +100,5 @@ pub fn page<H: NarrowHost + 'static>(s: &H, p: &Pal, id: &str, conversation: imp
-     let page = if shown == CONVERSATION {
--        page.child(location_bar_memo(s, p, id, chrome.hairline)).child(conversation())
+@@ -117,5 +117,5 @@ pub fn page<H: NarrowHost + 'static>(s: &H, p: &Pal, id: &str, conversation: imp
+     let panel = if shown == CONVERSATION {
+-        panel
+-            .child(location_bar_memo(s, p, id, chrome.hairline))
+-            .child(conversation())
 +        // The embedded conversation's header already includes the location.
-+        let page = if cfg!(target_arch = "wasm32") { page } else { page.child(location_bar_memo(s, p, id, chrome.hairline)) };
-+        page.child(conversation())
++        let panel = if cfg!(target_arch = "wasm32") { panel } else { panel.child(location_bar_memo(s, p, id, chrome.hairline)) };
++        panel.child(conversation())
      } else {
-diff --git a/apps/desktop/src/surfaces/terminal/mod.rs b/apps/desktop/src/surfaces/terminal/mod.rs
-index 7d5272f..0d9d300 100644
---- a/apps/desktop/src/surfaces/terminal/mod.rs
-+++ b/apps/desktop/src/surfaces/terminal/mod.rs
-@@ -165,2 +165,7 @@ impl TerminalSurfaceHost for App {
-
-+    fn terminal_window_visible(&self) -> bool {
-+        self.kernel.slots.try_untracked(&crate::plugin_host::services::app_meta::WINDOW_VISIBILITY)
-+            .is_none_or(|v| v.is_visible())
-+    }
-+
-     fn is_window_blurred(&self) -> bool {
-diff --git a/features/terminal-surface/src/host.rs b/features/terminal-surface/src/host.rs
-index 842f6c8..cca289b 100644
---- a/features/terminal-surface/src/host.rs
-+++ b/features/terminal-surface/src/host.rs
-@@ -87,2 +87,6 @@ pub trait TerminalSurfaceHost: opencode_kernel::AppEnv + opencode_kernel::AppFee
-
-+    /// Background browser tabs suspend automatic terminal retries.
-+    fn terminal_window_visible(&self) -> bool {
-+        true
-+    }
-     /// Whether the host window has lost OS focus (for `?1004` focus-out reports).
-diff --git a/features/terminal-surface/src/mount.rs b/features/terminal-surface/src/mount.rs
-index 91d4c30..0ae4e6e 100644
---- a/features/terminal-surface/src/mount.rs
-+++ b/features/terminal-surface/src/mount.rs
-@@ -4,4 +4,4 @@
- //! showing it again mounts a new attachment; one that ended under an older server connection
--//! (before a restart) mounts again once the newer connection lists it. Like the TUI, a terminal
--//! never reconnects by itself.
-+//! (before a restart) mounts again once the newer connection lists it. On web the socket alone
-+//! can drop while the event stream stays healthy. Give the visible pane three attempts to recover.
- //!
-@@ -9,2 +9,4 @@
-
-+use std::time::Duration;
-+
- use rune::machine::Effects;
-@@ -17,2 +19,6 @@ pub enum Mount {
-     Live { connection: u32 },
-+    Backoff { connection: u32, attempt: u8, due: Duration },
-+    Retrying { connection: u32, attempt: u8 },
-+    /// Opening a socket is not enough to reset the budget: it may immediately drop again.
-+    Settling { connection: u32, attempt: u8, due: Duration },
-     /// The socket ended while the terminal showed; its last screen stays under the reason.
-@@ -28,3 +34,6 @@ pub enum MountEvent {
-     /// The attachment's socket ended (`surface.failed`).
--    Failed { shown: bool, connection: u32 },
-+    Failed { shown: bool, connection: u32, retryable: bool, now: Duration },
-+    RetryDue,
-+    Connected { now: Duration },
-+    Stable,
-     /// Cold background server-backed PTY exceeded LRU and idle thresholds; release local session.
-@@ -42,13 +51,43 @@ pub enum MountEffect {
- impl Mount {
-+    pub fn deadline(self) -> Option<f64> {
-+        match self {
-+            Self::Backoff { due, .. } | Self::Settling { due, .. } => Some(due.as_secs_f64()),
-+            _ => None,
-+        }
-+    }
-+
-     pub fn step(&mut self, event: MountEvent) -> Effects<MountEffect> {
-+        use Mount::*;
-         let (next, effects) = match (*self, event) {
--            (Mount::Live { connection: was }, MountEvent::Failed { shown: true, connection }) if connection > was => {
--                (Mount::Live { connection }, Effects::one(MountEffect::Mount))
-+            (Live { connection: was } | Retrying { connection: was, .. } | Settling { connection: was, .. },
-+                MountEvent::Failed { shown: true, connection, .. }) if connection > was => {
-+                (Live { connection }, Effects::one(MountEffect::Mount))
-+            }
-+            (Live { connection } | Retrying { connection, .. } | Settling { connection, .. },
-+                MountEvent::Failed { shown: true, retryable, now, .. }) => {
-+                let attempts = match *self {
-+                    Retrying { attempt, .. } | Settling { attempt, .. } => attempt,
-+                    _ => 0,
-+                };
-+                if retryable && attempts < 3 {
-+                    let due = now + Duration::from_secs(1 << attempts);
-+                    (Backoff { connection, attempt: attempts + 1, due }, Effects::none())
-+                } else {
-+                    (Failed { connection }, Effects::none())
-+                }
-+            }
-+            (Backoff { connection, attempt, .. }, MountEvent::RetryDue) => {
-+                (Retrying { connection, attempt }, Effects::one(MountEffect::Mount))
-+            }
-+            (Retrying { connection, attempt }, MountEvent::Connected { now }) => {
-+                (Settling { connection, attempt, due: now + Duration::from_secs(10) }, Effects::none())
-+            }
-+            (Settling { connection, .. }, MountEvent::Stable) => (Live { connection }, Effects::none()),
-+            (Live { .. } | Retrying { .. } | Settling { .. }, MountEvent::Failed { shown: false, .. })
-+            | (Live { .. }, MountEvent::IdleDetach)
-+            | (Failed { .. } | Backoff { .. } | Retrying { .. }, MountEvent::Sync { shown: false, .. }) => {
-+                (Unmounted, Effects::one(MountEffect::Detach))
-             }
--            (Mount::Live { connection }, MountEvent::Failed { shown: true, .. }) => (Mount::Failed { connection }, Effects::none()),
--            (Mount::Live { .. }, MountEvent::Failed { shown: false, .. }) => (Mount::Unmounted, Effects::one(MountEffect::Detach)),
--            (Mount::Live { .. }, MountEvent::IdleDetach) => (Mount::Unmounted, Effects::one(MountEffect::Detach)),
--            (Mount::Failed { .. }, MountEvent::Sync { shown: false, .. }) => (Mount::Unmounted, Effects::one(MountEffect::Detach)),
--            (Mount::Failed { connection: was }, MountEvent::Sync { shown: true, connection }) if connection > was => {
--                (Mount::Live { connection }, Effects::one(MountEffect::Mount))
-+            (Failed { connection: was } | Backoff { connection: was, .. }, MountEvent::Sync { shown: true, connection }) if connection > was => {
-+                (Live { connection }, Effects::one(MountEffect::Mount))
-             }
-diff --git a/features/terminal-surface/src/poll/mod.rs b/features/terminal-surface/src/poll/mod.rs
-index 6ba75cf..288975c 100644
---- a/features/terminal-surface/src/poll/mod.rs
-+++ b/features/terminal-surface/src/poll/mod.rs
-@@ -8,2 +8,3 @@ use std::cell::Cell;
- use std::sync::atomic::Ordering;
-+use std::time::Duration;
-
-@@ -31,3 +32,3 @@ fn is_tab_shown(host: &dyn TerminalSurfaceHost, tab_id: &str) -> bool {
-
--fn tab_needs_mount_sync(
-+fn mount_event(
-     host: &dyn TerminalSurfaceHost,
-@@ -37,12 +38,43 @@ fn tab_needs_mount_sync(
-     tab: &TerminalTab,
--) -> bool {
-+    now: Duration,
-+) -> Option<mount::MountEvent> {
-+    use mount::{Mount, MountEvent};
-+    use terminal::persistent_pty::{CONNECTION_FAILED, DISCONNECTED};
-+
-+    let shown = || is_active_ws && is_tab_shown(host, &tab.id);
-     match tab.mount {
--        mount::Mount::Live { .. } => matches!(tab.session.status(), SessionStatus::Failed(_)),
--        mount::Mount::Failed { connection: was } => {
--            (on_active_srv && connection > was) || !is_active_ws || !is_tab_shown(host, &tab.id)
-+        Mount::Live { .. } | Mount::Retrying { .. } | Mount::Settling { .. } => {
-+            match tab.session.status() {
-+                SessionStatus::Failed(reason) => Some(MountEvent::Failed {
-+                    shown: shown(), connection, now,
-+                    retryable: cfg!(target_arch = "wasm32")
-+                        && matches!(tab.backend, TabBackend::PersistentPty)
-+                        && matches!(reason.as_str(), DISCONNECTED | CONNECTION_FAILED),
-+                }),
-+                _ if matches!(tab.mount, Mount::Retrying { .. }) && !shown() => {
-+                    Some(MountEvent::Sync { shown: false, connection })
-+                }
-+                SessionStatus::Connected if matches!(tab.mount, Mount::Retrying { .. }) => {
-+                    Some(MountEvent::Connected { now })
-+                }
-+                _ if matches!(tab.mount, Mount::Settling { due, .. } if now >= due) => {
-+                    Some(MountEvent::Stable)
-+                }
-+                _ => None,
-+            }
-         }
--        mount::Mount::Unmounted => {
--            (on_active_srv && tab.session.wants_reattach())
--                || (is_active_ws && is_tab_shown(host, &tab.id))
-+        Mount::Failed { connection: was } | Mount::Backoff { connection: was, .. } => {
-+            let shown = shown();
-+            if !shown || connection > was {
-+                Some(MountEvent::Sync { shown, connection })
-+            } else if matches!(tab.mount, Mount::Backoff { due, .. } if now >= due)
-+                && host.terminal_window_visible()
-+            {
-+                Some(MountEvent::RetryDue)
-+            } else {
-+                None
-+            }
-         }
-+        Mount::Unmounted => ((on_active_srv && tab.session.wants_reattach()) || shown())
-+            .then_some(MountEvent::Sync { shown: true, connection }),
-     }
-@@ -60,10 +92,14 @@ fn sync_terminal_mounts(host: &mut dyn TerminalSurfaceHost) -> bool {
-     let active_wk = active_workspace_key_untracked(host);
--    let needs_sync = host.terminal_untracked().workspaces.iter().any(|(wk, ws)| {
-+    let now = Duration::from_secs_f64(host.clock());
-+    let mut events = Vec::new();
-+    for (wk, ws) in &host.terminal_untracked().workspaces {
-         let on_active_srv = wk_on_server(wk, active_srv);
-         let is_active = on_active_srv && active_wk == Some(wk.as_str());
--        ws.tabs
--            .iter()
--            .any(|t| tab_needs_mount_sync(host, on_active_srv, is_active, connection, t))
--    });
--    if !needs_sync {
-+        for tab in &ws.tabs {
-+            if let Some(event) = mount_event(host, on_active_srv, is_active, connection, tab, now) {
-+                events.push((wk.clone(), tab.id.clone(), event));
-+            }
-+        }
-+    }
-+    if events.is_empty() {
-         return false;
-@@ -73,3 +109,2 @@ fn sync_terminal_mounts(host: &mut dyn TerminalSurfaceHost) -> bool {
-     };
--    let routed = ops::active_terminal_workspace_key(host);
-     let theme = host.terminal_theme(ops::terminal_dark(host));
-@@ -77,11 +112,3 @@ fn sync_terminal_mounts(host: &mut dyn TerminalSurfaceHost) -> bool {
-     let mut changed = false;
--    let ids: Vec<(String, String)> = host
--        .terminal_untracked()
--        .workspaces
--        .iter()
--        .flat_map(|(wk, ws)| ws.tabs.iter().map(|t| (wk.clone(), t.id.clone())))
--        .collect();
--    for (wk, id) in ids {
--        let on_srv = wk_on_server(&wk, srv.base.as_str());
--        let visible = on_srv && routed.as_deref() == Some(wk.as_str()) && is_tab_shown(host, &id);
-+    for (wk, id, event) in events {
-         let Some(tab) = ops::terminal_tab_mut(host, &wk, &id) else {
-@@ -89,13 +116,2 @@ fn sync_terminal_mounts(host: &mut dyn TerminalSurfaceHost) -> bool {
-         };
--        let shown = visible
--            || (on_srv
--                && matches!(tab.mount, mount::Mount::Unmounted)
--                && tab.session.wants_reattach());
--        let event = if matches!(tab.mount, mount::Mount::Live { .. })
--            && matches!(tab.session.status(), SessionStatus::Failed(_))
--        {
--            mount::MountEvent::Failed { shown, connection }
--        } else {
--            mount::MountEvent::Sync { shown, connection }
--        };
-         let before = tab.mount;
-@@ -574,2 +590,3 @@ pub fn poll_terminal(host: &mut dyn TerminalSurfaceHost, tx: &mut Tx) -> bool {
-     let mut ime_due = None;
-+    let mut retry_due = None;
-     for tab in host
-@@ -580,2 +597,7 @@ pub fn poll_terminal(host: &mut dyn TerminalSurfaceHost, tx: &mut Tx) -> bool {
-     {
-+        if let Some(due) = tab.mount.deadline()
-+            && host.terminal_window_visible()
-+        {
-+            retry_due = min_opt_f64(retry_due, Some(due));
-+        }
-         if matches!(tab.retained.ime_sync.get(), ImeSyncState::Pending { .. }) {
-@@ -657,5 +679,6 @@ pub fn poll_terminal(host: &mut dyn TerminalSurfaceHost, tx: &mut Tx) -> bool {
-         .map(|at| now + at.saturating_duration_since(Instant::now()).as_secs_f64() + 0.005);
-+    let maintenance_due = min_opt_f64(retry_due, min_opt_f64(idle_detach_due, grid_trim_due));
-     let want_due = min_opt_f64(
-         min_opt_f64(bell_due, blink_due),
--        min_opt_f64(idle_detach_due, grid_trim_due),
-+        maintenance_due,
-     );
-@@ -690,3 +713,3 @@ pub fn poll_terminal(host: &mut dyn TerminalSurfaceHost, tx: &mut Tx) -> bool {
-                 min_opt_f64(blink_due, ime_due),
--                min_opt_f64(idle_detach_due, grid_trim_due),
-+                maintenance_due,
-             );
-diff --git a/features/terminal-surface/src/poll/state.rs b/features/terminal-surface/src/poll/state.rs
-index c080e75..1560715 100644
---- a/features/terminal-surface/src/poll/state.rs
-+++ b/features/terminal-surface/src/poll/state.rs
-@@ -420,3 +420,4 @@ pub(super) fn compute_poll_stamp(
-         | (u16::from(host.narrow_terminal_active()) << 10)
--        | (u16::from(opencode_ui::style::touch_controls()) << 11);
-+        | (u16::from(opencode_ui::style::touch_controls()) << 11)
-+        | (u16::from(host.terminal_window_visible()) << 12);
-     let sid = host.active_session_id();
