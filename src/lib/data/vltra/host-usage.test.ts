@@ -111,6 +111,25 @@ const scope = (path: string, fields: Partial<ScopeSample> = {}): ScopeSample => 
 
 const pnpm = (...script: ReadonlyArray<string>) => ['node', '/usr/bin/pnpm', ...script]
 
+it('keeps CI slot resources out of system services, including nested scopes', () => {
+  const slots = [
+    scope(`${app}/ci-slot@1.service`, { cores: 4, memory: gib }),
+    scope(`${app}/ci-slot@2.service/docker.scope`, { cores: 2, swap: gib }),
+    scope(`${app}/other.service`, { cores: 1 })
+  ]
+
+  const usage = hostUsage({
+    sample: { at: now, cost: 1, cores: 7, scopes: slots },
+    repos: [],
+    rows: [],
+    machine: { cores: 8, memory: 8 * gib }
+  })
+
+  expect(usage.kinds).toContainEqual({ kind: 'ci', cores: 6, memory: 2 * gib })
+  expect(usage.services.others).toEqual({ count: 1, cores: 1, memory: 0 })
+  expect(usage.groups).toEqual([])
+})
+
 describe('commands', () => {
   const text = (argv: ReadonlyArray<string>, names: ReadonlyArray<string> = []) =>
     commandText({ argv, names, path: `${app}/run-p1-i1.scope` })

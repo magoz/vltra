@@ -84,6 +84,31 @@ layer(platform, { buildPerTest: true })('HostLoad', it => {
     })
   )
 
+  it.effect('shows local CI occupancy and pressure apart from service rows', () =>
+    Effect.gen(function* () {
+      const usage: HostUsage = {
+        ...busyUsage,
+        ci: {
+          slots: { occupied: 3, abandoned: 1, stopping: 1, paused: true },
+          pressure: { io: 93.8, memory: 46, throttled: true }
+        }
+      }
+
+      const play = yield* HtmlPlay.make(
+        HostLoad,
+        props(busyHost, { read: shown(usage), open: true })
+      )
+
+      yield* play.expect(within(region('CI'), Locator.text('CI · 3 slots occupied'))).toExist()
+      yield* play
+        .expect(within(region('CI'), Locator.text('I/O wait 94% · memory wait 46%')))
+        .toExist()
+      yield* play
+        .expect(within(region('CI'), Locator.className('text-destructive')))
+        .toHaveText('1 abandoned · 1 stopping · memory throttled · starts paused')
+    })
+  )
+
   it.effect('turns CPU red once the 1-minute load reaches the cores', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(

@@ -263,6 +263,7 @@ export const makeHostSampler = Effect.gen(function* () {
       at: scopes.value.at,
       cores: machineCores(before, scopes.value, cores),
       scopes: sampled,
+      ci: scopes.value.ci,
       cost,
       reading: reading.value
     }

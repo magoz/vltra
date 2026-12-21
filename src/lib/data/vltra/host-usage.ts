@@ -1,6 +1,7 @@
 import { isWithin } from '@/domain/Checkouts'
 import { testDatabaseLabels } from '@/lib/data/vltra/test-databases'
 import type {
+  CiStatus,
   HostCommand,
   HostGroup,
   HostKind,
@@ -39,6 +40,8 @@ export const dockerId = (path: string): string | undefined =>
   /\/docker-([0-9a-f]{64})\.scope$/.exec(path)?.[1]
 
 const unitName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+
+const isCiSlot = (path: string) => /\/ci-slot@\d+\.service(?:\/|$)/.test(path)
 
 const baseName = (file: string) => file.slice(file.lastIndexOf('/') + 1)
 
@@ -162,6 +165,8 @@ const isTestDatabase = (labels: Readonly<Record<string, string>>) =>
  * processes' names (`kindRules`).
  */
 export const kindOf = (scope: Omit<ScopeSample, 'cores'>): HostKind => {
+  if (isCiSlot(scope.path)) return 'ci'
+
   if (scope.role !== undefined || isServiceUnit(scope.path)) return 'service'
 
   // The command first (`pnpm test:unit` running model checkers is a test), then its processes.
@@ -179,6 +184,8 @@ export const kindOf = (scope: Omit<ScopeSample, 'cores'>): HostKind => {
 
 /** What the panel calls a cgroup: `OpenCode`, `Vltra`, `test:pg`, else its command (`commandText`). */
 export const scopeCommand = (scope: Omit<ScopeSample, 'cores'>): string => {
+  if (isCiSlot(scope.path)) return 'CI'
+
   if (scope.role === 'opencode') return 'OpenCode'
 
   if (scope.role === 'vltra') return 'Vltra'
@@ -399,6 +406,7 @@ const shellLabels: Readonly<Record<ScopeRole, string>> = {
 
 /** The sampler's latest sample, as `host-sampler.ts` keeps it. */
 export type HostSampleInput = {
+  readonly ci?: CiStatus | undefined
   readonly at: number
   /** Cores in use, the whole machine. */
   readonly cores: number
@@ -451,6 +459,8 @@ export const hostUsage = (input: {
       cores: (share?.cores ?? 0) + scope.cores,
       memory: (share?.memory ?? 0) + memory
     })
+
+    if (kind === 'ci') continue
 
     const folder = scopeFolder(scope)
     const place = folder === undefined ? undefined : placeOf(repos, folder)
@@ -566,6 +576,7 @@ export const hostUsage = (input: {
 
   return {
     at: sample.at,
+    ci: sample.ci,
     cores: sample.cores,
     kinds: Array.from(kinds.values()).toSorted(
       (left, right) => right.cores - left.cores || right.memory - left.memory

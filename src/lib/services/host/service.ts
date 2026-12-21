@@ -1,5 +1,6 @@
 import { Context } from 'effect'
 import type { Effect, Option } from 'effect'
+import type { CiStatus } from '@/domain/Vltra'
 
 /** The run queue averaged over 1, 5 and 15 minutes (`/proc/loadavg`). */
 export type LoadAverage = {
@@ -123,6 +124,7 @@ export type ScopeReading = {
 
 /** Every leaf cgroup under `user.slice` and `system.slice`, read at `at`. */
 export type ScopesReading = {
+  readonly ci?: CiStatus | undefined
   /** Epoch ms. */
   readonly at: number
   /** The whole machine's CPU time since boot, microseconds (the root's `cpu.stat`). */

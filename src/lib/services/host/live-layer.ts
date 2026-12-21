@@ -3,6 +3,7 @@ import { readFile, statfs } from 'node:fs/promises'
 import { availableParallelism, homedir, hostname } from 'node:os'
 import path from 'node:path'
 import { Clock, Config, Effect, Layer, Option } from 'effect'
+import { ciReading } from '@/lib/services/host/ci'
 import {
   agentTrees,
   browserCount,
@@ -74,6 +75,7 @@ const read = <A>(attempt: () => Promise<A>, fallback: A) =>
 const text = (file: string) => read(() => readFile(file, 'utf8'), undefined)
 
 export type HostOptions = {
+  readonly ciQueue?: string
   /** `/proc`; tests point it at a sample tree. */
   readonly proc: string
   /** The cgroup v2 root (`/sys/fs/cgroup`); tests point it at a sample tree. */
@@ -513,6 +515,7 @@ const readScopes = (
 
 export const makeHost = (options: HostOptions) =>
   Effect.gen(function* () {
+    const readCi = ciReading()
     const proc = (...parts: ReadonlyArray<string>) => path.join(options.proc, ...parts)
     const cgroupFile = (group: string, file: string) => path.join(options.cgroup, group, file)
     const memo = emptyMemory()
@@ -604,7 +607,13 @@ export const makeHost = (options: HostOptions) =>
         ].filter(([group]) => group !== '/')
       )
 
-      return yield* Effect.sync(() => readScopes(options, memo, roles, at))
+      const sample = yield* Effect.sync(() => readScopes(options, memo, roles, at))
+
+      if (options.ciQueue === undefined || Option.isNone(sample)) return sample
+
+      const ci = readCi(yield* text(options.ciQueue), at)
+
+      return Option.some({ ...sample.value, ci })
     })
 
     return Host.of({ reading, scopes })
@@ -623,8 +632,13 @@ export const HostLive = Layer.effect(
     const configured = yield* Config.option(Config.String('VLTRA_LAUNCHER_ROOTS'))
     const home = yield* HomeDirectory
 
+    const runtime = yield* Config.String('XDG_RUNTIME_DIR').pipe(
+      Config.withDefault(`/run/user/${process.getuid?.() ?? 0}`)
+    )
+
     return yield* makeHost({
       proc: '/proc',
+      ciQueue: path.join(runtime, 'box-listener', 'queue.json'),
       cgroup: '/sys/fs/cgroup',
       serviceFile: yield* serviceFilePath,
       disk: launcherRoots(configured, home)[0],

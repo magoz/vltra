@@ -2,6 +2,7 @@ import { memoryStallLimit } from './HostLimits.ts'
 import { homePath } from './ProjectsView.ts'
 import { HostRange } from './Vltra.ts'
 import type {
+  CiStatus,
   HostBucket,
   HostCommand,
   HostGroup,
@@ -148,6 +149,7 @@ const kindNames: Readonly<Record<HostKind, string>> = {
   build: 'builds',
   database: 'databases',
   service: 'services',
+  ci: 'CI',
   other: 'other'
 }
 
@@ -159,6 +161,7 @@ const kindTags: Readonly<Record<HostKind, string>> = {
   build: 'build',
   database: 'database',
   service: 'service',
+  ci: 'CI',
   other: 'other'
 }
 
@@ -464,6 +467,23 @@ export const idleTitle = (groups: ReadonlyArray<HostGroup>): string =>
         .join(' ')
     )
     .join('\n')
+
+/** Local occupancy includes setup and teardown. Waiting slot units have no job. */
+export const ciDetails = ({ slots, pressure }: CiStatus) => ({
+  label: `CI · ${slots.occupied} ${slots.occupied === 1 ? 'slot' : 'slots'} occupied`,
+  waits:
+    pressure === undefined
+      ? 'Pressure unavailable'
+      : `I/O wait ${Math.round(pressure.io)}% · memory wait ${Math.round(pressure.memory)}%`,
+  warnings: [
+    slots.abandoned > 0 ? `${slots.abandoned} abandoned` : undefined,
+    slots.stopping > 0 ? `${slots.stopping} stopping` : undefined,
+    pressure?.throttled ? 'memory throttled' : undefined,
+    slots.paused ? 'starts paused' : undefined
+  ]
+    .filter(Boolean)
+    .join(' · ')
+})
 
 /** One row of the services list: a name, its note, cores and memory. */
 export type ServiceRow = {

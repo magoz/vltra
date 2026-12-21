@@ -34,6 +34,7 @@ import {
   memoryText,
   placeName,
   rangeText,
+  ciDetails,
   serviceRows,
   servicesTotals,
   slotOf,
@@ -390,6 +391,29 @@ const IdleLine = <M>(
       )
     )
 
+const CiBlock = <M>(h: Html.H<M>, usage: HostUsage) => {
+  const share = usage.kinds.find(part => part.kind === 'ci')
+  const details = usage.ci === undefined ? undefined : ciDetails(usage.ci)
+
+  if (share === undefined && details === undefined) return null
+
+  return h.section
+    .attr('aria-label', 'CI')
+    .class('mb-2.5 text-[11px] leading-normal')
+    .children(
+      h.p
+        .class(columns)
+        .children(
+          h.span.class('font-medium').children(details?.label ?? 'CI · slot count unavailable'),
+          Figures(h, share ?? {})
+        ),
+      details === undefined
+        ? null
+        : h.p.class('text-muted-foreground tabular-nums').children(details.waits),
+      details?.warnings ? h.p.class('text-destructive').children(details.warnings) : null
+    )
+}
+
 /** OpenCode, Vltra, the idle test databases and the other services, with their totals. */
 const ServicesBlock = <M>(h: Html.H<M>, services: HostServices) => {
   const totals = servicesTotals(services)
@@ -723,6 +747,7 @@ export const HostPanel = <M>(
                 .class('text-muted-foreground pt-2')
                 .children(Predicate.isTagged(read, 'Reading') ? 'Reading…' : 'Unavailable')
             : [
+                CiBlock(h, usage),
                 shown.length === 0
                   ? null
                   : h.ul

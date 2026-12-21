@@ -952,6 +952,7 @@ export const HostKind = Schema.Literals([
   'dev-server',
   'build',
   'database',
+  'ci',
   'service',
   'other'
 ])
@@ -1037,6 +1038,27 @@ export const HostServices = Schema.Struct({
 
 export type HostServices = typeof HostServices.Type
 
+/** Local reservations survive GitHub completion until the slot recycles. */
+export const CiSlots = Schema.Struct({
+  occupied: Schema.Int,
+  abandoned: Schema.Int,
+  stopping: Schema.Int,
+  paused: Schema.Boolean
+})
+
+export const CiStatus = Schema.Struct({
+  slots: CiSlots,
+  pressure: Schema.optional(
+    Schema.Struct({
+      io: Schema.Number,
+      memory: Schema.Number,
+      throttled: Schema.Boolean
+    })
+  )
+})
+
+export type CiStatus = typeof CiStatus.Type
+
 /**
  * `GET /api/vltra/host/usage`: the sampler's latest sample (every 10 s) by who: the whole machine's
  * cores in use, each kind's share, the sessions' tracks and places heaviest first, the services,
@@ -1051,6 +1073,7 @@ export const HostUsage = Schema.Struct({
   /** Largest first by cores. */
   kinds: Schema.Array(HostShare),
   groups: Schema.Array(HostGroup),
+  ci: Schema.optional(CiStatus),
   services: HostServices,
   leftovers: Schema.Array(HostCommand),
   /** How long reading the cgroups took, ms. */
