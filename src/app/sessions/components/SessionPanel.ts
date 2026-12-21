@@ -126,6 +126,8 @@ export const SessionPanel = Html.component({
   name: 'SessionPanel',
   props: Schema.Struct({
     sessionID: Schema.String,
+    /** Rune can open a confirmed ID directly while the live row is on its way. */
+    created: Schema.Boolean,
     /** The row, when Vltra lists the session. */
     item: Schema.NullOr(PanelItemSchema),
     pr: Schema.NullOr(PullRequest),
@@ -207,9 +209,9 @@ export const SessionPanel = Html.component({
     ]
   },
   view: (h, model) => {
-    const { sessionID, item, pr } = h.props
+    const { sessionID, created, item, pr } = h.props
     const row = item?.row
-    const title = row === undefined ? sessionID : sessionTitle(row)
+    const title = row === undefined ? (created ? 'New session' : sessionID) : sessionTitle(row)
     // Keep the toolbar steady while Rune's title placeholder gives way to its inline editor.
     const showTitle = row === undefined || (model.chat !== 'loading' && model.chat !== 'loaded')
 
@@ -297,7 +299,7 @@ export const SessionPanel = Html.component({
                   .children('×')
               )
             ),
-      row === undefined
+      row === undefined && !created
         ? h.p
             .class('text-muted-foreground p-4')
             .children('This session is not listed in Vltra, so Vltra has no OpenCode link for it.')
@@ -323,7 +325,7 @@ export const SessionPanel = Html.component({
                     RunRunePane({
                       sessionID,
                       listed: h.props.listed,
-                      descendants: row.children.map(child => child.id),
+                      descendants: row?.children.map(child => child.id) ?? [],
                       keys: h.props.keys
                     }).pipe(
                       Mount.map(event =>

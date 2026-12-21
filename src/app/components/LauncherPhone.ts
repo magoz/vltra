@@ -561,6 +561,7 @@ export const PhoneForm = (h: H, dialog: Parts, entry: LauncherRepo, form: PhoneF
             .initialFocus(h.textarea)
             .attrs({ placeholder: 'What should the agent do?', 'aria-label': 'Task' })
             .value(form.task)
+            .disabled(form.pending)
             .class(
               'border-border focus:border-foreground placeholder:text-muted-foreground block min-h-[210px] w-full resize-none rounded-md border bg-transparent p-3 text-sm leading-[1.5] outline-none'
             )
@@ -588,6 +589,7 @@ export const PhoneForm = (h: H, dialog: Parts, entry: LauncherRepo, form: PhoneF
                   autocorrect: 'off'
                 })
                 .value(form.branch)
+                .disabled(form.pending)
                 .class(
                   'placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-[13.5px] outline-none'
                 )

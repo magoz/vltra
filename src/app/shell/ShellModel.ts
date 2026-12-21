@@ -82,6 +82,8 @@ export const ShellModel = Schema.Struct({
   snoozing: Schema.NullOr(Schema.String),
   /** The open session, once Vltra listed it (closed when it leaves the list). */
   listedOpen: Schema.NullOr(Schema.String),
+  /** Confirmed by Create or a ready launch, before the live list catches up. */
+  createdSession: Schema.NullOr(Schema.String),
   /** Counts toasts, so each error toast has an id of its own. */
   toasts: Schema.Number,
   /** When the leader was pressed (its key's `timeStamp`), until a key ends it. */

@@ -1,5 +1,5 @@
-import { branchToName } from '#domain/Branch'
-import { Effect, Option, Schema, Stream } from 'effect'
+import { Branch, fallbackBranch } from '#domain/Branch'
+import { Effect, Schema, Stream } from 'effect'
 import { Command, UiSchema } from 'effect/ui'
 import { Launches } from './services/Launches.ts'
 
@@ -40,8 +40,7 @@ export const LauncherDialogMessage = UiSchema.TaggedEnum({
   PressedKey: {
     key: Schema.String,
     shift: Schema.Boolean,
-    editable: Schema.Boolean,
-    composing: Schema.Boolean
+    editable: Schema.Boolean
   },
   ClickedRow: { index: Schema.Number },
   ClickedNewSession: {},
@@ -50,6 +49,7 @@ export const LauncherDialogMessage = UiSchema.TaggedEnum({
   FailedSession: { message: Schema.String },
   ClickedBack: {},
   TypedTask: { text: Schema.String },
+  PausedTyping: { task: Schema.String },
   TypedBranch: { text: Schema.String },
   SuggestedBranch: Suggestion.fields,
   SubmittedWorktree: {},
@@ -89,53 +89,50 @@ export class StartSession extends Command.Service<StartSession>()('launcher/Star
   )
 }
 
-/**
- * A new worktree of `repoDir` for `task` on `branch`, or, without one, on the branch suggested for
- * the task (asked at once: Create came before the suggestion).
- */
+/** Only the form's final choice reaches this command. Never retry a launch. */
 export class LaunchWorktree extends Command.Service<LaunchWorktree>()('launcher/LaunchWorktree', {
-  args: { repoDir: Schema.String, task: Schema.String, branch: Schema.NullOr(Schema.String) },
+  args: { repoDir: Schema.String, task: Schema.String, branch: Branch },
   success: LauncherDialogMessage
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const launches = yield* Launches
 
-      return ({ repoDir, task, branch }) =>
-        Effect.gen(function* () {
-          const chosen =
-            branch ??
-            (yield* launches.suggestBranch(task).pipe(
-              Effect.map(suggestion => suggestion.branch),
-              Effect.orElseSucceed(() => '')
-            ))
-
-          if (Option.isNone(branchToName(chosen))) {
-            return LauncherDialogMessage.FailedLaunch({
-              message: `Not a valid branch name: ${chosen}`
-            })
-          }
-
-          return yield* launches.launch({ repoDir, branch: chosen, task }).pipe(
-            Effect.match({
-              onSuccess: launchID => LauncherDialogMessage.Launched({ launchID, branch: chosen }),
-              onFailure: ({ message }) => LauncherDialogMessage.FailedLaunch({ message })
-            })
-          )
-        })
+      return input =>
+        launches.launch(input).pipe(
+          Effect.match({
+            onSuccess: launchID =>
+              LauncherDialogMessage.Launched({ launchID, branch: input.branch }),
+            onFailure: ({ message }) => LauncherDialogMessage.FailedLaunch({ message })
+          })
+        )
     })
   )
 }
 
-/** The branch suggested for `task` once typing pauses (the slug when the model cannot). */
+/** One request shared by preview and Create. Bound even a stalled browser connection. */
 export const suggestionFor = (task: string) =>
   Stream.fromEffect(
     Effect.gen(function* () {
-      yield* Effect.sleep(suggestDelay)
-
       const launches = yield* Launches
-      const suggestion = yield* launches.suggestBranch(task)
 
-      return LauncherDialogMessage.SuggestedBranch({ task, ...suggestion })
+      return yield* launches.suggestBranch(task).pipe(
+        Effect.retry({ times: 1 }),
+        Effect.timeout('15 seconds'),
+        Effect.match({
+          onSuccess: suggestion => LauncherDialogMessage.SuggestedBranch({ task, ...suggestion }),
+          onFailure: () =>
+            LauncherDialogMessage.SuggestedBranch({
+              task,
+              branch: fallbackBranch(task),
+              source: 'fallback'
+            })
+        })
+      )
     })
-  ).pipe(Stream.catch(() => Stream.empty))
+  )
+
+export const waitForPause = (task: string) =>
+  Stream.fromEffect(
+    Effect.as(Effect.sleep(suggestDelay), LauncherDialogMessage.PausedTyping({ task }))
+  )

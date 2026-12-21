@@ -868,10 +868,46 @@ describe('suggestBranch', () => {
     })
   )
 
-  it.effect('falls back to the slug on invalid output, failure, or no answer within 4s', () =>
+  it.effect('retries invalid output, a refused request or a timeout before falling back', () =>
     Effect.gen(function* () {
       const { fake, layer } = yield* setUp
-      const fallback = { branch: 'feat/add-a-launcher-palette-to-vltra', source: 'fallback' }
+
+      for (const first of [
+        Effect.succeed('Here is the name: feat/launcher'),
+        Effect.fail(new OpenCodeRequestError({ operation: 'generate.text', message: 'down' })),
+        Effect.never
+      ]) {
+        let calls = 0
+        yield* fake.setLauncherBehavior({
+          generateText: () => (++calls === 1 ? first : Effect.succeed('feat/launcher'))
+        })
+
+        const fiber = yield* suggestBranch({ task }).pipe(Effect.provide(layer), Effect.forkChild)
+
+        yield* TestClock.adjust('6 seconds')
+        expect(yield* Fiber.join(fiber)).toEqual({ branch: 'feat/launcher', source: 'model' })
+        expect(calls).toBe(2)
+      }
+    })
+  )
+
+  it.effect('accepts a model answer after the old four-second limit', () =>
+    Effect.gen(function* () {
+      const { fake, layer } = yield* setUp
+      yield* fake.setLauncherBehavior({
+        generateText: () => Effect.as(Effect.sleep('5 seconds'), 'feat/launcher')
+      })
+      const fiber = yield* suggestBranch({ task }).pipe(Effect.provide(layer), Effect.forkChild)
+
+      yield* TestClock.adjust('5 seconds')
+      expect(yield* Fiber.join(fiber)).toEqual({ branch: 'feat/launcher', source: 'model' })
+    })
+  )
+
+  it.effect('falls back after two invalid answers, errors or timeouts', () =>
+    Effect.gen(function* () {
+      const { fake, layer } = yield* setUp
+      const fallback = { branch: 'feat/add-launcher-palette-vltra', source: 'fallback' }
 
       yield* fake.setLauncherBehavior({
         generateText: () => Effect.succeed('Sure! Here is a branch: feat/launcher')
@@ -890,9 +926,10 @@ describe('suggestBranch', () => {
 
       const fiber = yield* suggestBranch({ task }).pipe(Effect.provide(layer), Effect.forkChild)
 
-      yield* TestClock.adjust('4 seconds')
+      yield* TestClock.adjust('12 seconds')
 
       expect(yield* Fiber.join(fiber)).toEqual(fallback)
+      expect((yield* fake.calls).filter(call => call.op === 'generateText')).toHaveLength(6)
     })
   )
 })

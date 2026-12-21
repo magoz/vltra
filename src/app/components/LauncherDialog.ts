@@ -18,7 +18,8 @@ import {
   LauncherRequest,
   StartSession,
   Suggestion,
-  suggestionFor
+  suggestionFor,
+  waitForPause
 } from '../launches/Launcher.ts'
 import { currentItem, PhoneForm, PhoneList, PhoneSearch, phoneItems } from './LauncherPhone.ts'
 import { PrBadge } from './PrBadge.ts'
@@ -38,6 +39,7 @@ const LauncherDialogModel = Schema.Struct({
   task: Schema.String,
   /** The branch as typed by hand (no more suggestions), if it was. */
   typed: Schema.NullOr(Schema.String),
+  paused: Schema.Boolean,
   suggestion: Schema.NullOr(Suggestion),
   pending: Schema.Boolean,
   error: Schema.NullOr(Schema.String),
@@ -63,16 +65,19 @@ const reposOf = (list: LauncherList | null): ReadonlyArray<LauncherRepo> =>
 /** The form's state for its task and branch fields. */
 const formOf = (model: LauncherDialogModel) => {
   const wanted = model.task.trim()
-  const branch = model.typed ?? model.suggestion?.branch ?? ''
+
+  const suggested =
+    model.typed === null && model.suggestion?.task === wanted ? model.suggestion : null
+
+  const branch = model.typed ?? suggested?.branch ?? ''
   const valid = Option.isSome(branchToName(branch))
-  const suggested = model.typed === null ? model.suggestion : null
 
   return {
     wanted,
     branch,
     valid,
-    suggesting: model.typed === null && wanted !== '' && model.suggestion?.task !== wanted,
-    suggested: suggested?.task === wanted ? suggested : null,
+    suggesting: model.typed === null && wanted !== '' && suggested === null,
+    suggested,
     // Without a hand-edited branch, Create waits for the suggestion (asking at once if needed).
     ready: wanted !== '' && (model.typed === null || valid)
   }
@@ -197,6 +202,7 @@ export const LauncherDialog = Html.component({
     starting: null,
     task: '',
     typed: null,
+    paused: false,
     suggestion: null,
     pending: false,
     error: null,
@@ -208,19 +214,14 @@ export const LauncherDialog = Html.component({
     // Android's back on the phone's form returns to the list; on the list it closes.
     RequestedCloseDialog: ($, { reason }) =>
       $.props.phone && $.model.repo !== null && reason === 'close-watcher'
-        ? $.evolve({ repo: null, error: null })
+        ? $.evolve(backToList($.model))
         : $.emit(LauncherDialogEvents.RequestedClose()),
     TypedQuery: ($, { text }) => $.evolve({ query: text, cursor: 0, selected: null }),
     ClickedRow: ($, { index }) => $.evolve({ cursor: index }),
-    PressedKey: ($, { key, shift, editable, composing }) => {
+    PressedKey: ($, { key, shift, editable }) => {
       const model = $.model
 
-      if (model.repo !== null) {
-        // The form: Enter creates, Shift+Enter is a new line; not while an IME composes.
-        const command = key === 'Enter' && !shift && !composing ? submission(model) : undefined
-
-        return command === undefined ? model : $.evolve({ pending: true, error: null }).run(command)
-      }
+      if (model.repo !== null) return model
 
       const items = itemsOf($.props.list, model.query)
       const index = highlightedOf(items, model.cursor)
@@ -258,21 +259,44 @@ export const LauncherDialog = Html.component({
       $.evolve({ starting: null }).emit(LauncherDialogEvents.StartedSession({ sessionID, place })),
     FailedSession: ($, { message }) =>
       $.evolve({ starting: null }).emit(LauncherDialogEvents.FailedSession({ message })),
-    ClickedBack: $ => $.evolve({ repo: null, error: null }),
-    TypedTask: ($, { text }) => $.evolve({ task: text }),
-    TypedBranch: ($, { text }) => $.evolve({ typed: text }),
-    SuggestedBranch: ($, suggestion) =>
-      $.evolve({
-        suggestion: {
-          task: suggestion.task,
-          branch: suggestion.branch,
-          source: suggestion.source
-        }
-      }),
-    SubmittedWorktree: $ => {
-      const command = submission($.model)
+    ClickedBack: $ => $.evolve(backToList($.model)),
+    TypedTask: ($, { text }) =>
+      $.model.pending
+        ? $.model
+        : $.evolve({
+            task: text,
+            paused: $.model.paused && text.trim() === $.model.task.trim()
+          }),
+    PausedTyping: ($, { task }) =>
+      task === $.model.task.trim() ? $.evolve({ paused: true }) : $.model,
+    TypedBranch: ($, { text }) => ($.model.pending ? $.model : $.evolve({ typed: text })),
+    SuggestedBranch: ($, { task, branch, source }) => {
+      const { repo, pending } = $.model
+      const form = formOf($.model)
 
-      return command === undefined ? $.model : $.evolve({ pending: true, error: null }).run(command)
+      if (repo === null || !form.suggesting || form.wanted !== task) return $.model
+
+      const step = $.evolve({ suggestion: { task, branch, source } })
+
+      return pending ? step.run(LaunchWorktree.make({ repoDir: repo, task, branch })) : step
+    },
+    SubmittedWorktree: $ => {
+      const { repo, pending } = $.model
+      const form = formOf($.model)
+
+      if (pending || !form.ready || repo === null) return $.model
+
+      const step = $.evolve({ pending: true, error: null })
+
+      return form.suggesting
+        ? step
+        : step.run(
+            LaunchWorktree.make({
+              repoDir: repo,
+              task: form.wanted,
+              branch: form.branch
+            })
+          )
     },
     Launched: ($, { launchID, branch }) =>
       $.evolve({ pending: false }).emit(LauncherDialogEvents.Launched({ launchID, branch })),
@@ -306,11 +330,13 @@ export const LauncherDialog = Html.component({
   subscriptions: ({ model }) => {
     const form = formOf(model)
 
-    // Suggest once typing pauses, unless the branch was edited by hand; a new task starts over.
+    if (model.repo === null || !form.suggesting) return []
+
+    // Create skips the debounce but keeps an in-flight suggestion for the same task.
     return [
-      model.repo !== null &&
-        form.suggesting &&
-        Subscription.make('suggest', form.wanted, suggestionFor)
+      model.paused || model.pending
+        ? Subscription.make('suggest', form.wanted, suggestionFor)
+        : Subscription.make('pause', form.wanted, waitForPause)
     ]
   },
   view: (h, model) => {
@@ -352,18 +378,20 @@ export const LauncherDialog = Html.component({
                   .class(popupClass)
                   .on(
                     'keydown',
-                    ({ key, shift, editable, composing }) =>
-                      (
-                        model.repo === null
-                          ? key === 'ArrowDown' ||
-                            key === 'ArrowUp' ||
-                            key === 'Enter' ||
-                            (!editable && (key === 'j' || key === 'k'))
-                          : // The form: Enter creates; Shift+Enter is a new line, IME composing too.
-                            key === 'Enter' && !shift && !composing
-                      )
-                        ? LauncherDialogMessage.PressedKey({ key, shift, editable, composing })
-                        : undefined,
+                    ({ key, shift, editable, composing }) => {
+                      if (model.repo !== null) {
+                        return key === 'Enter' && !shift && !composing
+                          ? LauncherDialogMessage.SubmittedWorktree()
+                          : undefined
+                      }
+
+                      return key === 'ArrowDown' ||
+                        key === 'ArrowUp' ||
+                        key === 'Enter' ||
+                        (!editable && (key === 'j' || key === 'k'))
+                        ? LauncherDialogMessage.PressedKey({ key, shift, editable })
+                        : undefined
+                    },
                     { preventDefault: true }
                   )
                   .children(
@@ -402,16 +430,12 @@ const phoneFormOf = (model: LauncherDialogModel) => {
   }
 }
 
-/** Create: the launch the form asks for (the typed branch, this task's suggestion, or none yet). */
-const submission = (model: LauncherDialogModel) => {
-  const form = formOf(model)
-
-  if (model.pending || !form.ready || model.repo === null) return undefined
-
-  const branch = model.typed ?? (form.suggested === null ? null : form.suggested.branch)
-
-  return LaunchWorktree.make({ repoDir: model.repo, task: form.wanted, branch })
-}
+/** Back cancels a pending suggestion, never a launch already sent. */
+const backToList = (model: LauncherDialogModel) => ({
+  repo: null,
+  error: null,
+  pending: model.pending && !formOf(model).suggesting
+})
 
 /** The first step: pick a repository, worktree or plain folder. */
 const PickStep = (
@@ -571,6 +595,7 @@ const NewStep = (
           .initialFocus(h.textarea)
           .attrs({ placeholder: 'What should the agent do?', rows: '5', 'aria-label': 'Task' })
           .value(model.task)
+          .disabled(model.pending)
           .class(textareaClass)
           .onMount(FocusOnMount({}))
           .on('input', ({ value }) => LauncherDialogMessage.TypedTask({ text: value }))
@@ -592,6 +617,7 @@ const NewStep = (
             autocorrect: 'off'
           })
           .value(form.branch)
+          .disabled(model.pending)
           .class(inputClass)
           .on('input', ({ value }) => LauncherDialogMessage.TypedBranch({ text: value })),
         form.branch !== '' &&

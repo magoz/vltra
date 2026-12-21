@@ -78,16 +78,17 @@ describe('parseSuggestion', () => {
 })
 
 describe('fallbackBranch', () => {
-  it('is feat/ and the kebab case of the first words that fit', () => {
+  it('keeps an explicit type and skips filler to fit the task into the name', () => {
     expect(fallbackBranch('Add a launcher palette to Vltra')).toBe(
-      'feat/add-a-launcher-palette-to-vltra'
+      'feat/add-launcher-palette-vltra'
     )
-    expect(fallbackBranch('  Fix: the ÜBER-bug in naïve café!  ')).toBe(
-      'feat/fix-the-uber-bug-in-naive-cafe'
-    )
+    expect(fallbackBranch('  Fix: the ÜBER-bug in naïve café!  ')).toBe('fix/uber-bug-naive-cafe')
     expect(
       fallbackBranch('Rewrite the whole provisioning pipeline so it streams progress to Vltra')
-    ).toBe('feat/rewrite-the-whole-provisioning')
+    ).toBe('feat/rewrite-whole-provisioning-pipeline')
+    expect(fallbackBranch('The sessions list somehow is pulsing bg color when loading?')).toBe(
+      'feat/sessions-list-pulsing-bg-color'
+    )
   })
 
   it('always yields a valid branch within the limit', () => {

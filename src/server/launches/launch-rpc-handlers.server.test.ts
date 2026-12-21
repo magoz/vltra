@@ -49,7 +49,7 @@ describe('LaunchRpcs', () => {
 
       // Without a model the branch is the task's slug.
       expect(yield* client.SuggestBranch({ task: 'Fix the flaky reload test' })).toEqual({
-        branch: 'feat/fix-the-flaky-reload-test',
+        branch: 'fix/flaky-reload-test',
         source: 'fallback'
       })
 

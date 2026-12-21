@@ -15,6 +15,7 @@ export const makeMemoryLaunches = Effect.gen(function* () {
   const launched = yield* Ref.make<ReadonlyArray<LaunchInput>>([])
   const created = yield* Ref.make<ReadonlyArray<string>>([])
   const suggested = yield* Ref.make<ReadonlyArray<string>>([])
+  const beforeSuggestion = yield* Ref.make<Effect.Effect<void, LaunchRefused>>(Effect.void)
   const model = yield* Ref.make(Option.none<string>())
   const refusing = yield* Ref.make(Option.none<string>())
 
@@ -43,16 +44,20 @@ export const makeMemoryLaunches = Effect.gen(function* () {
           Ref.modify(created, all => [`ses_new_${all.length + 1}`, [...all, directory]])
         ),
       suggestBranch: task =>
-        Effect.andThen(
-          Ref.update(suggested, all => [...all, task]),
-          Effect.map(Ref.get(model), (branch): BranchSuggestion =>
-            Option.isSome(branch)
-              ? { branch: branch.value, source: 'model' }
-              : { branch: fallbackBranch(task), source: 'fallback' }
-          )
-        )
+        Effect.gen(function* () {
+          yield* Ref.update(suggested, all => [...all, task])
+          yield* Effect.flatten(Ref.get(beforeSuggestion))
+
+          const branch = yield* Ref.get(model)
+
+          const suggestion: BranchSuggestion = Option.isSome(branch)
+            ? { branch: branch.value, source: 'model' }
+            : { branch: fallbackBranch(task), source: 'fallback' }
+
+          return suggestion
+        })
     })
   )
 
-  return { layer, dismissed, launched, created, suggested, model, refusing }
+  return { layer, dismissed, launched, created, suggested, beforeSuggestion, model, refusing }
 })

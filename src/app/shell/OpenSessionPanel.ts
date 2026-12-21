@@ -19,6 +19,7 @@ export const OpenSessionPanel = ShellDef.fragment(
     return SessionPanel(h, {
       props: {
         sessionID,
+        created: model.createdSession === sessionID,
         item: item ?? null,
         pr:
           item?.worktree === undefined

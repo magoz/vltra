@@ -1,4 +1,5 @@
 import type { Launch } from '#domain/Vltra'
+import { LaunchRefused } from '#domain/LaunchRpcs'
 import { assert, layer } from '@effect/vitest'
 import { Effect, Layer, Option, Queue, Ref } from 'effect'
 import { TestClock } from 'effect/testing'
@@ -12,7 +13,7 @@ import { AppRoute } from '../routes.ts'
 import { makeMemorySessions } from '../sessions/testing/MemorySessions.ts'
 import { makeMemoryUserSettings } from '../settings/testing/MemoryUserSettings.ts'
 import { makeMemoryProjects } from '../projects/testing/MemoryProjects.ts'
-import { changeOf, now, snapshotOf } from '../testing/Fixtures.ts'
+import { changeOf, now, row, snapshotOf } from '../testing/Fixtures.ts'
 import { launcherList, scratch, vltraRepo } from '../testing/LauncherFixtures.ts'
 import { makeMemoryVltra } from '../vltra/testing/MemoryVltra.ts'
 import { rows } from './testing/ShellFixtures.ts'
@@ -93,7 +94,7 @@ const provisioning: Launch = {
   id: 'launch_1',
   repo: vltraRepo,
   repoName: 'vltra',
-  branch: 'feat/fix-the-flaky-test',
+  branch: 'fix/flaky-test',
   task: 'Fix the flaky test',
   status: 'provisioning',
   startedAt: now,
@@ -150,7 +151,7 @@ layer(shellPlatform(), { buildPerTest: true })('Launcher', it => {
 
   it.effect('Enter starts a new session in the highlighted checkout and opens it', () =>
     Effect.gen(function* () {
-      const { play, launches } = yield* mounted
+      const { play, launches, connection } = yield* mounted
 
       yield* openPalette(play)
       yield* play.type(filter, 'done')
@@ -161,6 +162,12 @@ layer(shellPlatform(), { buildPerTest: true })('Launcher', it => {
       yield* play.expect(palette).toBeAbsent()
       assert.strictEqual(yield* currentUrl, '/?session=ses_new_1')
       yield* play.expect(Locator.text('New session in vltra · feat/done')).toExist()
+      // The create response beat the live row: open Rune immediately with the confirmed ID.
+      yield* play.expect(Locator.text('not listed in Vltra', { exact: false })).toBeAbsent()
+      yield* play.expect(Locator.attr('title', 'New session')).toExist()
+      yield* Queue.offer(connection, changeOf({ rows: [row('ses_new_1', { title: 'New task' })] }))
+      yield* play.expect(Locator.attr('title', 'New task')).toExist()
+      yield* play.expect(Locator.tag('iframe')).toHaveCount(1)
     })
   )
 
@@ -204,7 +211,7 @@ layer(shellPlatform(), { buildPerTest: true })('Launcher', it => {
       assert.deepStrictEqual(yield* Ref.get(launches.suggested), [])
       yield* TestClock.adjust('1 millis')
       assert.deepStrictEqual(yield* Ref.get(launches.suggested), ['Fix the flaky test'])
-      yield* play.expect(branch).toHaveValue('feat/fix-the-flaky-test')
+      yield* play.expect(branch).toHaveValue('fix/flaky-test')
       yield* play.expect(Locator.text('suggested (from the task)')).toExist()
 
       // A branch edited by hand: no more suggestions, and Create takes it.
@@ -237,6 +244,52 @@ layer(shellPlatform(), { buildPerTest: true })('Launcher', it => {
     })
   )
 
+  it.effect('Create shares a slow preview and sends only one launch', () =>
+    Effect.gen(function* () {
+      const { play, launches } = yield* mounted
+      yield* Ref.set(launches.model, Option.some('fix/slow-preview'))
+      yield* Ref.set(launches.beforeSuggestion, Effect.sleep('5 seconds'))
+      yield* openPalette(play)
+      yield* play.press('Enter', { shift: true })
+      yield* play.type(task, 'Fix preview')
+      yield* TestClock.adjust('1 second')
+      yield* play.click(action(/^Create$/))
+      yield* TestClock.adjust('5 seconds')
+      assert.deepStrictEqual(yield* Ref.get(launches.suggested), ['Fix preview'])
+      assert.deepStrictEqual(yield* Ref.get(launches.launched), [
+        { repoDir: vltraRepo, task: 'Fix preview', branch: 'fix/slow-preview' }
+      ])
+    })
+  )
+
+  it.effect('a lost or stalled suggestion request settles on an editable branch', () =>
+    Effect.gen(function* () {
+      const { play, launches } = yield* mounted
+      yield* Ref.set(
+        launches.beforeSuggestion,
+        Effect.fail(new LaunchRefused({ message: 'Offline' }))
+      )
+      yield* openPalette(play)
+      yield* play.press('Enter', { shift: true })
+      yield* play.type(task, 'Fix the row')
+      yield* TestClock.adjust('600 millis')
+      yield* play.expect(branch).toHaveValue('fix/row')
+      assert.deepStrictEqual(yield* Ref.get(launches.suggested), ['Fix the row', 'Fix the row'])
+
+      yield* Ref.set(launches.beforeSuggestion, Effect.never)
+      yield* play.type(task, 'Fix the column')
+      yield* play.expect(branch).toHaveValue('')
+      yield* TestClock.adjust('16 seconds')
+      yield* play.expect(branch).toHaveValue('fix/column')
+      yield* play.expect(Locator.text('suggesting…')).toBeAbsent()
+      yield* play.type(branch, 'fix/manual')
+      yield* play.click(action(/^Create$/))
+      assert.deepStrictEqual(yield* Ref.get(launches.launched), [
+        { repoDir: vltraRepo, task: 'Fix the column', branch: 'fix/manual' }
+      ])
+    })
+  )
+
   it.effect('a refused launch keeps the form with the reason', () =>
     Effect.gen(function* () {
       const { play, launches } = yield* mounted
@@ -263,13 +316,15 @@ layer(shellPlatform(), { buildPerTest: true })('Launcher', it => {
         yield* play.type(task, 'Fix the flaky test')
         yield* play.focus(task)
         yield* play.press('Enter')
-        yield* play.expect(Locator.text('Provisioning feat/fix-the-flaky-test…')).toExist()
+        yield* play.expect(Locator.text('Provisioning fix/flaky-test…')).toExist()
         yield* Queue.offer(connection, changeOf({ launches: [provisioning] }))
         yield* play.expect(Locator.text('provisioning…')).toExist()
         assert.strictEqual(yield* currentUrl, '/')
-        yield* Queue.offer(connection, changeOf({ launches: [ready('ses_b')] }))
+        yield* Queue.offer(connection, changeOf({ launches: [ready('ses_worktree')] }))
         yield* play.expect(Locator.text('provisioning…')).toBeAbsent()
-        assert.strictEqual(yield* currentUrl, '/?session=ses_b')
+        assert.strictEqual(yield* currentUrl, '/?session=ses_worktree')
+        yield* play.expect(Locator.tag('iframe')).toExist()
+        yield* play.expect(Locator.text('not listed in Vltra', { exact: false })).toBeAbsent()
 
         // Another launch, then the user opens a session: it stays listed to click.
         yield* openPalette(play)

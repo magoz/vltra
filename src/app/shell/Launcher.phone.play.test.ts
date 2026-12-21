@@ -285,15 +285,15 @@ layer(Layer.merge(shellPlatform(), TestMediaQueries.layer), { buildPerTest: true
         yield* TestClock.adjust('600 millis')
         yield* play
           .expect(HtmlLocator.role('textbox', { name: 'Branch' }))
-          .toHaveValue('feat/port-the-worker')
+          .toHaveValue('feat/port-worker')
         yield* play.expect(Locator.text('suggested')).toExist()
 
         yield* play.click(button('Create worktree'))
         assert.deepStrictEqual(yield* Ref.get(launches.launched), [
-          { repoDir: oo, branch: 'feat/port-the-worker', task: 'Port the worker' }
+          { repoDir: oo, branch: 'feat/port-worker', task: 'Port the worker' }
         ])
         yield* play.expect(launcher).toBeAbsent()
-        yield* play.expect(Locator.text('Provisioning feat/port-the-worker…')).toExist()
+        yield* play.expect(Locator.text('Provisioning feat/port-worker…')).toExist()
       })
     )
 

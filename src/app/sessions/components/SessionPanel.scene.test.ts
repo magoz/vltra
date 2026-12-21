@@ -30,6 +30,7 @@ const item = (fields: Partial<VltraRow> = {}) => ({
 
 const props = (fields: Partial<VltraRow> = {}) => ({
   sessionID: 'ses_a',
+  created: false,
   item: item(fields),
   pr: { state: 'open' as const, number: 7, url: 'https://github.com/me/vltra/pull/7' },
   listed: ['ses_a', 'ses_b'],

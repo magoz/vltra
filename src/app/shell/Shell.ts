@@ -884,6 +884,7 @@ export const ShellNoDeps = ShellDef.make({
       filterOpen: false,
       snoozing: null,
       listedOpen: null,
+      createdSession: null,
       toasts: 0,
       leaderAt: null,
       helpOpen: false,
@@ -909,6 +910,7 @@ export const ShellNoDeps = ShellDef.make({
     ChangedRoute: ($, { route }) =>
       $.evolve({
         route,
+        createdSession: id => (id === route.search.session ? id : null),
         // Stats draws the live vltra as it was when its range or filter last changed.
         statsSample: sample =>
           screenOf(route) !== 'stats'
@@ -964,6 +966,11 @@ export const ShellNoDeps = ShellDef.make({
             ? statsSampleOf(shellState($.model, $.queries))
             : sample,
         listedOpen: current => (listed && current !== selected ? selected : current),
+        createdSession: current => {
+          const id = followed.open ?? current
+
+          return id !== null && AsyncResult.isSuccess(live) && live.value.rows.has(id) ? null : id
+        },
         awaitedLaunch: followed.awaited,
         cursor: current => (followed.open === undefined ? current : null)
       })
@@ -1049,6 +1056,8 @@ export const ShellNoDeps = ShellDef.make({
               evolved(planOf($.model), {
                 launcher: null,
                 cursor: null,
+                awaitedLaunch: null,
+                createdSession: message.sessionID,
                 toasts: $.model.toasts + 1,
                 projectStarting: false
               }),

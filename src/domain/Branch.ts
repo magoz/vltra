@@ -76,22 +76,26 @@ export const parseSuggestion = (text: string): Option.Option<string> => {
 /** Longest fallback slug, prefix included. */
 export const fallbackLimit = 40
 
-/**
- * The deterministic fallback: `feat/` and the kebab case of the task's first words (ASCII,
- * lower case), as many as fit in `fallbackLimit`; `feat/task` when no word is usable.
- */
+const filler = new Set(
+  'a an the is are in on of to for with please can you somehow when it this that i we should could would'.split(
+    ' '
+  )
+)
+
+/** Keep an explicit type, skip filler and fit whole words into the local suggestion. */
 export const fallbackBranch = (task: string): string => {
   const words = task
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .split(/[^a-z0-9]+/)
-    .filter(word => word !== '')
+    .filter(word => word !== '' && !filler.has(word))
 
-  const prefix = 'feat/'
+  const type = branchTypes.find(candidate => candidate === words[0])
+  const prefix = `${type ?? 'feat'}/`
   let slug = ''
 
-  for (const word of words) {
+  for (const word of type === undefined ? words : words.slice(1)) {
     const next = slug === '' ? word : `${slug}-${word}`
 
     if (prefix.length + next.length > fallbackLimit) {

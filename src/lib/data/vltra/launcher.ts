@@ -262,28 +262,42 @@ export const loadLauncher = Effect.gen(function* () {
   })
 }).pipe(Effect.withSpan('launcher.load'))
 
-/** How long the model may take before the fallback slug is used. */
-export const suggestionTimeout = '4 seconds'
+/** Per attempt, including connection setup. Leave room for both in the browser's deadline. */
+const suggestionTimeout = '6 seconds'
 
-/**
- * One conventional branch name for `task`: OpenCode's `generate.text` (default model) validated
- * strictly, else (any failure, invalid output, or no answer within `suggestionTimeout`) the
- * deterministic fallback slug. Never fails.
- */
-export const suggestBranch = (input: SuggestBranchInput) =>
-  withConnection(connection => connection.generateText(suggestionPrompt(input.task))).pipe(
+const suggestOnce = (prompt: string) =>
+  withConnection(connection => connection.generateText(prompt)).pipe(
     Effect.timeout(suggestionTimeout),
-    Effect.map(parseSuggestion),
-    Effect.tapError(error => Effect.logDebug('Branch suggestion unavailable', error.message)),
-    Effect.orElseSucceed(() => Option.none<string>()),
-    Effect.map((suggested): BranchSuggestion =>
-      Option.match(suggested, {
-        onNone: () => ({ branch: fallbackBranch(input.task), source: 'fallback' }),
-        onSome: branch => ({ branch, source: 'model' })
+    Effect.mapError(error => error._tag),
+    Effect.flatMap(text =>
+      Option.match(parseSuggestion(text), {
+        onNone: () => Effect.fail('invalid-output'),
+        onSome: branch => Effect.succeed<BranchSuggestion>({ branch, source: 'model' })
       })
+    )
+  )
+
+/** Retry once before settling on the local name. Keep tasks and model output out of logs. */
+export const suggestBranch = ({ task }: SuggestBranchInput) => {
+  const prompt = suggestionPrompt(task)
+
+  return suggestOnce(prompt).pipe(
+    Effect.catch(first =>
+      suggestOnce(
+        first === 'invalid-output'
+          ? `${prompt}\n\nReturn only the type/slug for this task. No Markdown or explanation.`
+          : prompt
+      ).pipe(
+        Effect.catch(second =>
+          Effect.logWarning('Using fallback branch', { first, second }).pipe(
+            Effect.as<BranchSuggestion>({ branch: fallbackBranch(task), source: 'fallback' })
+          )
+        )
+      )
     ),
     Effect.withSpan('launcher.suggest-branch')
   )
+}
 
 /** Where the launcher may start a session: a git checkout on the host, else a plain-folder root. */
 const sessionDirectory = (directory: string) =>

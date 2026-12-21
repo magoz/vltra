@@ -24,6 +24,35 @@ const props = (phone: boolean) => ({
 const back = LauncherDialogMessage.RequestedCloseDialog({ reason: 'close-watcher' })
 
 describe('LauncherDialog', () => {
+  it.effect('late suggestions cannot submit a previous task or replace a manual name', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(LauncherDialog, props(false))
+
+      const late = LauncherDialogMessage.SuggestedBranch({
+        task: 'Old task',
+        branch: 'feat/old',
+        source: 'model'
+      })
+
+      s.send(LauncherDialogMessage.TypedTask({ text: 'Old task' }))
+      s.send(LauncherDialogMessage.TypedTask({ text: 'New task' }))
+      s.send(LauncherDialogMessage.SubmittedWorktree())
+      s.send(late)
+      assert.isNull(s.model.suggestion)
+      s.expectNone()
+
+      s.send(LauncherDialogMessage.ClickedBack())
+      assert.isFalse(s.model.pending)
+      s.send(LauncherDialogMessage.ClickedNewWorktree({ repo: vltraRepo }))
+      s.send(LauncherDialogMessage.TypedTask({ text: 'Old task' }))
+      s.send(LauncherDialogMessage.TypedBranch({ text: 'feat/manual' }))
+      s.send(late)
+      assert.isNull(s.model.suggestion)
+      assert.strictEqual(s.model.typed, 'feat/manual')
+      s.expectNone()
+    })
+  )
+
   it.effect("Android's back on the phone: the form returns to the list, then it closes", () =>
     Effect.gen(function* () {
       const s = yield* Story.make(LauncherDialog, props(true))

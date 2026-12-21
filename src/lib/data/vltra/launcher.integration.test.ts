@@ -294,7 +294,7 @@ describe.skipIf(!binary.available)('launcher against a real opencode serve', () 
           const started = Date.now()
 
           expect(yield* suggestBranch({ task: 'Fix the flaky login test' })).toEqual({
-            branch: 'feat/fix-the-flaky-login-test',
+            branch: 'fix/flaky-login-test',
             source: 'fallback'
           })
           expect(Date.now() - started).toBeLessThan(6000)

@@ -91,6 +91,7 @@ export const shellAt = (url: string, fields: Partial<ShellModel> = {}): ShellMod
   filterOpen: false,
   snoozing: null,
   listedOpen: null,
+  createdSession: null,
   toasts: 0,
   leaderAt: null,
   helpOpen: false,
