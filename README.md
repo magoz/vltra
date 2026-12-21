@@ -21,6 +21,38 @@ Vltra is an OpenCode API client. It stores nothing of its own: the "done" marker
 session's OpenCode metadata (`metadata.vltra.handled`). See [`DESIGN.md`](DESIGN.md) for the full
 spec and [`AGENTS.md`](AGENTS.md) for the code map.
 
+## CLI
+
+With Node 24 and the checkout dependencies installed, run `scripts/vltra.ts --help` or link it
+into your path. This Effect CLI talks to the existing server on `127.0.0.1` (`VLTRA_PORT`, default `3940`).
+Over SSH, run it on the server as an ordinary user.
+
+```sh
+mkdir -p ~/.local/bin
+ln -s "$PWD/scripts/vltra.ts" ~/.local/bin/vltra
+vltra status
+vltra list --needs-me      # blocked, then finished; also --working, --snoozed, --done (24h)
+vltra show ses_example     # pending questions or latest answer excerpt and change totals
+vltra done ses_example     # mark the latest run handled; reopen reverses this
+vltra reopen ses_example
+vltra repos
+vltra launch atlas 'Fix the login bug' --branch fix/login
+vltra launches             # or pass one launch ID
+vltra usage
+vltra host
+vltra merges
+```
+
+`launch` creates a worktree and starts an agent. Use an exact repo name or primary checkout path.
+Omit `--branch` for Vltra's suggestion. A `launchID` means accepted; check `vltra launches ID`
+for `ready` and its `sessionID`, or `failed`. Ready entries expire after ten minutes.
+
+Commands emit one JSON result on stdout, or a JSON error on stderr. Exit codes: `0` success,
+`1` request failed, `2` invalid arguments, `3` write outcome unknown. If a reply is lost, check
+`launches` or `show` before taking further action. Never automatically repeat a write.
+List responses fit a 16 KiB stream. When `nextOffset` is present, append `--offset N` to the
+same command. Each page is a fresh read. Timestamps are epoch milliseconds.
+
 ## Screenshots
 
 All screenshots use fictional projects, conversations and activity.
