@@ -8,8 +8,8 @@ if [[ -x ${HOME}/.cache/vltra-rune/cargo/bin/cargo && -z ${CARGO_HOME:-} ]]; the
   export PATH=$CARGO_HOME/bin:$HOME/.cache/vltra-rune:$HOME/.cache/vltra-rune/powershell:$PATH
 fi
 export RAYON_NUM_THREADS=${RAYON_NUM_THREADS:-3}
-rev=a448ad5c1c124f63b3395a2099a9f19269282247
-export OPENCODE_RUNE_VERSION=2.6.4 OPENCODE_RUNE_BUILD_CHANNEL=stable
+rev=e78283a2217c8c7501c5b45a4687ab1781f8e8c2
+export OPENCODE_RUNE_VERSION=2.6.7 OPENCODE_RUNE_BUILD_CHANNEL=stable
 repo=${OPENCODE_REPO:-$root/../opencode}
 cache=$root/node_modules/.cache/opencode-web/$rev
 mkdir -p "$cache"

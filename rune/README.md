@@ -1,6 +1,6 @@
 # Rune chat
 
-Vltra builds OpenCode 2.6.4's `opencode-web` (the shared desktop app compiled to WASM).
+Vltra builds OpenCode 2.6.7's `opencode-web` (the shared desktop app compiled to WASM).
 One same-origin iframe isolates its global event handlers, canvas and lifetime. `pane.html`
 starts it against this origin. OpenCode owns the transcript, composer, drafts, pickers, requests,
 HTTP, streaming and synchronization. Vltra owns selection, the URL, pairing and host shortcuts.
@@ -27,7 +27,7 @@ HTTP, streaming and synchronization. Vltra owns selection, the URL, pairing and 
   next match, with Shift for the previous one. `Ctrl+G` remains the leader on Mac. Once the
   composer has focus it keeps its usual shortcuts even if the Find bar is still visible.
 
-OpenCode 2.6.4 handles same-origin credentials, dropped files, draft and image restoration,
+OpenCode 2.6.7 handles same-origin credentials, dropped files, draft and image restoration,
 and terminal reconnection upstream. A visible terminal retries the same PTY after 1, 2 and 4
 seconds. Ten seconds connected resets the budget.
 
@@ -48,17 +48,19 @@ to end it. In a narrow pane Rune switches between the conversation and the Termi
 Vltra uses Rune, including the phone's **Open in a new tab**. The client uses standard async
 WebAssembly (Safari/iOS 17.4+, Firefox 112+, Chrome/Edge 114+). A failed boot or panic offers
 **Retry**. `warmRune` starts streaming compilation
-of the main module (~44 MiB before compression) as soon as the first session list arrives on Agents
+of the main module (~35 MiB before compression) as soon as the first session list arrives on Agents
 or a session link (low priority, skipped with Data Saver). Vite gives the module an immutable
 content-hashed URL. `pane.html` reuses a matching compile, otherwise loads its own. Only the frame
 starts the app, after pairing; switching sessions reuses the running client. The frame loads
 OpenCode's `chunk-loader.js` and `split-manifest.json` alongside the main module and binds the
-compiled module and its exports before startup. Review, Files and Terminal can then load on demand.
+compiled module and its exports before startup. Find, narrow views, Review, Files and Terminal load on demand.
+Use the app’s split-aware methods for Find and narrow navigation; entering the terminal also
+needs `on_enter_narrow_view` to start the shell.
 
 ## Build
 
 Use the repo's Node and pnpm versions, PowerShell 7 (`pwsh`), GNU patch and a local clone at
-`../opencode` (or `OPENCODE_REPO`, absolute path) containing tag `v2.6.4`. `build.sh` extracts
+`../opencode` (or `OPENCODE_REPO`, absolute path) containing tag `v2.6.7`. `build.sh` extracts
 the pinned commit into `node_modules/.cache`, applies the patch there and runs OpenCode's own
 `scripts/web.ps1` to build the client and stage its assets and licenses in `public/rune`.
 
@@ -102,7 +104,7 @@ session shell. Test the built client against the target server before shipping.
 ## Check against a throwaway service
 
 Use `startOpenCodeServer` from `src/lib/services/opencode/testing/opencode-server.ts` with the
-installed 2.6.4 binary and a local fake provider. Pass its URL and password to the Node server, set
+installed 2.6.7 binary and a local fake provider. Pass its URL and password to the Node server, set
 the web origin to the test server, isolate all state paths and disable notifications. Test two
 sessions with different text, the connection button, `1`/`2` switching, drafts, paste, model and
 agent menus, streaming, Stop, pending requests, closing/reopening and retry. Rename with Enter,

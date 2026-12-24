@@ -1,14 +1,14 @@
 diff --git a/apps/desktop/src/app.rs b/apps/desktop/src/app.rs
-index 5326ac5..b08dc6d 100644
+index cb91eb7..73bb75f 100644
 --- a/apps/desktop/src/app.rs
 +++ b/apps/desktop/src/app.rs
-@@ -443,3 +443,4 @@ impl App {
+@@ -448,2 +448,5 @@ impl App {
          let explicit_session = arg("--session");
--        if explicit_session.is_some() { doc.last_active_url = None; }
 +        // The embed opens its first session after the window's drafts hydrate.
-+        if cfg!(target_arch = "wasm32") || explicit_session.is_some() { doc.last_active_url = None; }
-         if !is_settings {
-@@ -762,2 +763,10 @@ impl App {
++        #[cfg(target_arch = "wasm32")]
++        { doc.last_active_url = None; }
+         let saved_session_server = launch::boot::evict::prepare_explicit_session_doc(&mut doc, explicit_session.as_deref());
+@@ -762,2 +765,10 @@ impl App {
      pub fn new_session(&mut self, tx: &mut Tx) {
 +        #[cfg(target_arch = "wasm32")]
 +        if self.embedded_session() {
@@ -20,15 +20,24 @@ index 5326ac5..b08dc6d 100644
 +        }
          let home = self.settings_open() || self.route == Route::Home;
 diff --git a/apps/desktop/src/shell/narrow.rs b/apps/desktop/src/shell/narrow.rs
-index 5ade4bd..4870c8a 100644
+index cb90b95..9630304 100644
 --- a/apps/desktop/src/shell/narrow.rs
 +++ b/apps/desktop/src/shell/narrow.rs
-@@ -59,3 +59,3 @@ impl NarrowHost for App {
+@@ -123,3 +123,3 @@ impl NarrowHost for App {
      fn layout_has_sidebar(&self) -> bool {
 -        self.tab_layout().has_sidebar()
 +        !self.embedded_session() && self.tab_layout().has_sidebar()
      }
-@@ -352,2 +352,6 @@ impl App {
+@@ -572,2 +572,8 @@ pub mod session {
+
++    // Mirror the feature's enter through the split-aware selector, including terminal startup.
++    pub fn enter(s: &mut App, id: &str, view: &str, tx: &mut rune::Tx) {
++        s.select_narrow_view(id, view, tx);
++        super::NarrowHost::on_enter_narrow_view(s, id, view, tx);
++    }
++
+     pub fn page(s: &App, p: &Pal, id: &str, conversation: impl FnOnce() -> El) -> El {
+@@ -635,2 +641,6 @@ impl App {
 
 +    pub(crate) fn embedded_session(&self) -> bool {
 +        cfg!(target_arch = "wasm32") && matches!(*self.route, Route::Session { .. }) && !self.settings_open()
@@ -36,20 +45,20 @@ index 5ade4bd..4870c8a 100644
 +
      pub fn shows_sidebar(&self) -> bool {
 diff --git a/apps/desktop/src/shell/nav/route.rs b/apps/desktop/src/shell/nav/route.rs
-index 6b5a94d..841a231 100644
+index b11621b..814ceaa 100644
 --- a/apps/desktop/src/shell/nav/route.rs
 +++ b/apps/desktop/src/shell/nav/route.rs
-@@ -16,3 +16,4 @@ impl crate::App {
+@@ -32,3 +32,4 @@ impl crate::App {
          }
 -        if *self.gestures.home_open {
 +        // The host chooses the first session; never show an unrelated saved tab or new draft.
 +        if cfg!(target_arch = "wasm32") || *self.gestures.home_open {
              return false;
 diff --git a/apps/desktop/src/shell/view/header/plugins/context.rs b/apps/desktop/src/shell/view/header/plugins/context.rs
-index 1c5140c..ad3f860 100644
+index 62987b7..c6dcd7e 100644
 --- a/apps/desktop/src/shell/view/header/plugins/context.rs
 +++ b/apps/desktop/src/shell/view/header/plugins/context.rs
-@@ -281,2 +281,7 @@ fn toggle_context_panel(app: &mut App, tx: &mut Tx) {
+@@ -289,2 +289,7 @@ fn toggle_context_panel(app: &mut App, tx: &mut Tx) {
      let key = "context:main";
 +    // Narrow views have their own selection. The desktop tab may still be open but hidden.
 +    if app.narrow() && app.embedded_session() {
@@ -58,10 +67,10 @@ index 1c5140c..ad3f860 100644
 +    }
      let covered_by_new_tab = app
 diff --git a/apps/desktop/src/shell/view/mod.rs b/apps/desktop/src/shell/view/mod.rs
-index 73315eb..6b4098f 100644
+index 576ba8e..193807b 100644
 --- a/apps/desktop/src/shell/view/mod.rs
 +++ b/apps/desktop/src/shell/view/mod.rs
-@@ -172,3 +172,5 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
+@@ -174,3 +174,5 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
      // A narrow window keeps top tabs' titlebar row in every layout, its tabs in a drawer.
 -    let layout = if narrow { crate::layout_state::TabLayout::Horizontal } else { s.tab_layout() };
 +    // Vltra supplies navigation. Use the app's rowless chrome and keep the entire session shell.
@@ -69,19 +78,19 @@ index 73315eb..6b4098f 100644
 +        else if narrow { crate::layout_state::TabLayout::Horizontal } else { s.tab_layout() };
      // A phone's notch, status bar and home indicator (a browser's safe area; zero natively),
 diff --git a/apps/desktop/src/shell/view/session.rs b/apps/desktop/src/shell/view/session.rs
-index 8dcbba9..87a7b42 100644
+index 5b5d030..29a4bb8 100644
 --- a/apps/desktop/src/shell/view/session.rs
 +++ b/apps/desktop/src/shell/view/session.rs
-@@ -57,3 +57,3 @@ pub(crate) fn session_page(s: &App, p: &Pal, id: &str) -> El {
-     if s.narrow() {
--        return crate::narrow::session::page(s, p, id, || session_body(s, p, id, "conversation", false));
-+        return crate::narrow::session::page(s, p, id, || session_body(s, p, id, "conversation", s.embedded_session()));
-     }
+@@ -45,3 +45,3 @@ pub(crate) fn session_page(s: &App, p: &Pal, id: &str) -> El {
+             showed_conversation = true;
+-            session_body(s, p, id, "conversation", false)
++            session_body(s, p, id, "conversation", s.embedded_session())
+         });
 diff --git a/apps/desktop/src/shell/web_api.rs b/apps/desktop/src/shell/web_api.rs
-index 614d2ec..230dfb2 100644
+index a5376e2..c0b7b55 100644
 --- a/apps/desktop/src/shell/web_api.rs
 +++ b/apps/desktop/src/shell/web_api.rs
-@@ -389,2 +389,43 @@ pub fn dismiss_touch_keyboard_tx(s: &mut App, tx: &mut Tx) -> bool {
+@@ -372,2 +372,43 @@ pub fn dismiss_touch_keyboard_tx(s: &mut App, tx: &mut Tx) -> bool {
 
 +pub fn covers_input(s: &App) -> bool {
 +    crate::shell::input::keys::covers_input(s) || s.settings_open()
@@ -94,7 +103,7 @@ index 614d2ec..230dfb2 100644
 +}
 +
 +pub fn find_focused(s: &App) -> bool {
-+    crate::find::is_focused(s)
++    s.find_focused()
 +}
 +
 +pub fn focus_prompt(s: &mut App, tx: &mut Tx) {
@@ -121,7 +130,7 @@ index 614d2ec..230dfb2 100644
 +}
 +
 +pub fn ready_to_open(s: &App) -> bool {
-+    s.live() && crate::restore::hydrated(s)
++    s.live() && s.kernel.slots.get(&crate::restore::RESTORE).hydrated()
 +}
 +
  pub fn active_session_id(s: &App) -> Option<&str> {
@@ -210,7 +219,7 @@ index aff1bd6..e3dc95a 100644
 +    }
      changed
 diff --git a/features/narrow/src/session.rs b/features/narrow/src/session.rs
-index 75026be..c6161a8 100644
+index c0b18bf..54860ae 100644
 --- a/features/narrow/src/session.rs
 +++ b/features/narrow/src/session.rs
 @@ -117,5 +117,5 @@ pub fn page<H: NarrowHost + 'static>(s: &H, p: &Pal, id: &str, conversation: imp
