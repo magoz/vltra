@@ -1,6 +1,7 @@
 import { defaultKeymap } from '#domain/Keymap'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ChatEvent } from './ChatFrame.ts'
+import { isHoldingFocus, trackInput } from './KeyboardFocus.ts'
 import { mountRune, supportsRune } from './RunePane.ts'
 
 const selection = (sessionID: string) => ({
@@ -61,6 +62,20 @@ describe('Rune browser support', () => {
 })
 
 describe('Rune navigation', () => {
+  it('offers Retry when a browser error page replaces the frame on keyboard open', () => {
+    vi.useFakeTimers({ now: new Date(2026, 0, 1) })
+    trackInput()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '2' }))
+    const { frame, notify, events, view } = pane()
+    notify('load')
+    expect(isHoldingFocus()).toBe(true)
+    Object.defineProperty(frame, 'contentDocument', { value: null })
+    notify('load')
+    expect(events).toEqual([ChatEvent.RuneUnavailable()])
+    view.dispose()
+    expect(isHoldingFocus()).toBe(false)
+  })
+
   it('returns dialog focus to the same Rune field and selection, never to a different session', () => {
     const { frame, notify, draw, view } = pane()
     const doc = frame.contentDocument

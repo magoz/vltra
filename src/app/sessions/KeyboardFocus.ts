@@ -136,13 +136,19 @@ export const holdFocusFromKeyboard = (frame: HTMLIFrameElement): (() => void) =>
     }
   }
 
-  // The frame's own window changes with each document it loads.
-  let frameWindow: Window | null = null
+  // A failed navigation can replace Rune with a cross-origin browser error page.
+  // Abort listeners without accessing the frame's window again.
+  let controller: AbortController | undefined
 
   const watchFrame = () => {
-    frameWindow?.removeEventListener('pointerdown', stop, { capture: true })
-    frameWindow = frame.contentWindow
-    frameWindow?.addEventListener('pointerdown', stop, { capture: true })
+    controller?.abort()
+
+    const realm = frame.contentDocument?.defaultView
+
+    if (!realm) return
+
+    controller = new realm.AbortController()
+    realm.addEventListener('pointerdown', stop, { capture: true, signal: controller.signal })
   }
 
   const onFocusIn = (event: FocusEvent) => {
@@ -162,7 +168,7 @@ export const holdFocusFromKeyboard = (frame: HTMLIFrameElement): (() => void) =>
     window.removeEventListener('blur', onBlur)
     window.removeEventListener('pointerdown', stop, { capture: true })
     frame.removeEventListener('load', watchFrame)
-    frameWindow?.removeEventListener('pointerdown', stop, { capture: true })
+    controller?.abort()
   }
 
   release = stop

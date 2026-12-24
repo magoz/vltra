@@ -157,6 +157,9 @@ export const mountRune = (
     () => {
       stopKeys?.()
       stopFocus?.()
+
+      if (!frame.contentDocument) return failed()
+
       stopFocus = restoreDialogFocus(frame)
       stopKeys = forwardChatKeys(frame, () => ({
         ...current.keys,

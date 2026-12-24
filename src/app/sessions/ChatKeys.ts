@@ -128,10 +128,10 @@ export const forwardChatKeys = (
   frame: HTMLIFrameElement,
   context: () => ChatKeyContext
 ): (() => void) | undefined => {
-  const frameWindow = frame.contentWindow
   const frameDocument = frame.contentDocument
+  const frameWindow = frameDocument?.defaultView
 
-  if (frameWindow === null || frameDocument === null) return undefined
+  if (!frameWindow || !frameDocument) return undefined
 
   const onKey = (event: KeyboardEvent) => {
     const current = context()
@@ -205,11 +205,9 @@ export const forwardChatKeys = (
     frame.blur()
   }
 
-  frameWindow.addEventListener('keydown', onKey, { capture: true })
-  frameWindow.addEventListener('keydown', onUnusedEscape)
+  const controller = new frameWindow.AbortController()
+  frameWindow.addEventListener('keydown', onKey, { capture: true, signal: controller.signal })
+  frameWindow.addEventListener('keydown', onUnusedEscape, { signal: controller.signal })
 
-  return () => {
-    frameWindow.removeEventListener('keydown', onKey, { capture: true })
-    frameWindow.removeEventListener('keydown', onUnusedEscape)
-  }
+  return () => controller.abort()
 }
